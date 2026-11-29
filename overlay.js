@@ -79,12 +79,21 @@ function extend(x, y) {
   ctx.lineTo(x, y);
   ctx.stroke();
 }
+// How far the pen actually went. A click, or a tap of the draw key, doesn't travel.
+function traveled(points) {
+  let d = 0;
+  for (let i = 1; i < points.length; i++) d += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  return d;
+}
 function finish() {
   ring.classList.remove('down');
   if (!live) return;
-  live.points = live.points.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
-  strokes.push(live);
-  scrawl.send('stroke:add', displayId, live);
+  // A press that never moved used to be kept as a speck the size of the pencil.
+  if (traveled(live.points) >= 2) {
+    live.points = live.points.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+    strokes.push(live);
+    scrawl.send('stroke:add', displayId, live);
+  }
   live = null;
   redraw();
 }

@@ -3249,6 +3249,25 @@ app.whenReady().then(() => {
   settings.tools = [...known, ...TOOL_IDS.filter((id) => !known.some((t) => t.id === id)).map((id) => ({ id, on: true }))];
   writeJSON('settings.json', settings); // save the migrated list (e.g. show/hide moved to the middle, undo/redo added)
   drawings = readJSON('drawings.json', {});
+  // Specks from a click or a draw-key tap that never moved. They used to be saved and sit on the overlay.
+  {
+    let changed = false;
+    const kept = {};
+    for (const [id, list] of Object.entries(drawings)) {
+      if (!Array.isArray(list)) continue;
+      const next = list.filter((s) => {
+        const p = s?.points;
+        if (!Array.isArray(p) || p.length < 2) return false;
+        let d = 0;
+        for (let i = 1; i < p.length; i++) d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+        return d >= 2;
+      });
+      if (next.length !== list.length) changed = true;
+      if (next.length) kept[id] = next;
+    }
+    drawings = kept;
+    if (changed) writeJSON('drawings.json', drawings);
+  }
   notes = (readJSON('jot.json', []) || []).filter((n) => n && n.id && n.due);
   // One timer for everything that looks once a second: Jot's notes (cheap, and right after sleep too) and
   // Debug's CPU reading for its graph (only while Debug is on).

@@ -708,7 +708,7 @@ uIOhook.on('keydown', (e) => {
   if (binding) { bindKeyDown(e); return; }
   if (target && e.keycode === UiohookKey.Escape) { endTarget(); return; } // Esc puts Tweak's pointer away
   if (picker && e.keycode === UiohookKey.Escape) { endPicker(); return; } // and Plugin's picker
-  if (pmenu && e.keycode === UiohookKey.Escape) closePluginMenu();
+  if (pmenu && e.keycode === UiohookKey.Escape) closePluginMenu({ handBack: true });
   for (const t of tappers()) t.feed(e, true);
   clearWaits(e, false);
   if (away || awayBinding) return; // the Away screen is up (or its keys are being chosen): Scrawl sits still
@@ -2736,7 +2736,7 @@ function badgeFor(v) {
     b.at = null; // placed again on the next look, snapped inside the window
   });
   // The pod toggles its menu: open, or closed if it's already open.
-  win.webContents.ipc.on('badge:click', () => { if (pmenu?.id === v.id) closePluginMenu(); else openPluginMenu(v.id); });
+  win.webContents.ipc.on('badge:click', () => { if (pmenu?.id === v.id) closePluginMenu({ handBack: true }); else openPluginMenu(v.id); });
   return b;
 }
 function hideBadge(id) {
@@ -2806,11 +2806,19 @@ function showPluginMenu(m) {
   joinSpaces(m.win);
   m.win.webContents.send('pmenu:shown');
 }
-function closePluginMenu() {
+// `handBack`: you closed it yourself (its ✕, Esc, a click on its pod). If you'd clicked into it, Pane was
+// the app in front, and macOS would hand the front to whichever app came before, not the one you were in
+// (which also ended Focus mode). So the front goes back to the app you were in. Not after a click on another
+// app: that app is where you meant to go.
+function closePluginMenu({ handBack = false } = {}) {
   const m = pmenu;
   if (!m || m.closing) return;
   m.closing = true;
   pmenu = null;
+  if (handBack && m.win && !m.win.isDestroyed() && m.win.isFocused()) {
+    const back = plug?.front;
+    if (back?.bundle && /^[\w.-]+$/.test(back.bundle)) execFile('open', ['-b', back.bundle], () => {});
+  }
   clearInterval(m.netTimer);
   plug?.watch(m.id, false);
   buildMenu();
@@ -2925,7 +2933,7 @@ async function unplug(id) {
   return { ok: true };
 }
 ipcMain.handle('pmenu:remove', async (e) => (fromPMenu(e) ? unplug(pmenu.id) : { ok: false }));
-ipcMain.on('pmenu:close', (e) => { if (fromPMenu(e)) closePluginMenu(); });
+ipcMain.on('pmenu:close', (e) => { if (fromPMenu(e)) closePluginMenu({ handBack: true }); });
 ipcMain.on('pmenu:key', (e) => { if (fromPMenu(e)) { pmenu.win.focus(); app.focus({ steal: true }); } });
 ipcMain.on('pmenu:perm', (e, kind) => {
   if (!fromPMenu(e)) return;

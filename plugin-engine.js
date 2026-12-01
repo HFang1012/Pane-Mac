@@ -163,7 +163,7 @@ class Engine {
     this.cores = os.cpus().length || 1;
     this.memTotal = os.totalmem();
     this.prev = null; // last ps look: { at, times: Map(pid -> cpu seconds) }
-    this.net = { at: 0, prev: null, rates: new Map(), down: new Map(), up: new Map(), busy: false };
+    this.net = { at: 0, asked: 0, prev: null, rates: new Map(), down: new Map(), up: new Map(), busy: false };
     this.apps = [];
     this.front = null;
     this.timer = null;
@@ -239,8 +239,10 @@ class Engine {
     const [appsRes, ps] = await Promise.all([
       this.eyes.ask('a'),
       run('ps', ['-Axo', 'pid=,ppid=,uid=,time=,rss=,comm=']),
-      now - this.net.at > netEvery ? this.sampleNet(now) : null,
     ]);
+    // nettop takes a few seconds to answer, so it runs on its own and each look uses its latest answer. Waiting
+    // for it held every look up to ten seconds: the app in front (Focus) and the processor limits lagged with it.
+    if (now - this.net.asked > netEvery) this.sampleNet();
     if (appsRes?.a) this.apps = appsRes.a;
     // No app in the list is active when Pane itself is in front (the helper leaves Pane out): you clicked a
     // pod, a plugin's menu or Pane's settings. That isn't leaving the app you were in, so keep the last answer.
@@ -335,12 +337,16 @@ class Engine {
     this.saveSafetySoon();
     this.emit();
   }
-  async sampleNet(now) {
+  async sampleNet() {
     if (this.net.busy) return;
     this.net.busy = true;
-    const r = await run('nettop', ['-P', '-L', '1', '-x', '-J', 'bytes_in,bytes_out'], 5000);
+    this.net.asked = Date.now();
+    const r = await run('nettop', ['-P', '-L', '1', '-x', '-J', 'bytes_in,bytes_out'], 12000);
     this.net.busy = false;
     const cur = parseNettop(r.out);
+    if (!cur.size) return; // no answer this time (it timed out): keep the last speeds rather than zero them
+    // Speeds from when each answer came back, not when it was asked for.
+    const now = Date.now();
     const prev = this.net.prev, secs = prev ? (now - this.net.at) / 1000 : 0;
     const down = new Map(), up = new Map(), rates = new Map();
     if (prev && secs > 0.5) {

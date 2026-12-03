@@ -44,7 +44,7 @@ function updatePlugin() {
     pluginShortcut.render(S.plugin.keys.symbols, { pop: true });
     refreshPlugins();
   }
-  document.getElementById('pluginLede').textContent = `Press ${S.plugin.keys.symbols.join('')} and click any app. A plug lands on its corner. Click the plug to share out your processor, memory, network and sound, give it a network of its own, or let it take over in Focus mode.`;
+  document.getElementById('pluginLede').textContent = `Press ${S.plugin.keys.symbols.join('')} and click any app. A plug lands on its corner. Click the plug to share out your processor, memory, network and sound, give it a network of its own, let it take over in Focus mode, or keep it running while you’re elsewhere.`;
   document.querySelectorAll('#pluginPage .picks').forEach((group) => {
     const v = String(S.plugin[group.dataset.key]);
     group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === v));

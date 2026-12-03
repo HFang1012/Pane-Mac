@@ -1,4 +1,4 @@
-// A plugin's menu: opens out of its badge. Five share rails, its own network, Focus mode, and Unplug.
+// A plugin's menu: opens out of its badge. Five share rails, its own network, Focus mode, Keep running, and Unplug.
 // Every change goes to the main process (plugin-engine.js does the work) and comes back as the plugin's
 // new state, once a second along with what the app is using right now.
 const $ = (id) => document.getElementById(id);
@@ -464,6 +464,36 @@ $('focusOpts').addEventListener('click', (e) => {
   if (b) send({ focus: { [b.dataset.k]: !P.focus[b.dataset.k] } });
 });
 
+// ---------- Keep running ----------
+let keepSure = null;
+function renderKeep() {
+  const k = P.keep, n = esc(name());
+  $('keep').setAttribute('aria-checked', k.on);
+  $('keepScreenRow').hidden = !k.on;
+  $('keepScreen').setAttribute('aria-checked', k.screen);
+  $('keepWhat').innerHTML = !k.on ? `For a window in ${n} that should keep going while you work somewhere else.`
+    : `Pane won’t quiet or hide ${n}, and your Mac stays awake while it’s open. It still knows when it isn’t in front. Leave the window open rather than minimized.`;
+  // Without a bundle id there's nothing to set or reopen: sparing it and staying awake is all of it.
+  const stale = k.on && !k.ready && !!P.bundle && P.running;
+  const warn = stale ? `<div class="warn careful">${svg(ICONS.warn)}<span>${keepSure ? `${n} quits and opens again. It may ask you to save first.` : `To stop macOS napping it, ${n} has to reopen once.`}</span></div>` : '';
+  if ($('keepWarn').dataset.sig !== warn) { $('keepWarn').dataset.sig = warn; $('keepWarn').innerHTML = warn; }
+  const act = stale ? `<button class="go${keepSure ? ' sure' : ''}" data-keep>${keepSure ? 'Click again to reopen' : `Reopen ${n}`}</button>` : '';
+  if ($('keepActs').dataset.sig !== act) { $('keepActs').dataset.sig = act; $('keepActs').innerHTML = act; }
+  $('keepActs').hidden = !act;
+}
+$('keep').addEventListener('click', () => { keepSure = null; send({ keep: { on: !P.keep.on } }); });
+$('keepScreen').addEventListener('click', () => send({ keep: { screen: !P.keep.screen } }));
+$('keepActs').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-keep]');
+  if (!b) return;
+  if (!keepSure) { keepSure = Date.now(); renderKeep(); setTimeout(() => { if (keepSure && Date.now() - keepSure > 3900) { keepSure = null; renderKeep(); } }, 4000); return; }
+  keepSure = null;
+  b.classList.add('busy');
+  const r = await scrawl.invoke('pmenu:reopenKeep');
+  b.classList.remove('busy');
+  toast(r.message, !r.ok);
+});
+
 // ---------- the rest ----------
 function renderTop() {
   document.body.dataset.tone = P.status.tone;
@@ -487,6 +517,7 @@ function render() {
   if ($('guard').innerHTML !== g) $('guard').innerHTML = g;
   renderRoute();
   renderFocus();
+  renderKeep();
   moreBelow();
 }
 

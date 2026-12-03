@@ -899,6 +899,7 @@ function plugRules(p) {
   }
   if (p.route.device) out.push(`own network${p.route.name ? ` (${p.route.name})` : ''}`);
   if (p.focus.on) out.push('Focus mode');
+  if (p.keep?.on) out.push('kept running');
   return out;
 }
 function plugNow(p) {

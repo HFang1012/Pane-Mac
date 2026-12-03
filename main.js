@@ -2862,7 +2862,7 @@ ipcMain.on('pmenu:fit', (e, size) => {
   m.win.setBounds({ x, y, width, height });
   if (!m.shown && size.ready) setTimeout(() => showPluginMenu(m), 30);
 });
-// Only the settings a menu has: levels, on/off, memory's action, the route and Focus.
+// Only the settings a menu has: levels, on/off, memory's action, the route, Focus and Keep running.
 function pluginPatch(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
@@ -2879,6 +2879,10 @@ function pluginPatch(raw) {
     out.focus = {};
     for (const k of ['on', 'blur', 'quiet', 'awake', 'music']) if (typeof raw.focus[k] === 'boolean') out.focus[k] = raw.focus[k];
   }
+  if (raw.keep && typeof raw.keep === 'object') {
+    out.keep = {};
+    for (const k of ['on', 'screen']) if (typeof raw.keep[k] === 'boolean') out.keep[k] = raw.keep[k];
+  }
   return out;
 }
 ipcMain.handle('pmenu:set', async (e, patch) => {
@@ -2889,6 +2893,8 @@ ipcMain.handle('pmenu:reopen', async (e, routed) => {
   if (!fromPMenu(e)) return { ok: false };
   return plug.reopen(pmenu.id, !!routed);
 });
+// Reopen for Keep running: on whichever network it's on now.
+ipcMain.handle('pmenu:reopenKeep', async (e) => (fromPMenu(e) ? plug.reopen(pmenu.id, !!plug.rt.get(pmenu.id)?.routed) : { ok: false }));
 // Wi-Fi: look for networks, and join one (Pane's helper, with CoreWLAN). The password goes to the helper on
 // its stdin, never on a command line where other programs could read it.
 function wifiHelper(args, input) {
@@ -2924,7 +2930,7 @@ async function unplug(id) {
   if (!v) return { ok: true };
   // Routed through Pane: put it back on your usual network first, or it'd be cut off when the route closes.
   if (v.routed && v.running) {
-    const r = await plug.reopen(id, false);
+    const r = await plug.reopen(id, false, { plain: true });
     if (!r.ok) return r;
   }
   if (pmenu?.id === id) closePluginMenu();

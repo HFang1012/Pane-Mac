@@ -545,8 +545,12 @@ final class GifWriter {
           let f = try? FileHandle(forWritingTo: url) else { return nil }
     file = f; w = width; h = height
     var head = Data("GIF89a".utf8)
-    head.append(contentsOf: le(w) + le(h) + [0x70, 0, 0])
-    head.append(contentsOf: [0x21, 0xFF, 11] + Array("NETSCAPE2.0".utf8) + [3, 1, 0, 0, 0]) // loop forever
+    head.append(contentsOf: le(w))
+    head.append(contentsOf: le(h))
+    head.append(contentsOf: [0x70, 0, 0] as [UInt8])
+    head.append(contentsOf: [0x21, 0xFF, 11] as [UInt8]) // loop forever
+    head.append(contentsOf: Array("NETSCAPE2.0".utf8))
+    head.append(contentsOf: [3, 1, 0, 0, 0] as [UInt8])
     write(head)
   }
 
@@ -626,8 +630,12 @@ final class GifWriter {
 
   private func flush() {
     guard let f = waiting else { return }
-    var d = Data([0x21, 0xF9, 4, 0x05] + le(held) + [255, 0]) // keep what's there, draw over it
-    d.append(contentsOf: [0x2C] + le(f.x) + le(f.y) + le(f.w) + le(f.h) + [0x87])
+    // Each piece is appended on its own: joined with +, GitHub's Swift compiler gives up on the types.
+    var d = Data([0x21, 0xF9, 4, 0x05] as [UInt8]) // keep what's there, draw over it
+    d.append(contentsOf: le(held))
+    d.append(contentsOf: [255, 0, 0x2C] as [UInt8])
+    for v in [f.x, f.y, f.w, f.h] { d.append(contentsOf: le(v)) }
+    d.append(0x87)
     d.append(contentsOf: f.palette)
     d.append(contentsOf: [UInt8](repeating: 0, count: 768 - f.palette.count))
     d.append(f.data)

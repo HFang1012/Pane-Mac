@@ -1371,7 +1371,7 @@ function closeComposer() {
 }
 const fromComposer = (e) => composer && !composer.win.isDestroyed() && e.sender === composer.win.webContents;
 
-ipcMain.handle('jot:init', () => ({ last: settings.jot.last }));
+ipcMain.handle('jot:init', () => ({ last: settings.jot.last, lastMode: settings.jot.lastMode, lastAt: settings.jot.lastAt }));
 ipcMain.on('jot:fit', (e, h) => {
   if (!fromComposer(e) || !(h > 100 && h < 900)) return;
   const w = composer.win, b = w.getBounds();
@@ -1381,15 +1381,22 @@ ipcMain.on('jot:fit', (e, h) => {
   w.setBounds({ x: b.x, y, width: JOT_W, height });
 });
 ipcMain.on('jot:cancel', (e) => { if (fromComposer(e)) closeComposer(); });
-ipcMain.handle('jot:send', (e, { text, minutes, image }) => {
+ipcMain.handle('jot:send', (e, { text, minutes, at, atText, image }) => {
   if (!fromComposer(e)) return false;
-  const m = Math.max(1, Math.min(1440, Math.round(Number(minutes)) || 15));
+  // A time of day ("at 4:30 PM"), up to a day ahead; or a number of minutes.
+  const now0 = Date.now();
+  const byClock = Number.isFinite(at) && at > now0 && at <= now0 + 1441 * 60000;
+  const m = byClock ? Math.max(1, Math.round((at - now0) / 60000)) : Math.max(1, Math.min(1440, Math.round(Number(minutes)) || 15));
   const shot = typeof image === 'string' && path.dirname(image) === jotDir() && fs.existsSync(image) ? image : null;
   composer.shots.delete(shot);
   const now = Date.now();
-  notes.push({ id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: String(text || '').slice(0, 1000), image: shot, made: now, due: now + m * 60000, minutes: m });
+  notes.push({ id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: String(text || '').slice(0, 1000), image: shot, made: now, due: byClock ? at : now + m * 60000, minutes: m });
   saveNotes();
-  if (settings.jot.last !== m) { settings = { ...settings, jot: { ...settings.jot, last: m } }; writeJSON('settings.json', settings); }
+  // The next note starts the way this one was sent: the same minutes, or the same time of day.
+  const remember = byClock
+    ? { lastMode: 'at', lastAt: /^\d\d:\d\d$/.test(atText || '') ? atText : settings.jot.lastAt }
+    : { lastMode: 'in', last: m };
+  if (Object.entries(remember).some(([k, v]) => settings.jot[k] !== v)) { settings = { ...settings, jot: { ...settings.jot, ...remember } }; writeJSON('settings.json', settings); }
   closeComposer();
   jotChanged();
   return true;

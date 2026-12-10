@@ -70,15 +70,58 @@ async function startCompose() {
     thumb.style.translate = `${sel.offsetLeft}px 0`;
     thumb.style.width = `${sel.offsetWidth}px`;
     // "at 3:57 PM", rolling in when it changes.
-    const when = $('when'), next = `at ${clock(Date.now() + minutes * 60000)}`;
+    if (mode === 'in') showWhen(`at ${clock(Date.now() + minutes * 60000)}`);
+  }
+  function showWhen(next) {
+    const when = $('when');
     if (when.textContent !== next) {
       when.textContent = next;
       when.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: BOUNCY });
     }
   }
+
+  // ---------- or a time of day ----------
+  // "at 4:30 PM": today if that's still ahead, else tomorrow. Up to a day ahead, like the minutes.
+  let mode = init.lastMode === 'at' ? 'at' : 'in';
+  const atIn = $('atIn');
+  const pad = (n) => String(n).padStart(2, '0');
+  const due = () => {
+    const [h, m] = (atIn.value || '').split(':').map(Number);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+    const d = new Date(); d.setHours(h, m, 0, 0);
+    if (d.getTime() <= Date.now() + 30000) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  };
+  {
+    // Starts on the time you last chose if it fits, else the next quarter hour an hour from now.
+    const d = new Date(Date.now() + 60 * 60000);
+    d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+    atIn.value = /^\d\d:\d\d$/.test(init.lastAt || '') ? init.lastAt : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function showAt() {
+    const t = due();
+    if (!t) { showWhen('pick a time'); $('atDay').textContent = ''; return; }
+    showWhen(`in ${span(Math.max(1, Math.round((t - Date.now()) / 60000)))}`);
+    $('atDay').textContent = new Date(t).getDate() === new Date().getDate() ? 'Today' : 'Tomorrow';
+  }
+  function setMode(m) {
+    mode = m;
+    $('modeIn').setAttribute('aria-checked', m === 'in');
+    $('modeAt').setAttribute('aria-checked', m === 'at');
+    pills.hidden = m === 'at';
+    $('atRow').hidden = m === 'in';
+    if (m === 'in') { thumb.style.transition = 'none'; pick(minutes); requestAnimationFrame(() => { thumb.style.transition = ''; }); }
+    else showAt();
+  }
+  $('modeIn').addEventListener('click', () => setMode('in'));
+  $('modeAt').addEventListener('click', () => { setMode('at'); atIn.focus(); });
+  atIn.addEventListener('input', showAt);
+  atIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.metaKey) { e.preventDefault(); text.focus(); } });
+
   thumb.style.transition = 'none';
-  requestAnimationFrame(() => { pick(minutes); requestAnimationFrame(() => { thumb.style.transition = ''; }); });
-  setInterval(() => pick(minutes), 15000); // keep "at 3:57 PM" honest while the note is open
+  requestAnimationFrame(() => { setMode(mode); requestAnimationFrame(() => { thumb.style.transition = ''; }); });
+  // Keep "at 3:57 PM" (or "in 2 hr") honest while the note is open.
+  setInterval(() => (mode === 'in' ? pick(minutes) : showAt()), 15000);
 
   // ---------- a screenshot ----------
   let image = null; // { path, url }
@@ -135,11 +178,13 @@ async function startCompose() {
     if (leaving) return;
     const body = text.value.trim();
     if (!body && !image) { shake($('send')); say('Write something first.', true); text.focus(); return; }
+    const at = mode === 'at' ? due() : null;
+    if (mode === 'at' && !at) { shake($('atRow')); say('Pick a time first.', true); atIn.focus(); return; }
     leaving = true;
     // The plane glides out of the button (CSS), then the card eases away.
     document.body.classList.add('sent');
     await new Promise((res) => setTimeout(res, 700));
-    scrawl.invoke('jot:send', { text: body, minutes, image: image?.path || null });
+    scrawl.invoke('jot:send', { text: body, minutes, at, atText: mode === 'at' ? atIn.value : null, image: image?.path || null });
   }
   $('send').addEventListener('click', send);
 

@@ -1249,7 +1249,7 @@ const VideoKind = {
     this.v = v;
     await waitMeta(v);
     this.W = v.videoWidth; this.H = v.videoHeight;
-    state = { start: 0, end: v.duration, crop: null, rot: 0, fh: false, fv: false, vol: 1, mute: false, gifFps: 12, gifWidth: 480, squeeze: 100 };
+    state = { start: 0, end: v.duration, crop: null, rot: 0, fh: false, fv: false, vol: 1, mute: false, gifFps: null, gifWidth: null, squeeze: 100 };
     this.crop = cropBox($('frame'), {
       size: () => ({ w: this.W, h: this.H }), get: () => state.crop,
       set: (r) => { state.crop = r; },
@@ -1331,8 +1331,11 @@ const VideoKind = {
     }));
 
     this.gif = group('GIF');
-    slider(this.gif, { label: 'Frames a second', min: 4, max: 24, value: 12, onChange: (x) => { state = { ...state, gifFps: x }; } });
-    slider(this.gif, { label: 'Width', min: 160, max: 960, step: 40, value: 480, unit: ' px', onChange: (x) => { state = { ...state, gifWidth: x }; } });
+    // Both start as far right as they go, which means "as the video is".
+    const full = Math.max(160, Math.min(1920, this.W));
+    slider(this.gif, { label: 'Frames a second', min: 4, max: 50, value: 50, fmt: (x) => (x >= 50 ? 'Same as video' : `${x}`), onChange: (x) => { state = { ...state, gifFps: x >= 50 ? null : x }; } });
+    slider(this.gif, { label: 'Width', min: 160, max: full, step: 2, value: full, unit: ' px', onChange: (x) => { state = { ...state, gifWidth: x >= full ? null : x }; } });
+    this.gif.append(el('p', 'note', 'GIFs this smooth and sharp can be big. Lower these for a smaller file.'));
   },
   onFormat(ext) { this.gif.hidden = ext !== 'gif'; this.sizeUI.onFormat(ext); },
   estimateSoon() { this.sizeUI?.soon(); },

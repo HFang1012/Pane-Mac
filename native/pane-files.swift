@@ -467,28 +467,276 @@ func normalizedAfter(_ t: CGAffineTransform, _ size: CGSize, _ extra: CGAffineTr
   return (next, CGSize(width: abs(r.width), height: abs(r.height)))
 }
 
-// A looping GIF: frames pulled from the clip at a few per second, kept small.
-func gif(_ comp: AVComposition, _ vc: AVVideoComposition?, _ o: MediaOpts, _ out: URL) {
-  let gen = AVAssetImageGenerator(asset: comp)
-  gen.videoComposition = vc
-  gen.requestedTimeToleranceBefore = .zero
-  gen.requestedTimeToleranceAfter = .zero
-  let w = CGFloat(o.gifWidth ?? 480)
-  gen.maximumSize = CGSize(width: w, height: w * 4)
-  let fps = max(4, min(24, o.gifFps ?? 12))
+// A looping GIF that keeps the video's own frame rate (up to 50, the most a GIF can play) and size (up to
+// 1920 wide). Written here rather than by ImageIO: each frame gets its own 255 colors with dithering, pixels
+// that didn't change are left see-through to save space, and frames go to disk as they're made.
+func gif(_ comp: AVComposition, _ vc: AVMutableVideoComposition?, _ o: MediaOpts, _ out: URL) {
+  guard let vc = vc else { fail("This file has no picture.") }
+  let source = comp.tracks(withMediaType: .video).first?.nominalFrameRate ?? 0
+  let own = o.gifFps ?? (source > 0 ? Double(source) : 1 / vc.frameDuration.seconds)
+  let fps = max(4, min(50, own))
   let total = comp.duration.seconds
-  let count = max(1, Int(total * fps))
-  guard count <= 1500 else { fail("That clip is too long for a GIF. Trim it to under a minute.") }
-  guard let dest = CGImageDestinationCreateWithURL(out as CFURL, UTType.gif.identifier as CFString, count, nil) else { fail("Can't write a GIF.") }
-  CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
-  let frameProps = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 1.0 / fps]] as CFDictionary
-  for i in 0..<count {
-    let t = CMTime(seconds: Double(i) / fps, preferredTimescale: 600)
-    if let img = try? gen.copyCGImage(at: t, actualTime: nil) { CGImageDestinationAddImage(dest, img, frameProps) }
+  let count = max(1, Int((total * fps).rounded()))
+  guard count <= 6000 else { fail("That clip is too long for a GIF. Trim it to under two minutes.") }
+
+  let k = min(1, CGFloat(o.gifWidth ?? 1920) / vc.renderSize.width)
+  let w = max(1, Int((vc.renderSize.width * k).rounded())), h = max(1, Int((vc.renderSize.height * k).rounded()))
+
+  vc.frameDuration = CMTime(seconds: 1 / fps, preferredTimescale: 600_000)
+  // HDR phone video would come out washed out: have it converted to ordinary color.
+  vc.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+  vc.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+  vc.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+
+  guard let reader = try? AVAssetReader(asset: comp) else { fail("Couldn't read the video.") }
+  let output = AVAssetReaderVideoCompositionOutput(videoTracks: comp.tracks(withMediaType: .video),
+    videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+  output.videoComposition = vc
+  output.alwaysCopiesSampleData = false
+  reader.add(output)
+  guard reader.startReading() else { fail(reader.error?.localizedDescription ?? "Couldn't read the video.") }
+  guard let gif = GifWriter(out, width: w, height: h) else { fail("Can't write a GIF.") }
+
+  let space = CGColorSpace(name: CGColorSpace.sRGB)!
+  let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
+  var pixels = [UInt8](repeating: 0, count: w * h * 4)
+  var i = 0
+  while i < count {
+    let more: Bool = autoreleasepool {
+      guard let sb = output.copyNextSampleBuffer(), let pb = CMSampleBufferGetImageBuffer(sb) else { return false }
+      CVPixelBufferLockBaseAddress(pb, .readOnly)
+      defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+      // The frame's numbers are taken as they are (both sides labelled sRGB), then scaled into our own buffer.
+      guard let provider = CGDataProvider(dataInfo: nil, data: CVPixelBufferGetBaseAddress(pb)!,
+              size: CVPixelBufferGetBytesPerRow(pb) * CVPixelBufferGetHeight(pb), releaseData: { _, _, _ in }),
+            let img = CGImage(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), bitsPerComponent: 8, bitsPerPixel: 32,
+              bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: space, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider,
+              decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return false }
+      pixels.withUnsafeMutableBytes { buf in
+        let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info)
+        ctx?.interpolationQuality = .high
+        ctx?.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+      }
+      // Whole hundredths of a second, rounded on the running total so the speed stays true.
+      let delay = Int((Double(i + 1) * 100 / fps).rounded()) - Int((Double(i) * 100 / fps).rounded())
+      gif.add(pixels, delay: delay)
+      return true
+    }
+    if !more { break }
+    i += 1
     if i % 5 == 0 { emit(["progress": Double(i) / Double(count)]) }
   }
-  guard CGImageDestinationFinalize(dest) else { fail("Couldn't finish the GIF.") }
+  if reader.status == .failed { fail(reader.error?.localizedDescription ?? "Couldn't read the video.") }
+  guard i > 0, gif.finish() else { fail("Couldn't finish the GIF.") }
   emit(["ok": true])
+}
+
+// GIF89a, one frame at a time. Takes BGRA pixels.
+final class GifWriter {
+  private let file: FileHandle
+  private let w: Int, h: Int
+  private var shown: [UInt8] = [] // the source pixels behind what is on screen now
+  private var waiting: (x: Int, y: Int, w: Int, h: Int, palette: [UInt8], data: Data)?
+  private var held = 0 // how long the waiting frame stays up
+  private var failed = false
+
+  init?(_ url: URL, width: Int, height: Int) {
+    guard width < 65536, height < 65536, FileManager.default.createFile(atPath: url.path, contents: nil),
+          let f = try? FileHandle(forWritingTo: url) else { return nil }
+    file = f; w = width; h = height
+    var head = Data("GIF89a".utf8)
+    head.append(contentsOf: le(w) + le(h) + [0x70, 0, 0])
+    head.append(contentsOf: [0x21, 0xFF, 11] + Array("NETSCAPE2.0".utf8) + [3, 1, 0, 0, 0]) // loop forever
+    write(head)
+  }
+
+  private func le(_ v: Int) -> [UInt8] { [UInt8(v & 255), UInt8((v >> 8) & 255)] }
+  private func write(_ d: Data) { do { try file.write(contentsOf: d) } catch { failed = true } }
+
+  func add(_ px: [UInt8], delay: Int) {
+    let first = shown.isEmpty
+    var changed = [Bool](repeating: first, count: w * h)
+    var x0 = w, y0 = h, x1 = -1, y1 = -1
+    for y in 0..<h {
+      for x in 0..<w {
+        let i = y * w + x, p = i * 4
+        if !first {
+          // Within 2 levels is video noise, not movement.
+          if abs(Int(px[p]) - Int(shown[p])) <= 2 && abs(Int(px[p + 1]) - Int(shown[p + 1])) <= 2 && abs(Int(px[p + 2]) - Int(shown[p + 2])) <= 2 { continue }
+          changed[i] = true
+        }
+        x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+      }
+    }
+    if x1 < 0 && held + delay <= 65535 { held += delay; return } // nothing moved: the last frame just stays longer
+    if x1 < 0 { x0 = 0; y0 = 0; x1 = 0; y1 = 0 }
+    flush()
+    if first { shown = px }
+    let bw = x1 - x0 + 1, bh = y1 - y0 + 1
+
+    let palette = Self.palette(px, changed, w, x0, y0, bw, bh)
+    let colors = palette.count / 3
+    var cache = [Int16](repeating: -1, count: 1 << 18)
+    var out = [UInt8](repeating: 255, count: bw * bh) // 255 is see-through
+    // Floyd–Steinberg, a little under full strength: smooth gradients without much grain.
+    var cur = [Int](repeating: 0, count: (bw + 2) * 3), next = cur
+    for y in 0..<bh {
+      for x in 0..<bw {
+        let i = (y + y0) * w + x + x0, p = i * 4
+        if !changed[i] { continue }
+        shown[p] = px[p]; shown[p + 1] = px[p + 1]; shown[p + 2] = px[p + 2]
+        let e = (x + 1) * 3
+        let r = max(0, min(255, Int(px[p + 2]) + cur[e] / 16))
+        let g = max(0, min(255, Int(px[p + 1]) + cur[e + 1] / 16))
+        let b = max(0, min(255, Int(px[p]) + cur[e + 2] / 16))
+        let key = (r >> 2) << 12 | (g >> 2) << 6 | b >> 2
+        var n = Int(cache[key])
+        if n < 0 {
+          var best = Int.max
+          for c in 0..<colors {
+            let dr = r - Int(palette[c * 3]), dg = g - Int(palette[c * 3 + 1]), db = b - Int(palette[c * 3 + 2])
+            let d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+            if d < best { best = d; n = c }
+          }
+          cache[key] = Int16(n)
+        }
+        out[y * bw + x] = UInt8(n)
+        let err = [r - Int(palette[n * 3]), g - Int(palette[n * 3 + 1]), b - Int(palette[n * 3 + 2])]
+        for c in 0..<3 {
+          let v = err[c] * 7 / 8
+          cur[e + 3 + c] += v * 7
+          next[e - 3 + c] += v * 3
+          next[e + c] += v * 5
+          next[e + 3 + c] += v
+        }
+      }
+      swap(&cur, &next)
+      for j in 0..<next.count { next[j] = 0 }
+    }
+    waiting = (x0, y0, bw, bh, palette, Self.lzw(out))
+    held = delay
+  }
+
+  func finish() -> Bool {
+    flush()
+    write(Data([0x3B]))
+    try? file.close()
+    return !failed
+  }
+
+  private func flush() {
+    guard let f = waiting else { return }
+    var d = Data([0x21, 0xF9, 4, 0x05] + le(held) + [255, 0]) // keep what's there, draw over it
+    d.append(contentsOf: [0x2C] + le(f.x) + le(f.y) + le(f.w) + le(f.h) + [0x87])
+    d.append(contentsOf: f.palette)
+    d.append(contentsOf: [UInt8](repeating: 0, count: 768 - f.palette.count))
+    d.append(f.data)
+    write(d)
+    waiting = nil
+  }
+
+  // Median cut over the changed pixels (up to 255 colors), then two rounds of nudging each color to the
+  // average of the pixels nearest to it.
+  private struct Bin { var n = 0, r = 0, g = 0, b = 0 }
+  private static func palette(_ px: [UInt8], _ changed: [Bool], _ w: Int, _ x0: Int, _ y0: Int, _ bw: Int, _ bh: Int) -> [UInt8] {
+    var bins = [Bin](repeating: Bin(), count: 1 << 18)
+    for y in y0..<(y0 + bh) {
+      for x in x0..<(x0 + bw) where changed[y * w + x] {
+        let p = (y * w + x) * 4
+        let r = Int(px[p + 2]), g = Int(px[p + 1]), b = Int(px[p])
+        let key = (r >> 2) << 12 | (g >> 2) << 6 | b >> 2
+        bins[key].n += 1; bins[key].r += r; bins[key].g += g; bins[key].b += b
+      }
+    }
+    var used = bins.filter { $0.n > 0 }.map { (n: $0.n, c: [Double($0.r) / Double($0.n), Double($0.g) / Double($0.n), Double($0.b) / Double($0.n)]) }
+    if used.isEmpty { return [0, 0, 0] }
+    // A box is a run of `used`; the one with the widest spread of color (by weight) is split next.
+    func measure(_ lo: Int, _ hi: Int) -> (lo: Int, hi: Int, axis: Int, score: Double) {
+      var n = 0.0, sum = [0.0, 0.0, 0.0], sq = [0.0, 0.0, 0.0]
+      for i in lo..<hi {
+        let m = Double(used[i].n)
+        n += m
+        for a in 0..<3 { sum[a] += used[i].c[a] * m; sq[a] += used[i].c[a] * used[i].c[a] * m }
+      }
+      let spread = (0..<3).map { sq[$0] - sum[$0] * sum[$0] / n }
+      let axis = spread.indices.max { spread[$0] < spread[$1] }!
+      return (lo, hi, axis, hi - lo > 1 ? spread[axis] : -1)
+    }
+    var boxes = [measure(0, used.count)]
+    while boxes.count < 255 {
+      guard let k = boxes.indices.max(by: { boxes[$0].score < boxes[$1].score }), boxes[k].score > 0 else { break }
+      let box = boxes[k]
+      used[box.lo..<box.hi].sort { $0.c[box.axis] < $1.c[box.axis] }
+      let half = used[box.lo..<box.hi].reduce(0) { $0 + $1.n } / 2
+      var cut = box.lo, seen = 0
+      while cut < box.hi - 1 && seen < half { seen += used[cut].n; cut += 1 }
+      cut = max(box.lo + 1, cut)
+      boxes[k] = measure(box.lo, cut)
+      boxes.append(measure(cut, box.hi))
+    }
+    func mean(_ s: [Double], _ n: Double) -> [Double] { [s[0] / n, s[1] / n, s[2] / n] }
+    var colors: [[Double]] = boxes.map { box in
+      var n = 0.0, s = [0.0, 0.0, 0.0]
+      for u in used[box.lo..<box.hi] { n += Double(u.n); for a in 0..<3 { s[a] += u.c[a] * Double(u.n) } }
+      return mean(s, n)
+    }
+    for _ in 0..<2 {
+      var n = [Double](repeating: 0, count: colors.count)
+      var s = [[Double]](repeating: [0, 0, 0], count: colors.count)
+      for u in used {
+        var best = Double.infinity, at = 0
+        for (i, c) in colors.enumerated() {
+          let dr = u.c[0] - c[0], dg = u.c[1] - c[1], db = u.c[2] - c[2]
+          let d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+          if d < best { best = d; at = i }
+        }
+        n[at] += Double(u.n)
+        for a in 0..<3 { s[at][a] += u.c[a] * Double(u.n) }
+      }
+      for i in colors.indices where n[i] > 0 { colors[i] = mean(s[i], n[i]) }
+    }
+    return colors.flatMap { $0.map { UInt8(max(0, min(255, $0.rounded()))) } }
+  }
+
+  // GIF's compression, with 8-bit symbols, in blocks of up to 255 bytes.
+  private static func lzw(_ pixels: [UInt8]) -> Data {
+    let clear = 256, end = 257
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(pixels.count / 2)
+    var acc = 0, bits = 0, size = 9, nextCode = 258
+    var table = [Int: Int](minimumCapacity: 4096)
+    func put(_ code: Int) {
+      acc |= code << bits; bits += size
+      while bits >= 8 { bytes.append(UInt8(acc & 255)); acc >>= 8; bits -= 8 }
+    }
+    put(clear)
+    var prefix = Int(pixels[0])
+    for px in pixels.dropFirst() {
+      let key = prefix << 8 | Int(px)
+      if let code = table[key] { prefix = code; continue }
+      put(prefix)
+      table[key] = nextCode
+      if nextCode == 1 << size && size < 12 { size += 1 }
+      nextCode += 1
+      if nextCode == 4096 { put(clear); table.removeAll(keepingCapacity: true); size = 9; nextCode = 258 }
+      prefix = Int(px)
+    }
+    put(prefix)
+    // The reader adds one more entry for that last code, which can widen the end code.
+    if nextCode == 1 << size && size < 12 { size += 1 }
+    put(end)
+    if bits > 0 { bytes.append(UInt8(acc & 255)) }
+    var out = Data([8])
+    var i = 0
+    while i < bytes.count {
+      let n = min(255, bytes.count - i)
+      out.append(UInt8(n))
+      out.append(contentsOf: bytes[i..<(i + n)])
+      i += n
+    }
+    out.append(0)
+    return out
+  }
 }
 
 func frame(_ input: String, _ at: Double, _ output: String) {

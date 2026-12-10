@@ -71,7 +71,8 @@
         title = item.title; sub = item.artist;
         const n = Math.abs(item.at - view.index);
         st.when = up ? (n === 1 ? 'Up next' : `In ${n} songs`) : (n === 1 ? 'Just played' : `${n} songs ago`);
-        if (item.tag) st.when = `${item.tag} · ${st.when}`; // songs you queued, or Spotify's suggestions
+        if (item.loose) st.when = item.tag; // from the playlist, but when it'll play isn't known (shuffle)
+        else if (item.tag) st.when = `${item.tag} · ${st.when}`; // songs you queued, or Spotify's suggestions
       }
     } else if (hover === Spin.UP_MORE || hover === Spin.BACK_MORE || hover === Spin.UP_LESS || hover === Spin.BACK_LESS) {
       const up = Spin.isUp(hover);

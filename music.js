@@ -163,7 +163,13 @@ async function musicList(np) {
   }
   const all = musicLists.items;
   const i = all.findIndex((t) => t.id === np.track.id);
-  if (i < 0) return null;
+  if (i < 0) {
+    // Playing something from outside the playlist (Up Next, a song on its own): the playlist is
+    // still what's around it, so show all of it ahead, picked songs playing within it.
+    if (!all.length) return null;
+    const here = { title: np.track.title, artist: np.track.artist, id: np.track.id, pos: -1 };
+    return { source: 'music', name: np.playlist.name, playlistId: np.playlist.id, items: [here, ...all.map((t) => ({ ...t, loose: true, tag: 'From this playlist' }))], index: 0, loop: false };
+  }
   // Repeating the playlist: what comes after the last song is the first one again, and before the
   // first, the last. Unrolled into one straight list, each song once either way.
   const loop = np.repeat === 'all' && all.length > 1;
@@ -453,7 +459,7 @@ async function playPlaylist(appId, id) {
 // ---------- Spotify Web API (only for the song list) ----------
 const SPOTIFY_PORT = 43117;
 const REDIRECT = `http://127.0.0.1:${SPOTIFY_PORT}/callback`;
-const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played playlist-read-private playlist-read-collaborative';
+const SCOPES = 'user-library-read user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played playlist-read-private playlist-read-collaborative';
 const tokenFile = () => path.join(app.getPath('userData'), 'spotify.json');
 let tokens = null; // { clientId, access, refresh, expires, name }
 
@@ -596,6 +602,8 @@ function pickImage(list) {
   return (sorted.find((i) => (i.width || 0) >= 60) || sorted[sorted.length - 1]).url;
 }
 
+const ctxName = (ctx) => ({ album: 'From this album', collection: 'From Liked Songs', artist: 'From this artist' }[ctx?.type] || 'From this playlist');
+
 // A playlist's or album's songs, kept for a few minutes (up to 1,000).
 let spotifyCtx = { uri: null, items: null, at: 0 };
 async function contextTracks(ctx) {
@@ -615,6 +623,16 @@ async function contextTracks(ctx) {
       items.push(...page.items.map((x) => fmt(x.item || x.track)).filter((t) => t?.uri));
       page = page.next && items.length < 1000 ? await api(page.next) : null;
     }
+  } else if (ctx.type === 'collection') {
+    // Liked Songs (needs the library permission, added in 1.5.37; older links just don't get it).
+    let page = await api('/me/tracks?limit=50');
+    while (page) {
+      items.push(...page.items.map((x) => fmt(x.track)).filter((t) => t?.uri));
+      page = page.next && items.length < 1000 ? await api(page.next) : null;
+    }
+  } else if (ctx.type === 'artist') {
+    const top = await api(`/artists/${id}/top-tracks?market=from_token`);
+    items = (top?.tracks || []).map((t) => fmt(t)).filter((t) => t?.uri);
   } else {
     return null;
   }
@@ -642,7 +660,7 @@ async function spotifyList(np) {
   spotifyNowCtx = ctx?.uri || null;
   const shuffle = player?.shuffle_state ?? !!np.shuffle;
   const repeat = player?.repeat_state || np.repeat || 'off';
-  const C = ctx?.uri && (ctx.type === 'playlist' || ctx.type === 'album') ? await contextTracks(ctx).catch(() => null) : null;
+  const C = ctx?.uri && ['playlist', 'album', 'collection', 'artist'].includes(ctx.type) ? await contextTracks(ctx).catch(() => null) : null;
   const N = C?.length || 0;
   const ci = C ? C.findIndex((t) => t.uri === np.track.id) : -1;
   const ordered = C && ci >= 0 && !shuffle; // the playlist's order is the order things play in
@@ -678,6 +696,19 @@ async function spotifyList(np) {
       if (at === ci || shown.has(at) || up.length >= 1000) break;
       shown.add(at);
       up.push({ ...C[at], ctx: true });
+    }
+  }
+
+  // Shuffled, or a song that isn't in the playlist (one you queued), or a queue Spotify left empty:
+  // the play order is Spotify's secret, but the playlist is still what plays next. Show the rest of
+  // it after the queue, from just past this song, each one played there when you pick it.
+  if (!ordered && C?.length) {
+    const have = new Set([current.uri, ...up.map((t) => t.uri)]);
+    for (let k = 1; k <= N && up.length < 1000; k++) {
+      const t = C[(Math.max(ci, -1) + k) % N];
+      if (have.has(t.uri)) continue;
+      have.add(t.uri);
+      up.push({ ...t, ctx: true, loose: true, tag: ctxName(ctx) });
     }
   }
 

@@ -61,13 +61,14 @@ scrawl.on('bind:progress', ({ which, keys }) => {
   well.querySelector('.keys').innerHTML = keycaps(keys, { pop: true, held: true });
   setCaption(keys.length > 1 ? 'Let go to use these keys together.' : 'Add more keys, or let go to use this one.', false, which);
 });
-const captionFor = (which) => $({ spinKey: 'spinCaption', jotKey: 'jotCaption', tweakKey: 'tweakCaption', awayKey: 'awayCaption', debugKey: 'debugCaption' }[which] || 'keycaption');
+const captionFor = (which) => $(OWN_KEY[which] ? `${OWN_KEY[which]}Caption` : 'keycaption');
 function setCaption(text, warn = false, which = listening) {
   const c = captionFor(which);
   c.textContent = text;
   c.classList.toggle('warn', warn);
 }
-for (const well of wells) {
+// Also for the key on a downloaded tool's page, which comes later (tools/grab/page.js).
+function dressWell(well) {
   well.addEventListener('click', async () => {
     well.blur(); // the next key press shouldn't paint a focus ring on the button
     const which = well.dataset.which;
@@ -92,6 +93,7 @@ for (const well of wells) {
     setCaption(tapped(which) ? 'Press ⌃, ⌥, ⇧ or ⌘. Esc cancels.' : 'Hold one key, or a few together. Esc cancels.', false, which);
   });
 }
+wells.forEach(dressWell);
 function stopListening(popWhich = null) {
   for (const w of wells) w.classList.remove('listening');
   listening = null;
@@ -654,6 +656,7 @@ function update() {
   if (typeof updateTweak === 'function') updateTweak();
   if (typeof updateDebug === 'function') updateDebug();
   if (typeof eachToolPage === 'function') eachToolPage((p) => p.update?.());
+  if (typeof moreOn !== 'undefined' && moreOn) renderMore(); // a tool may have been switched from the menu bar
 }
 
 // Wait for every page's script (away-settings.js, spin-settings.js) before the first render: the

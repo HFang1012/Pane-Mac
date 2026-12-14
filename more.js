@@ -1,6 +1,6 @@
 // The More page: every tool on a board, the way a workshop hangs them. A tool in Pane hangs there in color; one
-// that isn't leaves its painted shadow, which fills back in as it's added. Click one to see it work, read what
-// it does, and add or remove it. Shares S, keyText() and save() with settings.js, the stage with demo.js, and
+// that isn't leaves its painted shadow, which fills back in as it's added. One that's turned off still hangs
+// there, drained of its color and tagged Off. Click one to see it work, read what it does, and add or remove it. Shares S, keyText() and save() with settings.js, the stage with demo.js, and
 // toolStates with switcher.js.
 const ABOUT = {
   scrawl: {
@@ -31,6 +31,14 @@ const ABOUT = {
     text: 'Click any app and a plug lands on the corner of its window. Use it to hold the app to a share of your processor, memory or network, boost its volume up to 200%, give it a network of its own, or blur everything else while you work in it. Unplug it and the app is back to normal.',
     needs: 'Accessibility, so your click picks an app instead of landing in it.',
   },
+  mouse: {
+    text: 'Swap the Mac’s pointer for a picture: one of three that come with it, or your own. Each job gets its own picture: pointing, clicking, typing, dragging and resizing. It also changes how the mouse behaves, like its speed, scrolling and double-click, and can put it all back.',
+    needs: 'Nothing.',
+  },
+  grab: {
+    text: 'A wheel of the files you last edited or downloaded opens at your pointer. Scroll through them, click the ones you want, and they come along on your pointer. Your next click drops them: in a folder, a message, an upload box, anywhere you could drag a file.',
+    needs: 'Accessibility, to carry files on your pointer. Access to the folders you want it to look in.',
+  },
 };
 const board = document.getElementById('board');
 const mcard = document.getElementById('moreCard');
@@ -42,6 +50,8 @@ let armed = false; // Remove was pressed: the card asks once more
 let refusal = ''; // why the last removal didn't happen
 let moreOn = false; // the page is showing
 
+// Read from the settings, so it's right whichever way a tool was switched: here, its own page or the menu bar.
+const isOn = (id) => (id === 'scrawl' ? S.enabled : S[id]?.enabled) !== false;
 const kb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 function opensWith(id) {
   if (id === 'scrawl') return `${S.wheelMode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(S.hotkey)}`;
@@ -61,7 +71,7 @@ function hookFor(t) {
   b.className = 'hook';
   b.dataset.tool = t.id;
   const g = Tools.glyph(t.id, 34);
-  b.innerHTML = `<span class="hang"><span class="shadow">${g}</span><span class="real">${g}</span></span><b>${t.name}</b>`;
+  b.innerHTML = `<span class="hang"><span class="shadow">${g}</span><span class="real">${g}</span><i class="off-tag" aria-hidden="true">Off</i></span><b>${t.name}</b>`;
   b.addEventListener('click', () => pick(t.id));
   hooks.set(t.id, b);
   return b;
@@ -79,15 +89,24 @@ function renderBoard() {
   for (const t of Tools.TOOLS) {
     const s = stateOf(t.id), b = hookFor(t), here = inPane(t.id);
     b.style.setProperty('--p', here ? 1 : s.state === 'getting' ? s.progress : 0);
+    const off = here && !isOn(t.id);
+    if (moreOn && b.classList.contains('off') && here && !off) swing(b); // back on: it gives a little swing
     b.classList.toggle('in', here);
+    b.classList.toggle('off', off);
     b.setAttribute('aria-pressed', t.id === picked);
-    b.setAttribute('aria-label', `${t.name}, ${here ? 'in Pane' : s.state === 'getting' ? 'downloading' : 'not in Pane'}`);
+    b.setAttribute('aria-label', `${t.name}, ${here ? `in Pane, turned ${off ? 'off' : 'on'}` : s.state === 'getting' ? 'downloading' : 'not in Pane'}`);
     // Moved to the other group: it travels there rather than jumping.
     const a = was.get(t.id), z = b.getBoundingClientRect();
     if (moreOn && a?.width && z.width && (Math.abs(a.x - z.x) > 1 || Math.abs(a.y - z.y) > 1)) {
       b.animate([{ transform: `translate(${a.x - z.x}px, ${a.y - z.y}px)` }, { transform: 'none' }], { duration: 560, easing: SMOOTH_EASE });
     }
   }
+}
+
+function swing(b) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const turns = [0, 9, -6, 3, -1, 0], at = [0, 0.2, 0.45, 0.7, 0.88, 1];
+  b.querySelector('.hang').animate(turns.map((d, i) => ({ transform: `rotate(${d}deg)`, offset: at[i] })), { duration: 900, easing: 'ease-in-out' });
 }
 
 // ---------- the card ----------
@@ -128,14 +147,15 @@ const act = (label, run, kind = '') => {
 };
 let actsKey = '';
 function renderCard() {
-  const t = Tools.find(picked), s = stateOf(picked), id = picked;
+  const t = Tools.find(picked), s = stateOf(picked), id = picked, on = isOn(id);
+  mcard.classList.toggle('off', inPane(id) && !on);
   document.getElementById('moreOpens').textContent = opensWith(id);
   document.getElementById('moreFrom').textContent = t.builtin ? 'Comes with Pane.' : `${kb(s.size)}, downloaded from Pane’s GitHub.`;
   const say = s.error ? s.error : refusal || (armed ? s.note || 'Its keys go back to your apps. Your settings are kept.' : '');
   if (msay.textContent !== say) msay.textContent = say;
   msay.classList.toggle('warn', !!(s.error || refusal));
   // Only rebuilt when they change, so a button never goes from under your pointer (or loses the focus).
-  const key = [id, s.state, armed, s.on, s.state === 'getting' ? Math.round(s.progress * 100) : ''].join();
+  const key = [id, s.state, armed, on, s.state === 'getting' ? Math.round(s.progress * 100) : ''].join();
   if (key === actsKey) return;
   actsKey = key;
   const code = () => act('See the code', () => scrawl.send('tools:source', id));
@@ -152,7 +172,7 @@ function renderCard() {
   } else {
     macts.replaceChildren(
       act('Open settings', () => showPage(id, true), 'main'),
-      act(s.on ? 'Turn off' : 'Turn on', () => scrawl.invoke('tools:on', id, !s.on)),
+      act(on ? 'Turn off' : 'Turn on', () => scrawl.invoke('tools:on', id, !on)),
       code(),
       act('Remove', askRemove, 'last'),
     );

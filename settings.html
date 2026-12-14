@@ -2,7 +2,7 @@
 <html lang="en" data-theme="scrawl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' pane:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' pane:; img-src 'self' data: https: pane:; media-src 'self' pane:; style-src 'self' 'unsafe-inline'">
 <title>Pane</title>
 <link rel="stylesheet" href="base.css">
 <style>
@@ -980,6 +980,38 @@
   .pl-rail s.on { background: var(--accent); }
   .pl-rail s.b { margin-left: 1px; }
   .pl-rail s.b.on { background: var(--peach); }
+  /* Squeak's demo: its pointer stands in for the Mac's, over a window with something for every job. */
+  [data-theme="mouse"] .stage { --stage-bg: linear-gradient(135deg, #C9DDBB, #ECEBD6 55%, #E9D3EC); --win: #FFFFFF; --bar: #EEEEDF; --line: #DFDEC6; --dark: #34402E; }
+  .stage .cursor.squeak .arrow { opacity: 0; transition: none; }
+  .sq-face { position: absolute; left: 0; top: 0; line-height: 0; transform-origin: 0 0; }
+  .sq-win { position: absolute; width: 42%; height: 66%; border-radius: 12px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip), 0 12px 24px -8px rgba(40, 41, 27, 0.35); transition: width 700ms cubic-bezier(.45,.05,.25,1); }
+  .sq-win::before { content: ""; position: absolute; inset: 0 0 auto; height: 15px; border-radius: 12px 12px 0 0; background: var(--bar); }
+  .sq-win b { position: absolute; left: 14px; bottom: 14px; padding: 4px 18px; border-radius: 9px; background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); font-size: 11.5px; font-weight: 800; }
+  .sq-win p { position: absolute; left: 14px; right: 14px; top: 28px; margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--well); color: var(--ink-2); font-size: 11.5px; font-weight: 600; }
+  .sq-file { position: absolute; width: 32px; height: 40px; border-radius: 7px; background: var(--peach); box-shadow: 0 3px 0 var(--peach-lip), inset 0 0 0 3px #FFF; transition: translate 800ms cubic-bezier(.45,.05,.25,1), rotate 260ms ease; }
+  /* Grab's demo: the wheel of files, the key under it, the files on the pointer, and somewhere to drop them. */
+  [data-theme="grab"] .stage { --stage-bg: linear-gradient(135deg, #E6D3EA, #F3E8F3 55%, #F6EBD0); --win: #FFFFFF; --bar: #F3EAF4; --line: #E4D6E6; --dark: #3A2740; }
+  .gr-wheel { position: absolute; }
+  .gr-wheel svg { display: block; }
+  .gr-wheel .t { fill: var(--card); stroke: var(--card); stroke-width: 4; stroke-linejoin: round; transition: fill 140ms ease, stroke 140ms ease; }
+  .gr-wheel .e { fill: var(--edge); stroke: var(--edge); stroke-width: 4; stroke-linejoin: round; }
+  .gr-wheel .f { transition: transform 260ms var(--bouncy); }
+  .gr-s { animation: dl-pop 420ms var(--bouncy) both; animation-delay: calc(var(--k) * 26ms); transform-origin: 0 0; }
+  .gr-s.on .f { transform: translateY(3px); }
+  .gr-s.on .t { fill: var(--accent); stroke: var(--accent); }
+  .gr-s.on .e { fill: var(--accent-lip); stroke: var(--accent-lip); }
+  .gr-key { position: absolute; width: 106px; display: grid; grid-template-columns: 22px 1fr 22px; gap: 2px; text-align: center; font-size: 11px; font-weight: 800; line-height: 22px; animation: dl-pop 420ms var(--bouncy) 120ms both; }
+  .gr-key > * { font-style: normal; background: var(--card); box-shadow: 0 3px 0 var(--edge); border-radius: 5px; transition: transform 140ms ease, background 140ms ease; }
+  .gr-key > :first-child { border-radius: 11px 4px 4px 11px; } .gr-key > :last-child { border-radius: 4px 11px 11px 4px; }
+  .gr-key.ready b { background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); }
+  .gr-key.down b { transform: translateY(2px); box-shadow: 0 1px 0 var(--accent-lip); }
+  .gr-pile { position: absolute; left: 12px; top: 14px; width: 30px; height: 30px; animation: dl-pop 320ms var(--bouncy); }
+  .gr-pile i { position: absolute; left: 4px; top: 2px; width: 20px; height: 25px; border-radius: 4px; box-shadow: 0 2px 4px rgba(46, 27, 51, 0.3); transform: rotate(7deg); }
+  .gr-pile i + i { transform: rotate(-5deg); }
+  .gr-pile b { position: absolute; right: -4px; top: -6px; min-width: 15px; height: 15px; border-radius: 8px; background: #E5484D; color: #FFF; font-size: 9.5px; line-height: 15px; text-align: center; }
+  .gr-zone { position: absolute; right: 7%; top: 30%; width: 34%; height: 38%; display: grid; place-items: center; border-radius: 12px; border: 2px dashed var(--edge); background: var(--card); color: var(--ink-2); font-size: 11px; font-weight: 800; transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
+  .gr-zone.over { background: var(--accent-soft); border-color: var(--accent-lip); color: var(--accent-ink); }
+  .gr-zone.got { border-style: solid; }
 
   /* ---------- More: the board the tools hang on ---------- */
   /* A workshop's shadow board: enamelled steel with peg holes. What's missing leaves its shape painted there. */
@@ -1004,8 +1036,17 @@
   .hang .real { position: absolute; inset: 0; clip-path: inset(calc((1 - var(--p, 0)) * 100%) -20px -8px -20px); transition: clip-path 320ms ease; }
   .hook.in .real { clip-path: inset(-12px -20px -12px -20px); }
   .hook.in .shadow { opacity: 0; }
-  .hook.in:hover .hang { animation: swing 900ms ease-in-out; }
+  .hook.in:not(.off):hover .hang { animation: swing 900ms ease-in-out; }
   @keyframes swing { 20% { transform: rotate(9deg); } 45% { transform: rotate(-6deg); } 70% { transform: rotate(3deg); } 88% { transform: rotate(-1deg); } }
+
+  /* Turned off, it still hangs there (unlike a shadow, which is gone), but the color drains out and it wears a tag. */
+  .hang .real svg, #moreGlyph svg { transition: filter 320ms ease; }
+  .hook.off .real svg, #moreCard.off #moreGlyph svg { filter: grayscale(1) contrast(0.5) brightness(1.3); }
+  .off-tag { padding: 1px 6px 2px; border-radius: 6px; background: #25303A; color: #F6F8F9; font-size: 10.5px; font-weight: 800; font-style: normal; line-height: 1.3; }
+  .hang .off-tag { position: absolute; left: calc(100% - 9px); top: 21px; transform: rotate(-7deg) scale(0); transform-origin: 0 0; transition: transform 220ms var(--smooth); }
+  .hook.off .hang .off-tag { transform: rotate(-7deg); }
+  .mhead .off-tag { display: none; margin-left: 8px; font-size: 11.5px; vertical-align: 3px; }
+  #moreCard.off .mhead .off-tag { display: inline-block; }
 
   /* The card about one tool, in that tool's own colors. */
   #moreCard { color: var(--ink); transition: background 260ms ease, box-shadow 260ms ease; }
@@ -1041,8 +1082,8 @@
   .take-out:hover { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
   .tool-item.more { margin-top: 4px; }
   @media (prefers-reduced-motion: reduce) {
-    .hook.in:hover .hang { animation: none; }
-    .hang .real { transition: none; }
+    .hook.in:not(.off):hover .hang { animation: none; }
+    .hang .real, .hang .real svg, #moreGlyph svg, .hang .off-tag { transition: none; }
   }
 </style>
 </head>
@@ -1724,7 +1765,7 @@
   <section class="card chunky rise" id="moreCard" style="--d:90ms" aria-label="About this tool">
     <div class="mhead">
       <span id="moreGlyph"></span>
-      <div><h2 id="moreName"></h2><p id="moreBlurb"></p></div>
+      <div><h2><span id="moreName"></span><i class="off-tag">Off</i></h2><p id="moreBlurb"></p></div>
     </div>
     <div class="mslot" id="moreSlot"></div>
     <p class="mtext" id="moreText"></p>

@@ -13,17 +13,22 @@ on:
       tag:
         description: 'Tag to build, for example v1.2.3'
         required: true
+      runner:
+        description: 'Mac to build on. Try the other one if GitHub has none free'
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
 
 permissions:
   contents: write # to create the release and upload Pane.dmg
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ github.event.inputs.tag || github.ref_name }}-${{ github.event.inputs.runner || 'macos-15' }}
   cancel-in-progress: false
 
 jobs:
   release:
-    runs-on: macos-15 # Apple silicon, matching the Macs Pane is built for
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }} # Apple silicon, matching the Macs Pane is built for
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
@@ -60,10 +65,17 @@ jobs:
           echo "Built version $built for tag $TAG"
           [ "v$built" = "$TAG" ] || { echo "::error::Built $built but the tag is $TAG"; exit 1; }
 
-      # The notes are this version's commit titles. Pane shows them in its update prompt as the changelog.
+      # The notes are the commit titles since the last version that came out (a tag whose build failed never did).
+      # Pane shows them in its update prompt as the changelog.
       - name: Write the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TAG^" 2>/dev/null || true)
+          out=" $(gh release list --limit 50 --exclude-drafts --json tagName -q '.[].tagName' | tr '\n' ' ') "
+          prev=""
+          for t in $(git tag --merged "$TAG^" --list 'v[0-9]*' --sort=-v:refname); do
+            case "$out" in *" $t "*) prev=$t; break ;; esac
+          done
           range="${prev:+$prev..}$TAG"
           git log --no-merges --format='- %s' "$range" | grep -v -E '^- Release [0-9]' > notes.md || true
           [ -s notes.md ] || echo '- Small fixes and improvements' > notes.md

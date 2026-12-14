@@ -1,0 +1,128 @@
+<div class="page" id="mousePage" data-tool="mouse" hidden>
+  <section>
+    <div class="brand rise" style="--d:0ms">
+      <span class="mark" data-glyph="mouse"></span>
+      Squeak
+      <span class="version"></span>
+    </div>
+    <h1 class="rise" style="--d:60ms">Give your mouse<br>a new face.</h1>
+    <p class="lede rise" style="--d:120ms">Swap the Mac’s pointer for a picture. Each job gets its own: pointing, clicking, typing, dragging and resizing. You can change how the mouse itself behaves too.</p>
+    <div class="keyrow rise" style="--d:160ms">
+      <div class="keyslot">
+        <button class="keywell" id="mouseWell" aria-describedby="mouseCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="15"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel">Swap with the Mac’s pointer</span>
+      </div>
+    </div>
+    <p class="caption rise" style="--d:200ms" id="mouseCaption">Click the keys to change them.</p>
+
+    <div class="power rise" style="--d:240ms">
+      <button class="power-btn" id="mousePower" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg>
+        <span class="swap" id="mousePowerText">Turn off</span>
+      </button>
+      <div class="status" id="mouseStatus">
+        <span class="dot"></span><span class="swap" id="mouseStatusText">Checking…</span>
+      </div>
+    </div>
+    <label class="login-line rise" style="--d:280ms"><button class="switch login small" role="switch" aria-checked="false" aria-label="Open at login"></button>Open Pane at login</label>
+    <div class="tips chunky rise" style="--d:330ms" aria-label="Good to know">
+      <span class="tips-tag">Good to know</span>
+      <ul>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v4h14v-4"/></svg></span><span><b>Drop a picture</b> on the card to make a pointer. Drop several, and their names decide which job each one gets.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg></span><span><b>Shake the mouse</b> to find your pointer. It grows for a moment.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span>The <b>lock screen</b>, and apps with a special pointer of their own, keep the one they have.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card chunky rise" style="--d:90ms" aria-label="Squeak settings" id="mouseCard">
+    <div class="seg mseg" id="mouseSeg" role="tablist" aria-label="What to change">
+      <span class="seg-thumb" aria-hidden="true"></span>
+      <button role="tab" id="mouseTabLooks" aria-controls="mouseLooks" aria-selected="true">Pointers</button>
+      <button role="tab" id="mouseTabFeel" aria-controls="mouseFeel" aria-selected="false" tabindex="-1">Mouse settings</button>
+    </div>
+
+    <div id="mouseLooks" role="tabpanel" aria-labelledby="mouseTabLooks">
+      <div class="mrack" id="mouseRack" role="radiogroup" aria-label="Pointers"></div>
+      <div class="mmat" id="mouseMat">
+        <button class="mst" data-st="normal"><span class="mpic"></span><span class="mlab"></span></button>
+        <button class="mst" data-st="select"><span class="mprop pb">OK</span><span class="mpic"></span><span class="mlab"></span></button>
+        <button class="mst" data-st="text"><span class="mprop pt">Dear Pip,</span><span class="mpic"></span><span class="mlab"></span></button>
+        <button class="mst" data-st="drag"><span class="mprop pf"><i></i><i></i><i></i></span><span class="mpic"></span><span class="mlab"></span></button>
+        <button class="mst" data-st="resize"><span class="mprop pw"></span><span class="mpic"></span><span class="mlab"></span></button>
+      </div>
+      <p class="mhint" id="mouseHint">Point at a patch to try it. Click it to change its picture.</p>
+      <div class="rows">
+        <div class="row mname">
+          <div><input id="mouseName" maxlength="30" aria-label="Name" spellcheck="false"><h3 id="mouseTitle"></h3><p id="mouseBlurb"></p></div>
+          <span class="macts"><button class="pill ghost" id="mouseReset">Reset</button><button class="pill ghost" id="mouseCopy">Duplicate</button><button class="pill ghost" id="mouseRemove">Remove</button></span>
+        </div>
+        <div class="row">
+          <div><h3>Size</h3><p>For every picture at once.</p></div>
+          <div class="stepper" data-key="mouse.scale" data-values="50,75,100,125,150,200,300" data-unit="%" aria-label="Size"></div>
+        </div>
+        <div class="row">
+          <div><h3>Hide while typing</h3><p>It comes back when you move the mouse.</p></div>
+          <button class="switch" role="switch" data-flag="typing" aria-label="Hide while typing"></button>
+        </div>
+        <div class="row">
+          <div><h3>Shake to find</h3><p>Grows when you shake the mouse.</p></div>
+          <button class="switch" role="switch" data-flag="shake" aria-label="Shake to find"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="mouseFeel" role="tabpanel" aria-labelledby="mouseTabFeel" hidden>
+      <p class="mlead">These are the Mac’s own settings. They work everywhere, whichever pointer is showing. The notch on each slider is the macOS default.</p>
+      <div class="mfeel" id="mouseSliders"></div>
+      <div class="mfoot">
+        <button class="pill ghost" id="mouseAll">Reset all to macOS defaults</button>
+        <button class="pill ghost" id="mouseBack">Undo Squeak’s changes</button>
+      </div>
+      <p class="mhint" id="mouseFeelHint"></p>
+    </div>
+    <div class="mdrop" aria-hidden="true"><span></span></div>
+  </section>
+
+  <dialog class="medit" id="mouseEdit" aria-labelledby="mouseEditTitle">
+    <header>
+      <h2 id="mouseEditTitle"></h2>
+      <div class="mtabs" id="mouseStates" role="tablist" aria-label="Job"></div>
+      <button class="mic" id="mouseUndo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4.5 10.5 9 15M5 10.5h9a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button class="mic" id="mouseRedo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 4.5 4.5L15 15M19 10.5h-9a5 5 0 0 0 0 10h3"/></svg></button>
+      <button class="pill" id="mouseDone">Done</button>
+    </header>
+    <div class="mbody">
+      <div class="mstage" id="mouseStage" data-surface="light">
+        <div class="mghost" id="mouseGhost" aria-hidden="true"><svg viewBox="0 0 17 24" width="17" height="24"><use href="#macCursor"/></svg></div>
+        <div class="mworld" id="mouseWorld"></div>
+        <div class="mframe" id="mouseFrame" tabindex="0" role="group" aria-label="Picture. Arrow keys move it, with Shift by ten.">
+          <i data-h="rotate"></i><i data-h="-1,-1"></i><i data-h="0,-1"></i><i data-h="1,-1"></i><i data-h="1,0"></i><i data-h="1,1"></i><i data-h="0,1"></i><i data-h="-1,1"></i><i data-h="-1,0"></i>
+        </div>
+        <div class="mspot" id="mouseSpot" aria-hidden="true"></div>
+        <div class="mtry" id="mouseTry"></div>
+        <div class="mnone" id="mouseNone"><span></span><p></p></div>
+        <div class="msurf" role="radiogroup" aria-label="Background">
+          <button role="radio" data-v="light" aria-label="Light"></button><button role="radio" data-v="dark" aria-label="Dark"></button><button role="radio" data-v="photo" aria-label="Colorful"></button>
+        </div>
+        <div class="mmode" role="radiogroup" aria-label="Mode"><button role="radio" data-v="edit">Edit</button><button role="radio" data-v="try">Try it</button></div>
+        <button class="mzoom" id="mouseFit" title="Fit to view">100%</button>
+        <p class="msay" id="mouseSay" role="status"></p>
+      </div>
+      <div class="mside">
+        <div class="muse" id="mouseUse" role="radiogroup" aria-label="What shows"></div>
+        <button class="mpick" id="mousePick"><span class="mthumb"></span><span><b>Choose a picture…</b><small>Or drop or paste one here.</small></span></button>
+        <div class="mopts" id="mouseOpts">
+          <div class="picks" id="mousePanels" role="tablist" aria-label="Adjust"><button role="tab" data-v="place">Place</button><button role="tab" data-v="look">Look</button><button role="tab" data-v="motion">Motion</button></div>
+          <div class="mpanel" data-p="place"></div><div class="mpanel" data-p="look"></div><div class="mpanel" data-p="motion"></div>
+        </div>
+        <button class="mlink" id="mouseResetOne">Reset this pointer</button>
+      </div>
+    </div>
+    <p class="mtoast" role="alert"></p>
+    <div class="mdrop" aria-hidden="true"><span></span></div>
+  </dialog>
+</div>

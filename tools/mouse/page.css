@@ -1,0 +1,206 @@
+/* The Squeak page of the settings window, and its editor. */
+[data-theme="mouse"] .card { --r: 26px; }
+[data-theme="mouse"] .tips { --r: 22px; }
+[data-theme="mouse"] .brand .mark svg .tail { transform-box: fill-box; transform-origin: 0 100%; transition: transform 420ms var(--bouncy); }
+[data-theme="mouse"] .brand:hover .mark svg .tail { transform: rotate(14deg); }
+[data-theme="mouse"] .tips .ic { color: var(--accent-ink); }
+#mousePage [hidden] { display: none; }
+#mousePage button:focus-visible, #mousePage input:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; box-shadow: none; }
+#mousePage .power-btn:focus-visible { box-shadow: 0 4px 0 var(--card-lip); }
+/* Off: your pointers step back. The Mac's mouse settings work either way. */
+#mousePage.off .card { opacity: 1; filter: none; }
+#mousePage.off #mouseLooks { opacity: 0.6; filter: saturate(0.5); transition: opacity 260ms ease; }
+#mouseCard { overflow: hidden; -webkit-app-region: no-drag; }
+.mseg { margin-top: 0; }
+.mseg button { padding: 0 16px; }
+.mseg button[aria-selected="true"] { color: var(--ink); }
+
+/* ---------- the rack of pointers ---------- */
+.mrack { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px -4px 0; padding: 2px 4px 7px; max-height: 187px; overflow: hidden auto; scrollbar-width: thin; position: relative; }
+.mtile { position: relative; height: 84px; display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 2px; padding: 8px 4px 7px; border-radius: 16px; background: var(--well); transition: background 160ms ease, box-shadow 300ms var(--bouncy), transform 300ms var(--bouncy); }
+.mtile b { max-width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.mtile:hover { background: var(--paper-deep); }
+.mtile:active { transform: translateY(2px); }
+.mtile[aria-checked="true"] { background: var(--card); box-shadow: 0 5px 0 var(--card-lip), inset 0 0 0 3px var(--accent); }
+.mtile[aria-checked="true"] b { color: var(--ink); }
+.madd { color: var(--ink-2); box-shadow: inset 0 0 0 2px var(--edge); background: none; }
+.madd svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transition: rotate 420ms var(--bouncy); }
+.madd:hover svg { rotate: 90deg; }
+/* A still picture of a pointer: its player draws from this box's middle. */
+.mpic { position: relative; display: grid; place-items: center; width: 0; height: 0; align-self: center; pointer-events: none; }
+.mpic > .mown { position: absolute; translate: -50% -50%; left: 0; top: 0; line-height: 0; }
+.madd .mpic { width: auto; height: auto; }
+.mown svg { display: block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.mpic.broken::after { content: "?"; position: absolute; font-weight: 800; font-size: 18px; color: var(--ink-2); }
+
+/* ---------- the mat ---------- */
+/* A stitched cloth mouse mat with a patch for each job. Every patch has the Mac's real pointer for that job, so
+   pointing at one shows yours doing it. */
+.mmat {
+  --cloth: #2F4B37; --seam: #7FB386; --patch: #3A5A43;
+  display: grid; grid-template: 88px 88px / 1.12fr 1fr 1fr; gap: 8px; margin-top: 8px; padding: 15px; position: relative;
+  border-radius: 24px; background: var(--cloth); box-shadow: 0 5px 0 #1E3325;
+}
+.mmat::before { content: ""; position: absolute; inset: 6px; border-radius: 19px; border: 2px dashed var(--seam); opacity: 0.65; pointer-events: none; }
+.mst { position: relative; border-radius: 13px; background: var(--patch); color: #EAF4E6; overflow: hidden; transition: background 160ms ease; -webkit-app-region: no-drag; }
+.mst:hover, .mst.drop { background: #46694F; }
+#mousePage .mst:focus-visible { outline-color: #FFF; outline-offset: -3px; }
+.mst[data-st="normal"] { grid-row: 1 / 3; cursor: default; }
+.mst[data-st="select"] { cursor: pointer; }
+.mst[data-st="text"] { cursor: text; }
+.mst[data-st="drag"] { cursor: grab; overflow: visible; touch-action: none; }
+.mst[data-st="drag"].held { cursor: grabbing; z-index: 2; }
+.mst[data-st="resize"] { cursor: ew-resize; }
+.mst .mlab { position: absolute; left: 10px; right: 8px; bottom: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 800; text-align: left; white-space: nowrap; }
+.mst .mlab small { overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; font-weight: 600; opacity: 0.75; }
+.mst .mpic { position: absolute; left: 72%; top: 40%; transition: opacity 140ms ease, scale 300ms var(--bouncy); }
+.mst[data-st="normal"] .mpic { left: 50%; top: 46%; }
+/* The real one is on the patch now, so its picture makes way. */
+#mousePage:not(.off) .mst:hover .mpic { opacity: 0.25; scale: 0.9; }
+.mprop { position: absolute; left: 12px; top: 14px; pointer-events: none; }
+.mprop.pb { padding: 5px 13px; border-radius: 9px; background: #F1F5EA; color: #28291B; font-size: 12px; font-weight: 800; box-shadow: 0 3px 0 #B9C7B4; top: 17px; }
+.mprop.pt { left: 11px; top: 20px; font-size: 12.5px; font-weight: 600; color: #D5E6D0; }
+.mprop.pf { width: 32px; height: 40px; padding: 9px 6px 0; border-radius: 5px; background: #F1F5EA; box-shadow: 0 3px 0 #B9C7B4; display: grid; align-content: start; gap: 4px; left: 16px; top: 11px; }
+.mprop.pf i { height: 3px; border-radius: 2px; background: #B9C7B4; } .mprop.pf i:last-child { width: 60%; }
+.mprop.pw { left: -20px; top: 12px; bottom: 28px; width: 62px; border-radius: 8px; background: #F1F5EA; box-shadow: 0 3px 0 #B9C7B4; }
+.mprop.pw::before { content: ""; position: absolute; inset: 0 0 auto; height: 11px; border-radius: 8px 8px 0 0; background: #CFDBC9; }
+.mhint { margin: 12px 0 0; min-height: 17px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.mhint.told { color: var(--accent-ink); font-weight: 700; }
+.mhint:empty { display: none; }
+#mouseLooks .rows { margin-top: 8px; }
+.mname > div { min-width: 0; }
+.mname input { width: 100%; max-width: 190px; margin: -3px 0 -2px -8px; padding: 3px 8px; border: 0; border-radius: 8px; outline: none; background: none; font: inherit; font-weight: 700; color: inherit; user-select: text; -webkit-app-region: no-drag; }
+.mname input:hover, .mname input:focus { background: var(--well); }
+#mousePage .macts { display: flex; gap: 8px; margin: 0; }
+#mousePage .macts .pill { margin: 0; box-shadow: 0 2px 0 var(--edge); }
+#mousePage .pill.sure { background: var(--peach); color: #3A1540; box-shadow: 0 2px 0 var(--peach-lip); }
+#mousePage .pill:disabled { opacity: 0.45; cursor: default; transform: none; }
+
+/* ---------- the Mac's mouse settings ---------- */
+.mlead { margin: 12px 0 0; font-size: 12px; font-weight: 500; line-height: 1.45; color: var(--ink-2); }
+.mfeel { display: grid; gap: 11px; margin-top: 12px; }
+.frow { display: grid; grid-template-columns: 1fr auto auto; gap: 1px 10px; align-items: center; }
+.frow h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.frow p { margin: 1px 0 0; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.frow.slide h3, .frow.slide p { display: inline; }
+.frow.slide p { margin-left: 7px; }
+.frow.slide > b { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.frow.slide > .magain { order: 0; }
+.frow.cant { opacity: 0.45; }
+.fends { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 11px; font-weight: 600; color: var(--ink-2); }
+.fends > i { font-style: normal; min-width: 38px; }
+.fends > i:last-child { text-align: right; }
+.ftrack { position: relative; display: block; }
+/* The notch: how macOS comes. */
+.ftrack u { position: absolute; left: calc(9px + (100% - 18px) * var(--usual, 0)); top: 50%; width: 3px; height: 16px; margin: -8px 0 0 -1.5px; border-radius: 2px; background: var(--edge); }
+#mousePage input[type="range"] { -webkit-appearance: none; appearance: none; display: block; position: relative; width: 100%; height: 22px; margin: 0; background: none; cursor: pointer; border-radius: 8px; -webkit-app-region: no-drag; }
+#mousePage input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, transparent var(--from, 0%), var(--accent) 0 var(--to, 0%), transparent 0), color-mix(in srgb, var(--edge) 55%, transparent); }
+#mousePage input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 3px var(--accent), 0 2px 0 var(--accent-lip); transition: scale 220ms var(--bouncy); }
+#mousePage input[type="range"]:active::-webkit-slider-thumb { scale: 1.14; }
+.magain { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: var(--accent-ink); background: var(--accent-soft); visibility: hidden; opacity: 0; scale: 0.6; transition: opacity 160ms ease, scale 300ms var(--bouncy), visibility 0s 160ms; }
+.magain.on { visibility: visible; opacity: 1; scale: 1; transition-delay: 0s; }
+.magain svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: rotate 420ms var(--bouncy); }
+.magain:hover svg { rotate: -60deg; }
+.fpad { grid-column: 1 / -1; height: 30px; margin-top: 3px; border-radius: 11px; background: var(--well); font-size: 12px; font-weight: 700; color: var(--ink-2); transition: background 160ms ease, color 160ms ease; }
+.fpad:hover { background: var(--paper-deep); }
+.fpad.yes { background: var(--accent-soft); color: var(--accent-ink); }
+.mfoot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#mousePage .mfoot .pill { margin: 0; }
+
+/* Dropping a picture. */
+.mdrop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: end center; padding-bottom: 22px; border-radius: inherit; box-shadow: inset 0 0 0 5px var(--accent); pointer-events: none; opacity: 0; transition: opacity 140ms ease; }
+.mdrop span { padding: 8px 16px; border-radius: 999px; background: var(--ink); color: var(--card); font-size: 13px; font-weight: 800; }
+.dropping > .mdrop { opacity: 1; }
+
+/* ---------- the editor ---------- */
+body.medit-open { -webkit-app-region: no-drag; }
+.medit {
+  width: min(820px, calc(100vw - 36px)); height: min(590px, calc(100vh - 36px)); margin: auto; padding: 0; border: 0; border-radius: 26px; overflow: hidden;
+  color: var(--ink); background: var(--card); box-shadow: 0 8px 0 var(--card-lip), 0 30px 60px -20px rgba(30, 40, 20, 0.5); outline: none; -webkit-app-region: no-drag;
+}
+.medit[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: medit-in 380ms var(--smooth); }
+@keyframes medit-in { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
+.medit::backdrop { background: rgba(40, 41, 27, 0.45); animation: medit-dim 200ms ease; }
+@keyframes medit-dim { from { opacity: 0; } }
+.medit header { display: flex; align-items: center; gap: 8px; padding: 13px 14px 11px 22px; }
+.medit h2 { flex: 0 1 auto; min-width: 0; margin: 0 8px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 800; }
+.mtabs { display: flex; gap: 2px; margin-right: auto; }
+.mtabs button { height: 32px; padding: 0 12px; border-radius: 11px; font-size: 13px; font-weight: 700; color: var(--ink-2); transition: background 140ms ease, color 140ms ease; }
+.mtabs button:hover { color: var(--ink); background: var(--well); }
+.mtabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.mic { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 11px; }
+.mic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mic:hover:not(:disabled) { background: var(--well); }
+.mic:disabled { opacity: 0.28; cursor: default; }
+.medit header .pill { margin: 0 0 3px 4px; }
+.mbody { display: grid; grid-template-columns: minmax(0, 1fr) 318px; min-height: 0; }
+.mstage { position: relative; margin: 0 0 18px 18px; border-radius: 18px; overflow: hidden; touch-action: none; --dot: rgba(40, 41, 27, 0.13); background: radial-gradient(circle, var(--dot) 1.1px, transparent 1.5px) 50% 50% / 18px 18px, var(--ground); --ground: #F3F2E3; --say: #55563E; }
+.mstage[data-surface="dark"] { --ground: #26281C; --dot: rgba(255, 255, 255, 0.12); --say: #D5D6BD; }
+.mstage[data-surface="photo"] { --ground: linear-gradient(140deg, #F2B36B, #D9688F 45%, #5D6FC4 80%, #4FB3A5); --dot: transparent; --say: #FFF; }
+.mghost, .mworld, .mspot, .mframe { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.mghost { opacity: 0.22; pointer-events: none; }
+.mghost svg { position: absolute; left: -1px; top: -1px; }
+.mworld { pointer-events: none; }
+.mspot { pointer-events: none; z-index: 3; }
+.mspot::before, .mspot::after { content: ""; position: absolute; border-radius: 50%; }
+.mspot::before { width: 18px; height: 18px; left: -9px; top: -9px; border: 2.5px solid #B43CC0; box-shadow: 0 0 0 1.5px #FFF, inset 0 0 0 1.5px #FFF; }
+.mspot::after { width: 4px; height: 4px; left: -2px; top: -2px; background: #B43CC0; box-shadow: 0 0 0 1px #FFF; }
+.mframe { transform-origin: 50% 50%; cursor: move; outline: none; box-shadow: 0 0 0 1.5px var(--accent-lip), 0 0 0 2.5px rgba(255, 255, 255, 0.7); border-radius: 2px; }
+.mframe:focus-visible { box-shadow: 0 0 0 2.5px var(--accent-ink), 0 0 0 4px #FFF; }
+.mframe i { position: absolute; width: 22px; height: 22px; margin: -11px; }
+.mframe i::after { content: ""; position: absolute; inset: 5.5px; border-radius: 4px; background: #FFF; box-shadow: 0 0 0 2px var(--accent-lip); }
+.mframe i[data-h="-1,-1"] { left: 0; top: 0; cursor: nwse-resize; } .mframe i[data-h="1,1"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.mframe i[data-h="1,-1"] { left: 100%; top: 0; cursor: nesw-resize; } .mframe i[data-h="-1,1"] { left: 0; top: 100%; cursor: nesw-resize; }
+.mframe i[data-h="0,-1"] { left: 50%; top: 0; cursor: ns-resize; } .mframe i[data-h="0,1"] { left: 50%; top: 100%; cursor: ns-resize; }
+.mframe i[data-h="1,0"] { left: 100%; top: 50%; cursor: ew-resize; } .mframe i[data-h="-1,0"] { left: 0; top: 50%; cursor: ew-resize; }
+.mframe i[data-h="rotate"] { left: 50%; top: -28px; cursor: grab; } .mframe i[data-h="rotate"]::after { border-radius: 50%; }
+.mframe i[data-h="rotate"]::before { content: ""; position: absolute; left: 10px; top: 17px; width: 2px; height: 15px; background: var(--accent-lip); }
+.mframe.small i:is([data-h="0,-1"], [data-h="0,1"], [data-h="1,0"], [data-h="-1,0"]) { display: none; }
+.mstage:not(.own) :is(.mframe, .mspot, .mghost, .mworld), .mstage.trying :is(.mframe, .mspot, .mghost, .mworld) { display: none; }
+.mstage.picking { cursor: crosshair; }
+.mstage.picking .mframe { pointer-events: none; box-shadow: none; } .mstage.picking .mframe i { display: none; }
+.mstage.trying { cursor: none; } .mstage.trying button { cursor: pointer; }
+.mtry { position: absolute; inset: 0; pointer-events: none; } .mstage:not(.trying) .mtry { display: none; }
+.mnone { position: absolute; inset: 0 24px; display: grid; align-content: center; justify-items: center; gap: 74px; text-align: center; font-size: 13px; font-weight: 600; color: var(--say); pointer-events: none; }
+.mnone > span { position: relative; display: block; width: 0; height: 0; } .mnone > span .mown { position: absolute; translate: -50% -50%; scale: 2; }
+.mnone p { margin: 0; max-width: 30ch; }
+.mstage.broken::after { content: "This picture can’t be shown. Choose another one."; position: absolute; left: 24px; right: 24px; top: 50%; text-align: center; font-size: 13px; font-weight: 700; color: var(--say); }
+.msurf { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; }
+.msurf button { width: 22px; height: 22px; border-radius: 50%; background: #F9F9EF; box-shadow: 0 0 0 1.5px rgba(90, 90, 70, 0.4); transition: scale 220ms var(--bouncy); }
+.msurf button[data-v="dark"] { background: #26281C; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.45); } .msurf button[data-v="photo"] { background: linear-gradient(140deg, #F2B36B, #D9688F 50%, #5D6FC4); }
+.msurf button[aria-checked="true"] { scale: 0.78; box-shadow: 0 0 0 3px var(--card), 0 0 0 5.5px var(--accent-lip); }
+.mmode { position: absolute; right: 12px; top: 10px; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--card); box-shadow: 0 2px 0 var(--card-lip); }
+.mmode button { height: 26px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--ink-2); }
+.mmode button[aria-checked="true"] { background: var(--accent); color: var(--ink); }
+.mzoom { position: absolute; right: 12px; bottom: 11px; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--card); box-shadow: 0 2px 0 var(--card-lip); font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mstage:not(.own) .mzoom, .mstage.trying .mzoom { display: none; }
+.msay { position: absolute; left: 14px; right: 78px; bottom: 13px; margin: 0; font-size: 12px; font-weight: 600; color: var(--say); pointer-events: none; }
+.mstage.picking .msay { font-weight: 800; }
+.mside { min-height: 0; padding: 0 18px 16px; overflow: hidden auto; display: flex; flex-direction: column; gap: 12px; }
+.muse { display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: var(--well); flex: none; }
+.muse button { flex: 1 1 auto; height: 30px; padding: 0 6px; border-radius: 10px; font-size: 12px; font-weight: 800; color: var(--ink-2); white-space: nowrap; }
+.muse button:hover { color: var(--ink); }
+.muse button[aria-checked="true"] { background: var(--card); color: var(--ink); box-shadow: 0 2px 0 var(--accent); }
+.mpick { flex: none; display: grid; grid-template-columns: 50px 1fr; gap: 12px; align-items: center; padding: 7px 12px 7px 7px; border-radius: 15px; text-align: left; box-shadow: inset 0 0 0 2px var(--card-lip); transition: background 140ms ease; }
+.mpick:hover { background: var(--well); }
+.mthumb { position: relative; width: 50px; height: 46px; border-radius: 11px; background: var(--well); display: block; } .mthumb > * { margin: 23px 0 0 25px; }
+.mpick b { display: block; font-size: 13px; font-weight: 800; } .mpick small { font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+.mopts { display: flex; flex-direction: column; gap: 11px; }
+.mopts .picks button { flex: 1; } .mopts .picks button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 2px 0 var(--accent); }
+.mpanel { display: grid; gap: 9px; }
+.mpanel[data-p="look"] { gap: 3px; }
+.mrow { display: grid; grid-template-columns: 1fr auto 24px; gap: 0 4px; align-items: center; }
+.mrow label { font-size: 12.5px; font-weight: 600; }
+#mousePage .mrow input[type="range"] { grid-column: 1 / -1; grid-row: 2; height: 18px; }
+.mrow .magain { width: 20px; height: 20px; justify-self: end; }
+.mnum { display: flex; align-items: baseline; gap: 2px; padding: 1px 7px; border-radius: 8px; font-size: 12.5px; font-weight: 800; } .mnum:hover, .mnum:focus-within { background: var(--well); }
+.mnum input { width: 44px; padding: 0; border: 0; outline: none !important; background: none; font: inherit; color: inherit; text-align: right; font-variant-numeric: tabular-nums; user-select: text; } .mnum input::-webkit-inner-spin-button { display: none; }
+.mnum i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--ink-2); min-width: 14px; }
+.mtogs { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+.mtog { height: 29px; padding: 0 11px; border-radius: 10px; font-size: 12px; font-weight: 700; background: var(--well); transition: background 140ms ease; }
+.mtog:hover { background: var(--paper-deep); }
+.mtog[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 2px var(--accent); }
+.mlink { align-self: flex-start; margin-top: auto; padding: 4px 2px; font-size: 12px; font-weight: 700; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--edge); } .mlink:hover { color: var(--ink); }
+.mtoast { position: absolute; left: 50%; bottom: 26px; z-index: 6; max-width: 440px; width: max-content; margin: 0; padding: 10px 16px; border-radius: 14px; background: var(--ink); color: var(--card); font-size: 12.5px; font-weight: 700; translate: -50% 12px; opacity: 0; visibility: hidden; transition: opacity 180ms ease, translate 320ms var(--smooth), visibility 0s 180ms; }
+.mtoast.told { translate: -50% 0; opacity: 1; visibility: visible; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) { .medit[open], .medit::backdrop { animation: none; } }

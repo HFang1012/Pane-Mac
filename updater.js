@@ -15,9 +15,12 @@ const path = require('path');
 const AppPatch = require('./app-patch.js');
 
 const REPO = 'HFang1012/Pane-Mac';
+// The newest release's own list of versions (made by scripts/update-info.js). It's an ordinary download, so it
+// doesn't count towards the API's 60 requests an hour, which every Mac on the same network shares.
+const INFO = `https://github.com/${REPO}/releases/latest/download/update.json`;
+// Only asked if that file can't be read.
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
 const FIRST_CHECK = 15 * 1000;
-// Every 5 minutes: 12 requests an hour, well inside GitHub's 60 an hour for apps that don't sign in.
 const EVERY = 5 * 60 * 1000;
 
 let store = { get: () => ({}), set: () => {} };
@@ -67,9 +70,20 @@ function writable(p) {
 
 // ---------- asking GitHub ----------
 async function fetchReleases() {
-  const res = await net.fetch(API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Pane-updater' } });
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}. Try again in a little while.`);
-  return (await res.json()).filter((r) => !r.draft && !r.prerelease && /^v?\d+(\.\d+)*$/.test(r.tag_name));
+  let list;
+  try {
+    const res = await net.fetch(INFO, { cache: 'no-store', headers: { 'User-Agent': 'Pane-updater' } });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    list = (await res.json()).releases;
+    if (!Array.isArray(list) || !list.length) throw new Error('it lists no versions');
+  } catch (err) {
+    console.warn("Couldn't read update.json, asking GitHub's API instead:", err.message);
+    const res = await net.fetch(API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Pane-updater' } });
+    if (res.status === 403 || res.status === 429) throw new Error('GitHub is getting too many requests from your network. Try again in an hour.');
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}. Try again in a little while.`);
+    list = await res.json();
+  }
+  return list.filter((r) => !r.draft && !r.prerelease && /^v?\d+(\.\d+)*$/.test(r.tag_name));
 }
 
 // Every release newer than this one, newest first: [{ version, items: [...] }]

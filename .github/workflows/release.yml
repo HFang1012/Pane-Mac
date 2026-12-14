@@ -109,6 +109,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files="build/Pane.dmg $(ls build/patches/*.patch 2>/dev/null | tr '\n' ' ')"
+          # What Pane's updater reads to find this version.
+          node scripts/update-info.js "$TAG" notes.md build/update.json $files
+          files="$files build/update.json"
           if gh release view "$TAG" >/dev/null 2>&1; then
             # The release already exists (made by hand, or a re-run): replace its downloads.
             gh release upload "$TAG" $files --clobber

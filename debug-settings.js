@@ -30,8 +30,6 @@ document.querySelectorAll('#debugPage .picks').forEach((group) => {
     if (S.debug[key] !== v) saveDebug({ [key]: v });
   });
 });
-// The gear on the panel brings you here.
-scrawl.on('page:show', (id) => { if (typeof showPage === 'function') showPage(id, true); });
 
 const debugTrigger = () => (S.debug.mode === 'shortcut' ? S.debug.keys.symbols.join('')
   : S.debug.mode === 'hold' ? `and hold ${keyText(S.debug.key)}` : `${keyText(S.debug.key)} twice`);

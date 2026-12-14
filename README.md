@@ -13,7 +13,7 @@
 
 ---
 
-Pane is a menu-bar app with seven tools. Each one opens from a key or a shortcut, right where you're working, then gets out of the way.
+Pane is a menu-bar app with six tools, and more you can add. Each one opens from a key or a shortcut, right where you're working, then gets out of the way.
 
 | Tool | What it does | Opens with (by default) |
 | --- | --- | --- |
@@ -25,7 +25,9 @@ Pane is a menu-bar app with seven tools. Each one opens from a key or a shortcut
 | **Debug** | A small panel that scores how your Mac is holding up and offers one-click fixes. | `⌃⌘B` |
 | **Plugin** | Click any app to plug into it, then give it more of your Mac or less: processor, memory and network shares, its own volume up to 200%, boosts, a network of its own, Focus mode, and Keep running for windows that should carry on in the background. | `⌃⌘P` |
 
-Every key and shortcut can be changed in Pane's settings, and each tool can be turned off on its own.
+Plugin isn't in the app to start with: choose **More** in Pane's tool menu to see how it works and download it.
+
+Every key and shortcut can be changed in Pane's settings, and each tool can be turned off on its own. Any tool, including the first six, can also be removed. It unloads, gives its keys back, and waits under **More** until you want it again. Your settings are kept.
 
 ## Install
 
@@ -71,8 +73,10 @@ npm start
 | `jot*` | Jot's notes and reminders |
 | `edit.*`, `target.*`, `tweak-*` | Tweak's file picker and editor |
 | `debug*` | Debug's panel and the stats behind it |
-| `plugin-*` | Plugin's picker, pods and menu; `plugin-engine.js` applies each plugin's shares, `plugin-proxy.js` gives an app its own network |
-| `settings.*`, `switcher.js` | The settings window and the tool switcher |
+| `tools/` | Tools that are downloaded, one flat folder each (see [Downloadable tools](#downloadable-tools)) |
+| `tools/plugin/` | Plugin's picker, pods and menu; `engine.js` applies each plugin's shares, `proxy.js` gives an app its own network |
+| `toolbox.js` | Downloads, checks, runs and unloads those tools |
+| `settings.*`, `switcher.js`, `more.js` | The settings window, the tool switcher, and the More page |
 | `updater.js`, `update.js`, `app-patch.js` | Self-updates and small binary patches |
 | `native/pane-files.swift` | Tweak's native helper (finding files under the pointer, media edits) |
 | `scripts/` | Packaging, signing, icons, the DMG, and native builds |
@@ -83,6 +87,20 @@ npm start
 - **Key hook.** `scripts/uiohook.js` patches [`uiohook-napi`](https://github.com/SnosMe/uiohook-napi) so macOS never wakes Pane for mouse movement or scrolling, only keys and clicks. It runs after every install.
 - **Tweak's helper.** `scripts/native.js` builds `native/pane-files` from Swift. It uses Accessibility to find the file under the pointer and AVFoundation to edit video and audio. Plugin uses it too (`pane-files windows`), to see where every window is and to hide apps for Focus mode.
 
+### Downloadable tools
+
+A tool in `tools/<id>/` isn't packed into Pane.app. The app carries only its file list with SHA-256s, sealed by the app's signature. Download on the More page fetches those files from this repo at the running version's tag, and Pane runs them only if every one matches.
+
+| File | What it's for |
+| --- | --- |
+| `main.js` | Runs in the main process. Exports `{ defaults, clean, start }`. `start(pane)` gets the parts of Pane it may use (`paneFor` in `main.js`) and returns its shortcut, menu items and `stop()` |
+| `page.html`, `page.css`, `page.js` | Its page in the settings window. `page.js` calls `toolPage(id, setup)` |
+| anything else | The tool's own windows and modules, opened with `pane.page('name.html')` or `require('./name.js')` |
+
+To add one: make its folder, then give it a line in `TOOLS` (`tools.js`, with a glyph and no `builtin`), a theme in `base.css`, words in `ABOUT` (`more.js`), and a demo in `PLAYERS` (`demo.js`). `npm start` takes tools straight from `tools/`, so nothing needs pushing to try one.
+
+`stop()` has to leave nothing behind: windows, timers, helper processes, anything it changed in other apps.
+
 ### Building
 
 ```bash
@@ -92,6 +110,8 @@ npm run release
 That builds `build/Pane.app` and `build/Pane.dmg`. The version comes from your newest git tag.
 
 Pane is signed with its own long-lived certificate, so an update keeps the permissions you gave the last version. Builds look for it in `~/.pane-signing/` (or `PANE_SIGN_P12` / `PANE_SIGN_PASSWORD`). Without it, the build is signed ad hoc: fine for trying it out, but macOS will ask for permissions again after each build.
+
+A build looks for its downloadable tools under its own version's tag on GitHub. If `tools/` has changed since that tag, Download says the files don't match until you release.
 
 ### Releasing
 

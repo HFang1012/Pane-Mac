@@ -22,6 +22,7 @@ const crypto = require('crypto');
 const root = path.join(__dirname, '..');
 const build = path.join(root, 'build');
 const pkg = require(path.join(root, 'package.json'));
+const { readCatalog } = require('./tool-catalog.js');
 
 function git(...args) {
   try {
@@ -128,7 +129,7 @@ function sign(app) {
     },
     appVersion: version, // Finder's "Version" and the About window (CFBundleShortVersionString)
     buildVersion: version, // CFBundleVersion
-    ignore: [/^\/(build|assets|scripts|docs|\.claude|\.github)(\/|$)/, /\/prebuilds\/(linux|win32)\//, /^\/native\/.*\.swift$/],
+    ignore: [/^\/(build|assets|scripts|docs|tools|\.claude|\.github)(\/|$)/, /\/prebuilds\/(linux|win32)\//, /^\/native\/.*\.swift$/],
     // Native code can't run from inside app.asar: the key hook's .node files and Tweak's helper sit beside it.
     asar: { unpack: '{**/*.node,**/native/pane-files}' },
     // The running app reports its version from its own package.json, so stamp the same number there.
@@ -137,6 +138,9 @@ function sign(app) {
       const json = JSON.parse(fs.readFileSync(file, 'utf8'));
       json.version = version;
       fs.writeFileSync(file, JSON.stringify(json, null, 2));
+      // The tools you download aren't in the app, only what their files must be (see toolbox.js). Pane gets them
+      // from GitHub at this version's tag, so a build only finds them once its tag, with these files, is pushed.
+      fs.writeFileSync(path.join(buildPath, 'tools-catalog.json'), JSON.stringify(readCatalog(path.join(root, 'tools'))));
     }],
   });
 

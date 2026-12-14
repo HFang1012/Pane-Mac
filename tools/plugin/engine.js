@@ -15,7 +15,7 @@
 //                      network. Undone with taskpolicy -B. Used to quiet a limited app, and other apps for a boost.
 //   hiding             NSRunningApplication.hide (Pane's helper): a hidden app naps and its memory compresses
 //   volume             AppleScript's "set volume" for the Mac's output and input while the app is in front
-//   own network        a SOCKS5 proxy per app (plugin-proxy.js) bound to that network's address
+//   own network        a SOCKS5 proxy per app (proxy.js) bound to that network's address
 //   Focus mode         other apps quieted, other screens blurred (main.js draws the blur), Mac kept awake
 //   Keep running       the app is spared from boosts, Focus and hiding, the Mac kept awake while it's open, App
 //                      Nap off for it (its NSAppSleepDisabled default) and, for Chromium apps, no slowing down
@@ -24,7 +24,7 @@
 // removed, the app quits, or Pane quits. Pause bursts are also undone if Pane crashes mid-burst (see recover).
 const { execFile } = require('child_process');
 const os = require('os');
-const { Route, networks, freePort } = require('./plugin-proxy.js');
+const { Route, networks, freePort } = require('./proxy.js');
 
 const FREE = 10;
 const ASPECTS = ['cpu', 'ram', 'net', 'out', 'mic'];
@@ -49,8 +49,9 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 // ---------- the helper: Pane's eyes on windows and apps ----------
 // One long-running `pane-files windows` process, asked one line at a time (see native/pane-files.swift).
 class Eyes {
-  constructor(helperPath, selfPid) { this.helperPath = helperPath; this.selfPid = selfPid; this.proc = null; this.waiting = new Map(); this.n = 0; this.buf = ''; }
+  constructor(helperPath, selfPid) { this.helperPath = helperPath; this.selfPid = selfPid; this.proc = null; this.waiting = new Map(); this.n = 0; this.buf = ''; this.done = false; }
   start() {
+    if (this.done) return false; // put away for good: a look still under way mustn't bring it back
     if (this.proc) return true;
     const p = this.helperPath?.();
     if (!p) return false;
@@ -85,7 +86,7 @@ class Eyes {
       try { this.proc.stdin.write(`${n} ${cmd}\n`); } catch { this.waiting.delete(n); resolve(null); }
     });
   }
-  stop() { try { this.proc?.stdin.end(); this.proc?.kill(); } catch {} this.proc = null; }
+  stop() { this.done = true; try { this.proc?.stdin.end(); this.proc?.kill(); } catch {} this.proc = null; }
 }
 
 // ---------- processes ----------

@@ -1,5 +1,5 @@
 /* Shared by the settings window and the drawing overlay. */
-:root {
+:root, [data-theme="scrawl"] {
   /* Scrawl's theme (the default): cool sketch paper, graphite, eraser pink. */
   --paper: #E3E8EF;      /* window background: cool sketch paper */
   --paper-deep: #D3DAE4;
@@ -132,6 +132,24 @@
   --peach-lip: #CC4069;
   --warn: #F5B53F;
   --warn-lip: #D18E14;
+}
+
+/* More's theme: a workshop. Concrete-grey paper, gunmetal ink, tool-handle orange, and the board's enamel blue. */
+[data-theme="more"] {
+  --paper: #E7E5E0;
+  --paper-deep: #D9D6CF;
+  --card: #FBFAF8;
+  --card-lip: #DAD6CE;
+  --well: #F0EEEA;
+  --edge: #CDC8BF;
+  --ink: #25303A;
+  --ink-2: #5F6B75;
+  --accent: #FF8F3A;
+  --accent-lip: #D96C17;
+  --accent-soft: #FFE5D0;
+  --accent-ink: #A04A06;
+  --peach: #B3CDDF;     /* the board */
+  --peach-lip: #82A5BD;
 }
 
 /* ---------- the wheel ---------- */

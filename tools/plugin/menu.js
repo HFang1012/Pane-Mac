@@ -1,5 +1,5 @@
 // A plugin's menu: opens out of its badge. Five share rails, its own network, Focus mode, Keep running, and Unplug.
-// Every change goes to the main process (plugin-engine.js does the work) and comes back as the plugin's
+// Every change goes to the main process (engine.js does the work) and comes back as the plugin's
 // new state, once a second along with what the app is using right now.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -400,7 +400,54 @@ function playDebug() {
   later(8200 + o.wait, () => play());
 }
 
-const PLAYERS = { away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
+// ---------- Plugin: pick an app, a plug lands on it, its menu shares out your Mac ----------
+function playPlugin() {
+  const { W, H } = resetStage();
+  const o = openKeys({ mode: 'shortcut', keys: (S.plugin || Tools.find('plugin')).keys }, 'Plugin keys');
+  setKeys(o.keys);
+  const total = 3;
+  const win = stage.querySelector('.v2');
+  const at0 = win.parentElement; // the backdrop sits a little outside the stage
+  const r = { x: at0.offsetLeft + win.offsetLeft, y: at0.offsetTop + win.offsetTop, w: win.offsetWidth, h: win.offsetHeight };
+  let dim = null, ring = null, pod = null, menuEl = null;
+  const cells = (n) => Array.from({ length: 12 }, (_, i) => `<s class="${i > 9 ? 'b' : ''}${i < n ? ' on' : ''}"></s>`).join('');
+  const podAt = { x: r.x + r.w - 66, y: r.y + r.h - 26 };
+
+  placeCursor(W * 0.2, H * 0.8);
+  say(0, total, `${o.verb} and click an app.`);
+  o.go(900);
+  later(950, () => { dim = add('<div class="pl-dim"></div>'); });
+  later(1200, () => moveCursor(r.x + r.w * 0.45, r.y + r.h * 0.5, 700));
+  later(1700, () => {
+    ring = add('<div class="pl-ring dl-pop"></div>', r.x - 4, r.y - 4);
+    ring.style.width = `${r.w + 8}px`; ring.style.height = `${r.h + 8}px`;
+  });
+  later(2600, () => { out(ring); dim?.classList.add('gone'); });
+  later(2750, () => { pod = add('<div class="pl-pod"><i></i><span>Ready</span></div>', podAt.x, podAt.y); say(1, total, 'A plug lands on its corner. Click it.'); });
+  later(3500, () => moveCursor(podAt.x + 30, podAt.y + 12, 600));
+  later(4300, () => {
+    menuEl = add(`<div class="pl-menu dl-pop"><p>Processor</p><div class="pl-rail" data-r="a">${cells(10)}</div><p>Volume</p><div class="pl-rail" data-r="b">${cells(10)}</div></div>`, podAt.x + 60 - 168, Math.max(6, podAt.y - 98));
+  });
+  later(5000, () => {
+    say(2, total, 'Slide a share down to hold the app back, or up to boost it.');
+    if (menuEl) moveCursor(menuEl.offsetLeft + 142, menuEl.offsetTop + 33, 500);
+  });
+  const slide = (rail, from, to, t0) => {
+    const n = Math.abs(to - from), d = Math.sign(to - from);
+    for (let i = 1; i <= n; i++) {
+      later(t0 + i * 90, () => menuEl?.querySelectorAll(`[data-r="${rail}"] s`).forEach((c, k) => c.classList.toggle('on', k < from + d * i)));
+    }
+  };
+  later(5600, () => { if (menuEl) moveCursor(menuEl.offsetLeft + 52, menuEl.offsetTop + 33, 640); });
+  slide('a', 10, 3, 5600);
+  later(6300, () => { const l = pod?.querySelector('span'); if (l) l.textContent = 'Limited'; });
+  later(6800, () => { if (menuEl) moveCursor(menuEl.offsetLeft + 142, menuEl.offsetTop + 73, 400); });
+  later(7300, () => { if (menuEl) moveCursor(menuEl.offsetLeft + 160, menuEl.offsetTop + 73, 240); });
+  slide('b', 10, 12, 7300);
+  later(10200, () => play());
+}
+
+const PLAYERS = { plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
 function play() {
   stopDemo();
   layer.innerHTML = '';
@@ -476,7 +523,30 @@ function play() {
   loop();
 }());
 
+// The stage, its keys and its caption can play inside another page too (the More page's card): they move there,
+// and go back to the sheet when it's done with them.
+const stageParts = [stage, keysEl, stepEl];
+const sheetFoot = document.querySelector('.demo-foot');
+let mounted = false;
+function mountDemo(host, tool) {
+  demoTool = tool;
+  mounted = true;
+  if (stage.parentElement !== host) host.append(...stageParts);
+  stopDemo();
+  requestAnimationFrame(play);
+}
+function unmountDemo() {
+  if (!mounted) return;
+  mounted = false;
+  stopDemo();
+  sheetFoot.before(...stageParts);
+}
+// In a page it plays on its own, so it holds still while you're in another app.
+addEventListener('blur', () => { if (mounted) stopDemo(); });
+addEventListener('focus', () => { if (mounted) play(); });
+
 function openDemo(tool) {
+  unmountDemo();
   demoTool = tool;
   const t = Tools.TOOLS.find((x) => x.id === tool);
   demoEl.dataset.theme = t.theme; // the sheet wears its tool's colors

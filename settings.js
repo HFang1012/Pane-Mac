@@ -3,6 +3,7 @@ const BOUNCY = getComputedStyle(document.documentElement).getPropertyValue('--bo
 const COLORS = Wheel.COLORS; // shared with the wheel's color ring
 
 let S = null;
+let paneVersion = '';
 let status = { trusted: false, listening: false };
 
 async function save(patch) {
@@ -138,6 +139,7 @@ const cancelShortcuts = () => shortcutWells.forEach((w) => w.cancel());
 // One well per tool. `idle` is the caption when nothing is being chosen; `done` runs after new keys are saved.
 function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys to change them.', done = () => {} }) {
   let on = false;
+  const off = new AbortController(); // lets go of the window's keys when a tool's page is taken away
   const setCap = (text, warn = false) => { const c = $(caption); c.textContent = text; c.classList.toggle('warn', warn); };
   function render(symbols, { pop = false, partial = false } = {}) {
     well.querySelector('.keys').innerHTML = symbols.map((s, i) =>
@@ -188,16 +190,17 @@ function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys
     if (error) { setCap(error, true); shake(well); } else setCap(idle());
     done();
     pollStatus();
-  }, true);
+  }, { capture: true, signal: off.signal });
   addEventListener('keyup', (e) => {
     if (!on) return;
     const mods = held(e);
     well.querySelector('.keys').innerHTML = mods.length
       ? mods.map((m) => `<span class="keycap held" aria-hidden="true">${m.sym}</span>`).join('')
       : '<span class="prompt">Press keys</span>';
-  });
-  addEventListener('blur', cancel);
-  const api = { cancel, render, get listening() { return on; } };
+  }, { signal: off.signal });
+  addEventListener('blur', cancel, { signal: off.signal });
+  const gone = () => { cancel(); off.abort(); shortcutWells.splice(shortcutWells.indexOf(api), 1); };
+  const api = { cancel, render, gone, get listening() { return on; } };
   shortcutWells.push(api);
   return api;
 }
@@ -582,7 +585,7 @@ function setStepper(el, v, dir) {
 }
 
 // ---------- login ----------
-document.querySelectorAll('.switch.login').forEach((b) => b.addEventListener('click', () => save({ openAtLogin: !S.openAtLogin })));
+document.addEventListener('click', (e) => { if (e.target.closest('.switch.login')) save({ openAtLogin: !S.openAtLogin }); });
 
 // ---------- access + status ----------
 let grantedChecks = 0;
@@ -621,7 +624,7 @@ function updateStatus() {
   if (typeof updateJotStatus === 'function') updateJotStatus();
   if (typeof updateTweakStatus === 'function') updateTweakStatus();
   if (typeof updateDebugStatus === 'function') updateDebugStatus();
-  if (typeof updatePluginStatus === 'function') updatePluginStatus();
+  if (typeof eachToolPage === 'function') eachToolPage((p) => p.status?.());
 }
 async function pollStatus() {
   status = await scrawl.invoke('perm:check');
@@ -650,7 +653,7 @@ function update() {
   if (typeof updateJot === 'function') updateJot();
   if (typeof updateTweak === 'function') updateTweak();
   if (typeof updateDebug === 'function') updateDebug();
-  if (typeof updatePlugin === 'function') updatePlugin();
+  if (typeof eachToolPage === 'function') eachToolPage((p) => p.update?.());
 }
 
 // Wait for every page's script (away-settings.js, spin-settings.js) before the first render: the
@@ -658,7 +661,8 @@ function update() {
 const domReady = new Promise((r) => (document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r, { once: true }) : r()));
 domReady.then(() => scrawl.invoke('settings:get')).then(({ settings, version }) => {
   S = settings;
-  document.querySelectorAll('.version').forEach((v) => { v.textContent = version ? `Version ${version}` : ''; });
+  paneVersion = version ? `Version ${version}` : '';
+  document.querySelectorAll('.version').forEach((v) => { v.textContent = paneVersion; });
   ['hotkey', 'drawKey', 'spinKey', 'jotKey', 'tweakKey', 'awayKey', 'debugKey'].forEach((which, i) => {
     renderKey(which, true);
     wellFor(which).querySelector('.keycap').style.setProperty('--d', `${260 + i * 80}ms`);

@@ -38,7 +38,7 @@ const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
 const recent = (a, n = 3) => avg((a || []).slice(-n));
 const short = (name) => name.replace(/^Google /, '').replace(/^Microsoft /, '');
 const appByKey = (k) => snap?.apps.find((a) => a.key === k);
-// The plugin on an app, if it has one (Plugin, the tool: see plugin-engine.js).
+// The plugin on an app, if it has one (Plugin, the tool: see tools/plugin/engine.js).
 const plugFor = (a) => (a && !a.system ? (snap?.plugins || []).find((p) => (a.bundle ? p.bundle === a.bundle : p.name === a.name)) : null);
 const plugAct = (a) => (!snap?.pluginOn || a.self ? null : plugFor(a) ? { label: 'Open its plugin', kind: 'plugin', app: a, calm: true } : { label: 'Hold it to a share', kind: 'plug', app: a, calm: true });
 const ICON = {

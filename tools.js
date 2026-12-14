@@ -15,6 +15,8 @@
   // Plugin: a power plug. A turquoise body (the current is on), aubergine prongs, and a raspberry cord: the
   // raspberry is boost and overdrive everywhere in Plugin.
   const PL = { ink: '#241F2E', inkLip: '#110E17', teal: '#3FCDBF', tealLip: '#1FA295', rasp: '#F2668B', raspLip: '#CC4069' };
+  // More: a workshop. Tool-handle orange, and the enamel blue of the board the tools hang on.
+  const MO = { ink: '#25303A', inkLip: '#10171D', orange: '#FF8F3A', orangeLip: '#D96C17', steel: '#DCE7EF', steelLip: '#8FAABD' };
 
   // Chunky glyphs: a flat shape over a darker copy of itself, nudged down (the "lip").
   const lip = (shape, fill, under, dy) => `<g transform="translate(0 ${dy})" fill="${under}" stroke="${under}">${shape}</g><g fill="${fill}" stroke="${fill}">${shape}</g>`;
@@ -93,6 +95,17 @@
         `<circle class="led" cx="24" cy="15" r="2.8" fill="#FFFFFF" fill-opacity="0.85"/>`;
     },
   };
+  // More: a toolbox, shut, with its latch.
+  GLYPHS.more = {
+    viewBox: '0 0 60 44',
+    body: () => {
+      const grip = '<path class="grip-bar" d="M21 14 V9.5 Q21 5 25.5 5 H34.5 Q39 5 39 9.5 V14" fill="none" stroke-width="4.6" stroke-linecap="round"/>';
+      const box = '<rect x="7" y="13" width="46" height="26" rx="7" stroke="none"/>';
+      const latch = '<rect x="25" y="20" width="10" height="9" rx="3" stroke="none"/>';
+      return lip(grip, MO.ink, MO.inkLip, 2) + lip(box, MO.orange, MO.orangeLip, 3) +
+        `<path d="M7 24.5 H53" stroke="${MO.orangeLip}" stroke-width="2.6" fill="none"/>` + lip(latch, MO.steel, MO.steelLip, 2);
+    },
+  };
   // `opts` is only read by Away's glyph: { icon, mood }.
   function glyph(id, h = 22, opts) {
     const g = GLYPHS[id];
@@ -101,15 +114,19 @@
   }
 
   const TOOLS = [
-    { id: 'scrawl', name: 'Scrawl', blurb: 'Draw on your screen.', theme: 'scrawl', bg: '#E3E8EF' },
-    { id: 'away', name: 'Away', blurb: 'Blur your screen while you’re away.', theme: 'away', bg: '#ECE6DD' },
-    { id: 'spin', name: 'Spin', blurb: 'Run your music from a wheel.', theme: 'spin', bg: '#E4ECE3' },
-    { id: 'jot', name: 'Jot', blurb: 'Quick notes that remind you later.', theme: 'jot', bg: '#DFEDF0' },
-    { id: 'tweak', name: 'Tweak', blurb: 'Point at a file and edit it.', theme: 'tweak', bg: '#E4E5F3' },
-    { id: 'debug', name: 'Debug', blurb: 'See what’s slowing your Mac down.', theme: 'debug', bg: '#F1E6E3' },
-    // `wip: true` keeps a tool out of the settings window's list (with PLUGIN_READY in main.js for Plugin).
-    { id: 'plugin', name: 'Plugin', blurb: 'Give an app more of your Mac, or less.', theme: 'plugin', bg: '#E9E4EA' },
+    { id: 'scrawl', name: 'Scrawl', blurb: 'Draw on your screen.', theme: 'scrawl', bg: '#E3E8EF', builtin: true, source: 'overlay.js' },
+    { id: 'away', name: 'Away', blurb: 'Blur your screen while you’re away.', theme: 'away', bg: '#ECE6DD', builtin: true, source: 'away-screen.js' },
+    { id: 'spin', name: 'Spin', blurb: 'Run your music from a wheel.', theme: 'spin', bg: '#E4ECE3', builtin: true, source: 'spin.js' },
+    { id: 'jot', name: 'Jot', blurb: 'Quick notes that remind you later.', theme: 'jot', bg: '#DFEDF0', builtin: true, source: 'jot.js' },
+    { id: 'tweak', name: 'Tweak', blurb: 'Point at a file and edit it.', theme: 'tweak', bg: '#E4E5F3', builtin: true, source: 'edit.js' },
+    { id: 'debug', name: 'Debug', blurb: 'See what’s slowing your Mac down.', theme: 'debug', bg: '#F1E6E3', builtin: true, source: 'debug.js' },
+    // Not `builtin`: these are downloaded from GitHub on the More page (toolbox.js). Their code is in tools/<id>/.
+    // `keys` is what they open with to start, for the demo you see before you have one.
+    { id: 'plugin', name: 'Plugin', blurb: 'Give an app more of your Mac, or less.', theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: { symbols: ['⌃', '⌘', 'P'], name: 'Control Command P' } },
   ];
+  // The last thing in the tool menu: where tools are added and taken out.
+  const MORE = { id: 'more', name: 'More', blurb: 'Add or remove tools.', theme: 'more', bg: '#E7E5E0' };
+  const find = (id) => TOOLS.find((t) => t.id === id) || null;
 
   // Away's moods: three soft colors that drift behind the blur, and the two the icon is painted in
   // (its main shape and its accent, each with a darker lip).
@@ -171,7 +188,7 @@
 
   const DEFAULT_MESSAGE = 'I’m away from my computer right now.';
 
-  const api = { TOOLS, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL };
+  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL };
   if (typeof window !== 'undefined') window.Tools = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

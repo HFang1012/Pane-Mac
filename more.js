@@ -1,0 +1,178 @@
+// The More page: every tool on a board, the way a workshop hangs them. A tool in Pane hangs there in color; one
+// that isn't leaves its painted shadow, which fills back in as it's added. Click one to see it work, read what
+// it does, and add or remove it. Shares S, keyText() and save() with settings.js, the stage with demo.js, and
+// toolStates with switcher.js.
+const ABOUT = {
+  scrawl: {
+    text: 'A wheel of tools opens at your pointer. Slide to the pencil, let go, and draw over anything on your screen. Your lines stay where you put them until you clear or hide them.',
+    needs: 'Accessibility, to hear its keys. Screen Recording, for the color picker.',
+  },
+  away: {
+    text: 'Every screen blurs, with a note for whoever walks by and how long you’ve been gone. Your Mac stays awake behind it. The same keys bring you back.',
+    needs: 'Nothing. A double-tap key needs Accessibility.',
+  },
+  spin: {
+    text: 'A wheel for your music, wherever your pointer is: play, skip, turn it up, or scroll through what’s next. It works with Spotify, Apple Music, or any player with media keys.',
+    needs: 'Accessibility, to hear its key. Automation, for your music app.',
+  },
+  jot: {
+    text: 'A small note opens at your pointer. Write it, pick when, and send it off. It comes back on screen when it’s due, and you can snooze it or mark it done.',
+    needs: 'Accessibility, to notice a double-tap.',
+  },
+  tweak: {
+    text: 'Point at a file on your desktop or in Finder and click. Crop and resize pictures, trim video and sound, find and replace in text, rename, or change its type, then save it back.',
+    needs: 'Accessibility, to see which file is under your pointer.',
+  },
+  debug: {
+    text: 'A panel that says in plain words what’s slowing your Mac down or draining its battery, and which app is behind it. Each problem comes with a fix you can click.',
+    needs: 'Accessibility, only for a double-tap or held key.',
+  },
+  plugin: {
+    text: 'Click any app and a plug lands on the corner of its window. Use it to hold the app to a share of your processor, memory or network, boost its volume up to 200%, give it a network of its own, or blur everything else while you work in it. Unplug it and the app is back to normal.',
+    needs: 'Accessibility, so your click picks an app instead of landing in it.',
+  },
+};
+const board = document.getElementById('board');
+const mcard = document.getElementById('moreCard');
+const mslot = document.getElementById('moreSlot');
+const macts = document.getElementById('moreActs');
+const msay = document.getElementById('moreSay');
+let picked = null; // the tool the card shows
+let armed = false; // Remove was pressed: the card asks once more
+let refusal = ''; // why the last removal didn't happen
+let moreOn = false; // the page is showing
+
+const kb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+function opensWith(id) {
+  if (id === 'scrawl') return `${S.wheelMode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(S.hotkey)}`;
+  const t = S[id] || Tools.find(id);
+  if (id === 'spin') return `${t.mode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(t.key)}`;
+  if (t.mode === 'double') return `Tap ${keyText(t.key)} twice`;
+  if (t.mode === 'hold') return `Hold ${keyText(t.key)}`;
+  return `Press ${t.keys.symbols.join('')}`;
+}
+
+// ---------- the board ----------
+const hooks = new Map(); // tool id -> its button, kept for good so it can travel between the two groups
+function hookFor(t) {
+  let b = hooks.get(t.id);
+  if (b) return b;
+  b = document.createElement('button');
+  b.className = 'hook';
+  b.dataset.tool = t.id;
+  const g = Tools.glyph(t.id, 34);
+  b.innerHTML = `<span class="hang"><span class="shadow">${g}</span><span class="real">${g}</span></span><b>${t.name}</b>`;
+  b.addEventListener('click', () => pick(t.id));
+  hooks.set(t.id, b);
+  return b;
+}
+function renderBoard() {
+  const was = new Map([...hooks].filter(([, b]) => b.isConnected).map(([id, b]) => [id, b.getBoundingClientRect()]));
+  const out = Tools.TOOLS.filter((t) => !inPane(t.id)), kept = Tools.TOOLS.filter((t) => inPane(t.id));
+  for (const [box, list] of [['boardOut', out], ['boardIn', kept]]) {
+    const el = document.getElementById(box);
+    const want = list.map(hookFor);
+    if (want.length !== el.children.length || want.some((b, i) => el.children[i] !== b)) el.replaceChildren(...want);
+  }
+  board.classList.toggle('full', !out.length);
+  board.classList.toggle('bare', !kept.length);
+  for (const t of Tools.TOOLS) {
+    const s = stateOf(t.id), b = hookFor(t), here = inPane(t.id);
+    b.style.setProperty('--p', here ? 1 : s.state === 'getting' ? s.progress : 0);
+    b.classList.toggle('in', here);
+    b.setAttribute('aria-pressed', t.id === picked);
+    b.setAttribute('aria-label', `${t.name}, ${here ? 'in Pane' : s.state === 'getting' ? 'downloading' : 'not in Pane'}`);
+    // Moved to the other group: it travels there rather than jumping.
+    const a = was.get(t.id), z = b.getBoundingClientRect();
+    if (moreOn && a?.width && z.width && (Math.abs(a.x - z.x) > 1 || Math.abs(a.y - z.y) > 1)) {
+      b.animate([{ transform: `translate(${a.x - z.x}px, ${a.y - z.y}px)` }, { transform: 'none' }], { duration: 560, easing: SMOOTH_EASE });
+    }
+  }
+}
+
+// ---------- the card ----------
+function pick(id, ask = false) {
+  const t = Tools.find(id);
+  const same = picked === id;
+  picked = id;
+  armed = false;
+  refusal = '';
+  if (!same) {
+    mcard.dataset.theme = t.theme; // the card wears its tool's colors
+    document.getElementById('moreGlyph').innerHTML = Tools.glyph(id, 26);
+    document.getElementById('moreName').textContent = t.name;
+    document.getElementById('moreBlurb').textContent = t.blurb;
+    document.getElementById('moreText').textContent = ABOUT[id].text;
+    document.getElementById('moreNeeds').textContent = ABOUT[id].needs;
+    if (moreOn) mountDemo(mslot, id);
+  }
+  renderMore();
+  if (ask) askRemove();
+}
+// Remove was pressed: look again first, since what it means (apps plugged in, notes waiting) changes as you work.
+async function askRemove() {
+  const id = picked;
+  const list = await scrawl.invoke('tools:list');
+  if (picked !== id) return;
+  toolStates = list;
+  armed = inPane(id);
+  refusal = '';
+  renderMore();
+}
+const act = (label, run, kind = '') => {
+  const b = document.createElement('button');
+  b.className = kind === 'main' ? 'pill' : `pill ghost${kind ? ` ${kind}` : ''}`;
+  b.textContent = label;
+  if (run) b.addEventListener('click', () => { b.blur(); run(); }); else b.disabled = true;
+  return b;
+};
+let actsKey = '';
+function renderCard() {
+  const t = Tools.find(picked), s = stateOf(picked), id = picked;
+  document.getElementById('moreOpens').textContent = opensWith(id);
+  document.getElementById('moreFrom').textContent = t.builtin ? 'Comes with Pane.' : `${kb(s.size)}, downloaded from Pane’s GitHub.`;
+  const say = s.error ? s.error : refusal || (armed ? s.note || 'Its keys go back to your apps. Your settings are kept.' : '');
+  if (msay.textContent !== say) msay.textContent = say;
+  msay.classList.toggle('warn', !!(s.error || refusal));
+  // Only rebuilt when they change, so a button never goes from under your pointer (or loses the focus).
+  const key = [id, s.state, armed, s.on, s.state === 'getting' ? Math.round(s.progress * 100) : ''].join();
+  if (key === actsKey) return;
+  actsKey = key;
+  const code = () => act('See the code', () => scrawl.send('tools:source', id));
+  if (s.state === 'getting') macts.replaceChildren(act(`Downloading… ${Math.round(s.progress * 100)}%`, null, 'main'));
+  else if (s.state === 'leaving') macts.replaceChildren(act('Removing…', null, 'main'));
+  else if (s.state === 'out') macts.replaceChildren(act(t.builtin ? 'Add to Pane' : `Download (${kb(s.size)})`, () => scrawl.invoke('tools:add', id), 'main'), code());
+  else if (armed) {
+    macts.replaceChildren(act(`Remove ${t.name}`, async () => {
+      const r = await scrawl.invoke('tools:remove', id);
+      armed = false;
+      refusal = r?.ok === false ? r.message || `${t.name} couldn’t be removed. Try again.` : '';
+      renderMore();
+    }, 'main'), act('Keep it', () => { armed = false; renderMore(); }));
+  } else {
+    macts.replaceChildren(
+      act('Open settings', () => showPage(id, true), 'main'),
+      act(s.on ? 'Turn off' : 'Turn on', () => scrawl.invoke('tools:on', id, !s.on)),
+      code(),
+      act('Remove', askRemove, 'last'),
+    );
+  }
+}
+function renderMore() {
+  if (!S || !toolStates.length) return;
+  if (!picked) { pick((Tools.TOOLS.find((t) => !inPane(t.id)) || Tools.TOOLS[0]).id); return; }
+  if (!inPane(picked)) armed = false;
+  renderBoard();
+  renderCard();
+}
+// Straight to one tool's card, from its own page. `ask` goes right to the question.
+function openMore(id, ask = false) {
+  pick(id, ask);
+  showPage('more', true);
+}
+// showPage tells this page when it comes and goes: the demo only plays while you can see it.
+function moreShown(on) {
+  if (on === moreOn) return;
+  moreOn = on;
+  if (on) { renderMore(); mountDemo(mslot, picked); } else { unmountDemo(); armed = false; refusal = ''; }
+}

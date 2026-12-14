@@ -94,6 +94,8 @@ function commit(next, before = state) {
   changed();
 }
 function undo(dir) {
+  // Not halfway through a stroke, a drag or a slider: that isn't a step until you let go.
+  if (dragging || document.querySelector('input[type=range]:active')) return;
   if (K?.text) { $('text').focus(); document.execCommand(dir === 'undo' ? 'undo' : 'redo'); return; }
   const from = dir === 'undo' ? hist.past : hist.future, to = dir === 'undo' ? hist.future : hist.past;
   if (!from.length) return;
@@ -106,6 +108,7 @@ $('undo').addEventListener('click', () => undo('undo'));
 $('redo').addEventListener('click', () => undo('redo'));
 function isDirty() {
   if (!F || !K) return false;
+  if (F.batch) return K.dirty();
   if (K.noSave) return $('stem').value.trim() !== F.stem;
   return (K.dirty ? K.dirty() : JSON.stringify(state) !== base) || $('stem').value.trim() !== F.stem || ending() !== F.def;
 }
@@ -125,6 +128,20 @@ function liveEdit() {
   };
 }
 
+// One drag, from press to letting go: `up` runs exactly once however it ends, and nothing is left listening
+// after it (a leftover listener would land an old stroke again on some later drag).
+let dragging = false;
+function trackDrag(target, e, move, up) {
+  const stop = new AbortController(), on = { signal: stop.signal };
+  const mine = (fn) => (ev) => { if (ev.pointerId === e.pointerId) fn(ev); };
+  const end = mine(() => { stop.abort(); dragging = false; up(); });
+  document.activeElement?.blur?.(); // a slider or the name you were in gives the keys back
+  dragging = true;
+  target.setPointerCapture(e.pointerId);
+  target.addEventListener('pointermove', mine(move), on);
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) target.addEventListener(t, end, on);
+}
+
 // ---------- crop box (pictures and video share it) ----------
 // `get()` / `set(rect)` work in the picture's own pixels; `scale` is screen px per picture px.
 function cropBox(host, { size, get, set, begin, end, ratio }) {
@@ -142,7 +159,6 @@ function cropBox(host, { size, get, set, begin, end, ratio }) {
   box.addEventListener('pointerdown', (e) => {
     if (!c.classList.contains('live')) return;
     e.preventDefault();
-    box.setPointerCapture(e.pointerId);
     const h = e.target.dataset.h || 'move';
     const { w: W, h: H } = size();
     const r0 = { ...(get() || { x: 0, y: 0, w: W, h: H }) };
@@ -170,10 +186,8 @@ function cropBox(host, { size, get, set, begin, end, ratio }) {
       set({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(hh) });
       place();
     };
-    const up = () => { box.removeEventListener('pointermove', move); c.classList.remove('moving'); end?.(); };
-    box.addEventListener('pointermove', move);
-    box.addEventListener('pointerup', up, { once: true });
-    box.addEventListener('pointercancel', up, { once: true });
+    const up = () => { c.classList.remove('moving'); end?.(); };
+    trackDrag(box, e, move, up);
   });
   return {
     el: c,
@@ -229,6 +243,7 @@ function compressCard({ title = 'Compress', estimate, orig = () => F.size }) {
   g.append(host, est, meter, note);
   let gen = 0, timer = 0, s = null;
   const run = async () => {
+    if (!g.isConnected) return; // the panel was rebuilt meanwhile
     const my = ++gen;
     g.classList.add('busy');
     $('cest').textContent = 'Working it out…';
@@ -480,6 +495,7 @@ const ImageKind = {
   draw() {
     const wrap = $('wrap');
     if (!wrap || !state || K !== this) return;
+    if (this.stroking) return; // it would wipe the line being drawn; letting go draws it all again
     const live = this.crop.isLive(), c = this.content(), dpr = DPR();
     const z = this.zoom == null ? this.fit() : clamp(this.zoom, 0.02, this.maxZoom());
     this.z = z;
@@ -738,8 +754,9 @@ const ImageKind = {
     v.addEventListener('pointerdown', (e) => {
       if (this.crop.isLive() || e.button !== 0) return;
       e.preventDefault();
+      if (dragging) return; // a second finger or pen
+      document.activeElement?.blur?.(); // first, as a size you were typing lands now
       this.stop();
-      v.setPointerCapture(e.pointerId);
       if (this.tool === 'select') {
         const hit = this.pasteAt(this.toDims(e));
         if (hit) { this.selectPaste(hit); this.adjustDrag(e); return; }
@@ -776,13 +793,12 @@ const ImageKind = {
       push(ev);
     };
     const up = () => {
-      v.removeEventListener('pointermove', move);
       ctx.restore();
+      this.stroking = false;
       this.addMark({ t: erase ? 'erase' : 'pen', c: erase ? undefined : this.color, w: Math.round((pts / start.k) * 100) / 100, p: img });
     };
-    v.addEventListener('pointermove', move);
-    v.addEventListener('pointerup', up, { once: true });
-    v.addEventListener('pointercancel', up, { once: true });
+    this.stroking = true;
+    trackDrag(v, e, move, up);
   },
   selectDrag(e) {
     const v = this.view, a = this.toDims(e), r = this.cropRect();
@@ -794,20 +810,17 @@ const ImageKind = {
       this.placeSel(true);
     };
     const up = () => {
-      v.removeEventListener('pointermove', move);
       if (this.sel && (this.sel.w < 2 || this.sel.h < 2)) this.sel = null;
       this.placeSel();
     };
     this.sel = null; this.selPaste = null; this.placeSel();
-    v.addEventListener('pointermove', move);
-    v.addEventListener('pointerup', up, { once: true });
+    trackDrag(v, e, move, up);
   },
   // The picked box is only a frame, as in Preview: drag inside it to move it, or a corner or side to resize
   // it. The picture under it stays where it is.
   adjustDrag(e) {
     const s = $('sel'), h = e.target.dataset?.h || 'move';
     const s0 = { ...this.sel }, a = this.toDims(e), r = this.cropRect();
-    s.setPointerCapture(e.pointerId);
     const pid = this.selPaste, pm = pid && state.marks.find((m) => m.t === 'img' && m.id === pid);
     if (pm) return this.pasteDrag(e, s, h, pm, a);
     const move = (ev) => {
@@ -825,10 +838,8 @@ const ImageKind = {
       this.sel = { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
       this.placeSel(true);
     };
-    const up = () => { s.removeEventListener('pointermove', move); this.placeSel(); };
-    s.addEventListener('pointermove', move);
-    s.addEventListener('pointerup', up, { once: true });
-    s.addEventListener('pointercancel', up, { once: true });
+    const up = () => this.placeSel();
+    trackDrag(s, e, move, up);
   },
   // A pasted picture moves anywhere (even partly off the edge), and a corner sizes it, keeping its shape
   // (⇧ frees it); a side stretches it. It lands as one undo step when you let go.
@@ -860,13 +871,10 @@ const ImageKind = {
       this.placeSel(true);
     };
     const up = () => {
-      s.removeEventListener('pointermove', move);
       if (moved && before !== JSON.stringify(state)) { hist.past.push(before); hist.future = []; changed(); }
       this.placeSel();
     };
-    s.addEventListener('pointermove', move);
-    s.addEventListener('pointerup', up, { once: true });
-    s.addEventListener('pointercancel', up, { once: true });
+    trackDrag(s, e, move, up);
   },
   placeSel(dragging = false) {
     const s = $('sel');
@@ -1197,23 +1205,23 @@ const sqLong = (q) => (q < 0.2 ? 960 : q < 0.45 ? 1280 : q < 0.7 ? 1920 : null);
 const sqBpp = (q) => 0.025 + 0.2 * q;
 const sqAudio = (q, src) => { let r = q < 0.25 ? 64000 : q < 0.5 ? 96000 : q < 0.75 ? 128000 : 160000; if (src > 64000) r = Math.min(r, Math.max(64000, Math.floor(src / 32000) * 32000)); return r; };
 const M4A_RATE = 256000; // what macOS's own M4A export writes
-function mediaEstimate(P, kind, ext) {
-  if (!P || !state || ext === 'gif') return null;
-  const dur = Math.max(0, state.end - state.start), q = (state.squeeze ?? 100) / 100, aSrc = P.aRate || 0;
+function mediaEstimate(P, kind, ext, { s = state, own = F.own } = {}) {
+  if (!P || !s || ext === 'gif') return null;
+  const dur = Math.max(0, s.end - s.start), q = (s.squeeze ?? 100) / 100, aSrc = P.aRate || 0;
   if (['wav', 'aiff', 'caf'].includes(ext)) return (P.sampleRate || 44100) * Math.max(1, P.channels || 2) * 2 * dur + 4096;
   if (kind === 'audio' || ext === 'm4a') {
-    const r = q < 0.999 ? sqAudio(q, aSrc) : F.own === 'm4a' && (state.vol ?? 1) >= 0.999 ? aSrc : M4A_RATE;
+    const r = q < 0.999 ? sqAudio(q, aSrc) : own === 'm4a' && (s.vol ?? 1) >= 0.999 ? aSrc : M4A_RATE;
     return (r * dur) / 8 + 4096;
   }
   let w = P.w || 0, h = P.h || 0;
-  if (state.crop) { w = state.crop.w; h = state.crop.h; }
-  const area = P.w && P.h ? (w * h) / (P.w * P.h) : 1, a = state.mute ? 0 : aSrc;
+  if (s.crop) { w = s.crop.w; h = s.crop.h; }
+  const area = P.w && P.h ? (w * h) / (P.w * P.h) : 1, a = s.mute ? 0 : aSrc;
   if (q >= 0.999) return (((P.vRate || 0) * area + a) * dur) / 8 + 8192;
   const cap = sqLong(q);
   if (cap && w && h) { const k = Math.min(1, cap / Math.max(w, h), (cap * 9) / 16 / Math.min(w, h)); w *= k; h *= k; }
   let vb = Math.max(300000, w * h * (P.fps || 30) * sqBpp(q));
   if (P.vRate) vb = Math.min(vb, Math.max(300000, P.vRate * 0.95));
-  const ab = state.mute || !aSrc ? 0 : sqAudio(q, aSrc);
+  const ab = s.mute || !aSrc ? 0 : sqAudio(q, aSrc);
   return (((vb + ab) * dur) / 8) * 1.12 + 8192; // encoders run a little over their target
 }
 function squeezeCard(kind) {
@@ -1497,6 +1505,32 @@ function toCSV(list) {
   return [cols.map(cell).join(','), ...list.map((o) => cols.map((c) => cell(o[c])).join(','))].join('\n') + '\n';
 }
 
+// The Change text buttons, by name (several files at once use them too).
+const onLines = (fn) => (s) => { const end = s.endsWith('\n'); const out = fn(s.replace(/\n$/, '').split('\n')).join('\n'); return end ? `${out}\n` : out; };
+const TEXT_OPS = {
+  upper: (s) => s.toUpperCase(),
+  lower: (s) => s.toLowerCase(),
+  title: (s) => s.toLowerCase().replace(/(^|[\s\-_(“"'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()),
+  sort: onLines((l) => l.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))),
+  reverse: onLines((l) => l.slice().reverse()),
+  dedupe: onLines((l) => [...new Set(l)]),
+  trim: onLines((l) => l.map((x) => x.replace(/[ \t]+$/g, ''))),
+  tidy: (s) => `${JSON.stringify(JSON.parse(s), null, 2)}\n`,
+  squash: (s) => `${JSON.stringify(JSON.parse(s), null, 0)}\n`,
+};
+const findRx = (find, matchCase) => (find ? new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), `g${matchCase ? '' : 'i'}`) : null);
+const replaceIn = (s, rx, to) => s.replace(rx, to.replace(/\$/g, '$$$$'));
+// Saving words as another type can change what's inside, not just the name.
+function convertText(v, from, name, ext) {
+  if (ext === 'zip') return { text: v, note: 'Packed into a ZIP.' };
+  if (['md', 'markdown'].includes(from) && ext === 'html') return { text: pageFor(markdown(v), name), note: 'The Markdown becomes a web page.' };
+  if (['csv', 'tsv'].includes(from) && ext === 'json') { const rows = parseCSV(v, from === 'tsv' ? '\t' : ','); return { text: `${JSON.stringify(rows, null, 2)}\n`, note: `Each row becomes a JSON object (${rows.length} rows).` }; }
+  if (from === 'json' && ext === 'csv') {
+    try { const d = JSON.parse(v); const list = Array.isArray(d) ? d.filter((x) => x && typeof x === 'object') : [d]; if (list.length) return { text: toCSV(list), note: `Each object becomes a row (${list.length} rows).` }; } catch {}
+  }
+  return { text: v, note: null };
+}
+
 const TextKind = {
   text: true,
   async init() {
@@ -1562,7 +1596,7 @@ const TextKind = {
     const frow = el('div', 'row fill');
     const caseBtn = button('Aa', () => { caseBtn.classList.toggle('on'); count(); }, 'tbtn sm');
     caseBtn.title = 'Match upper and lower case';
-    const rx = (g = 'g') => { const f = $('find').value; return f ? new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), g + (caseBtn.classList.contains('on') ? '' : 'i')) : null; };
+    const rx = () => findRx($('find').value, caseBtn.classList.contains('on'));
     const count = () => { const r = rx(); const n = r ? (this.t.value.match(r) || []).length : 0; $('fcount').textContent = $('find').value ? `${n} found` : ''; };
     const next = () => {
       const r = rx(); if (!r) return;
@@ -1576,7 +1610,7 @@ const TextKind = {
       const r = rx(); if (!r) return;
       const n = (this.t.value.match(r) || []).length;
       if (!n) return;
-      this.replaceAll(this.t.value.replace(r, $('repl').value.replace(/\$/g, '$$$$')));
+      this.replaceAll(replaceIn(this.t.value, r, $('repl').value));
       $('fcount').textContent = `Replaced ${n}`;
     }, 'tbtn sm go'));
     fg.append(frow);
@@ -1586,12 +1620,10 @@ const TextKind = {
     const cg = group('Change text');
     cg.append(el('p', 'note', 'Works on what you’ve selected, or on everything.'));
     const r1 = el('div', 'row fill'), r2 = el('div', 'row fill'), r3 = el('div', 'row fill');
-    const title = (s) => s.toLowerCase().replace(/(^|[\s\-_(“"'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
-    r1.append(button('UPPER', () => this.transform((s) => s.toUpperCase()), 'tbtn sm'), button('lower', () => this.transform((s) => s.toLowerCase()), 'tbtn sm'), button('Title', () => this.transform(title), 'tbtn sm'));
-    const lines = (fn) => (s) => { const end = s.endsWith('\n'); const out = fn(s.replace(/\n$/, '').split('\n')).join('\n'); return end ? `${out}\n` : out; };
-    r2.append(button('Sort lines', () => this.transform(lines((l) => l.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })))), 'tbtn sm'),
-      button('Reverse', () => this.transform(lines((l) => l.slice().reverse())), 'tbtn sm'));
-    r3.append(button('Remove repeats', () => this.transform(lines((l) => [...new Set(l)])), 'tbtn sm'), button('Trim spaces', () => this.transform(lines((l) => l.map((x) => x.replace(/[ \t]+$/g, '')))), 'tbtn sm'));
+    const op = (label, name) => button(label, () => this.transform(TEXT_OPS[name]), 'tbtn sm');
+    r1.append(op('UPPER', 'upper'), op('lower', 'lower'), op('Title', 'title'));
+    r2.append(op('Sort lines', 'sort'), op('Reverse', 'reverse'));
+    r3.append(op('Remove repeats', 'dedupe'), op('Trim spaces', 'trim'));
     cg.append(r1, r2, r3);
 
     let parsed = null;
@@ -1627,17 +1659,7 @@ const TextKind = {
       });
     }
   },
-  // Saving to another type can change what's inside, not just the name.
-  convert(ext) {
-    const v = this.t.value, from = F.ext;
-    if (ext === 'zip') return { text: v, note: 'Packed into a ZIP.' };
-    if (['md', 'markdown'].includes(from) && ext === 'html') return { text: pageFor(markdown(v), F.stem), note: 'The Markdown becomes a web page.' };
-    if (['csv', 'tsv'].includes(from) && ext === 'json') { const rows = parseCSV(v, from === 'tsv' ? '\t' : ','); return { text: `${JSON.stringify(rows, null, 2)}\n`, note: `Each row becomes a JSON object (${rows.length} rows).` }; }
-    if (from === 'json' && ext === 'csv') {
-      try { const d = JSON.parse(v); const list = Array.isArray(d) ? d.filter((x) => x && typeof x === 'object') : [d]; if (list.length) return { text: toCSV(list), note: `Each object becomes a row (${list.length} rows).` }; } catch {}
-    }
-    return { text: v, note: null };
-  },
+  convert(ext) { return convertText(this.t.value, F.ext, F.stem, ext); },
   async job(ext) {
     if (ext === 'zip') return { kind: 'zip', text: this.t.value, inner: F.own, level: this.zipLevel, original: !this.dirty() };
     return { kind: 'text', text: this.convert(ext).text };
@@ -1689,7 +1711,7 @@ const DirKind = {
     try { view = localStorage.getItem('tweak.view') || 'icons'; } catch {}
     if (!VIEWS.some(([v]) => v === view)) view = 'icons';
     state = { view };
-    this.sel = null; this.cols = [F.path]; this.colSel = []; this.rendered = false;
+    this.sel = null; this.picks = new Set(); this.anchor = null; this.cols = [F.path]; this.colSel = []; this.rendered = false;
     stage.classList.add('foldery');
     stage.innerHTML = `<div class="fbar"><button class="ibtn" id="fup" title="Up to the folder it’s in (⌘↑)">${icon('up')}</button><div class="crumbs" id="crumbs"></div><span class="grow"></span><div class="vseg" id="vseg" role="radiogroup" aria-label="View">${VIEWS.map(([v, i, n]) => `<button role="radio" data-v="${v}" title="${n}" aria-label="${n}">${icon(i)}</button>`).join('')}</div></div><div class="fview enter" id="fview"></div><div class="fstatus" id="fstatus"></div>`;
     $('fup').disabled = F.dir === F.path;
@@ -1711,6 +1733,7 @@ const DirKind = {
       try { localStorage.setItem('tweak.view', state.view); } catch {}
       this.render();
     });
+    this.marquee($('fview'));
     const r = await scrawl.invoke('tweak:list', F.path);
     if (r?.error) throw new Error(r.error);
     this.entries = r.entries;
@@ -1723,6 +1746,11 @@ const DirKind = {
   info() { return null; },
   status() {
     const n = this.entries.length, sel = this.sel;
+    if (this.picks.size > 1) {
+      const size = this.picked().reduce((a, e) => a + (e.size || 0), 0);
+      $('fstatus').textContent = `${this.picks.size.toLocaleString()} of ${n.toLocaleString()} selected${size ? `, ${fmtSize(size)}` : ''}`;
+      return;
+    }
     $('fstatus').textContent = `${n.toLocaleString()} item${n === 1 ? '' : 's'}${this.more ? ' (showing the first 3,000)' : ''}` +
       (sel ? `  ·  ${sel.name} selected${sel.size != null ? `, ${fmtSize(sel.size)}` : ''}` : '');
   },
@@ -1739,12 +1767,75 @@ const DirKind = {
   // Clicking picks, double-clicking tweaks it.
   item(node, entry, host) {
     node.dataset.path = entry.path;
-    node.addEventListener('click', () => this.pick(entry, host));
+    node.addEventListener('click', (ev) => { if (!this.pickMore(ev, entry, this.entries)) this.pick(entry, host); });
     node.addEventListener('dblclick', () => go(entry.path));
-    if (this.sel?.path === entry.path) node.classList.add('on');
+    if (this.picks.has(entry.path) || this.sel?.path === entry.path) node.classList.add('on');
+  },
+  // Several at once, as in Finder: ⌘-click adds or removes one, ⇧-click takes everything from the last one to
+  // this, dragging draws a box around them, ⌘A is all of them. Then they're tweaked together.
+  pickMore(ev, entry, list) {
+    if (!ev.metaKey && !ev.shiftKey) return false;
+    const next = new Set(this.picks.size ? this.picks : this.sel ? [this.sel.path] : []);
+    const a = list.findIndex((x) => x.path === this.anchor), z = list.findIndex((x) => x.path === entry.path);
+    if (ev.shiftKey && a >= 0) for (const x of list.slice(Math.min(a, z), Math.max(a, z) + 1)) next.add(x.path);
+    else { if (!ev.shiftKey && next.has(entry.path)) next.delete(entry.path); else next.add(entry.path); this.anchor = entry.path; }
+    this.setPicks(next);
+    return true;
+  },
+  picked() { const all = [...this.lists.values()].flat(); return [...this.picks].map((p) => all.find((e) => e.path === p)).filter(Boolean); },
+  setPicks(next) {
+    this.picks = next;
+    const list = this.picked();
+    this.sel = list.length === 1 ? list[0] : list.find((e) => e.path === this.sel?.path) || list.at(-1) || null;
+    $('fview').querySelectorAll('[data-path]').forEach((n) => n.classList.toggle('on', next.has(n.dataset.path)));
+    if (state.view === 'gallery' && this.sel) this.hero(this.sel);
+    this.chosen(this.sel);
+    this.status();
+  },
+  marquee(v) {
+    v.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || state.view === 'gallery' || !this.entries?.length) return;
+      const host = state.view === 'columns' ? e.target.closest('.col:not(.preview)') : v; // a box stays in its column
+      const hr = host?.getBoundingClientRect();
+      if (!host || e.clientX > hr.left + host.clientWidth) return; // the scroll bar
+      const at = (ev) => ({ x: ev.clientX - hr.left + host.scrollLeft, y: ev.clientY - hr.top + host.scrollTop });
+      const a = at(e), keep = e.metaKey || e.shiftKey ? new Set(this.picks) : new Set(), stop = new AbortController();
+      let box = null;
+      addEventListener('pointermove', (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        if (!box) {
+          if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+          box = el('div', 'marquee'); host.append(box);
+          host.setPointerCapture(e.pointerId);
+        }
+        if (ev.clientY > hr.bottom - 16) host.scrollTop += 12; else if (ev.clientY < hr.top + 16) host.scrollTop -= 12;
+        const b = at(ev), x = clamp(Math.min(a.x, b.x), 0, host.scrollWidth), y = clamp(Math.min(a.y, b.y), 0, host.scrollHeight);
+        const w = Math.min(Math.max(a.x, b.x), host.clientWidth + host.scrollLeft) - x, h = Math.max(a.y, b.y) - y;
+        Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${Math.min(h, host.scrollHeight - y)}px` });
+        const next = new Set(keep);
+        for (const n of host.querySelectorAll('[data-path]')) {
+          const r = n.getBoundingClientRect(), nx = r.left - hr.left + host.scrollLeft, ny = r.top - hr.top + host.scrollTop;
+          if (nx >= x + w || nx + r.width <= x || ny >= y + h || ny + r.height <= y) continue;
+          if (e.metaKey && keep.has(n.dataset.path)) next.delete(n.dataset.path); else next.add(n.dataset.path);
+        }
+        if (next.size !== this.picks.size || [...next].some((p) => !this.picks.has(p))) this.setPicks(next);
+      }, { signal: stop.signal });
+      const up = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        stop.abort();
+        if (!box) { if (!e.target.closest('[data-path]') && !e.metaKey && !e.shiftKey && this.picks.size) this.setPicks(new Set()); return; }
+        box.remove();
+        const eat = (c) => c.stopPropagation(); // letting go isn't a click on what's there
+        addEventListener('click', eat, { capture: true, once: true });
+        setTimeout(() => removeEventListener('click', eat, { capture: true }), 0);
+      };
+      addEventListener('pointerup', up, { signal: stop.signal });
+      addEventListener('pointercancel', up, { signal: stop.signal });
+    });
   },
   pick(entry) {
     this.sel = entry;
+    this.picks = new Set([entry.path]); this.anchor = entry.path;
     $('fview').querySelectorAll('.on').forEach((n) => n.classList.remove('on'));
     $('fview').querySelectorAll(`[data-path="${CSS.escape(entry.path)}"]`).forEach((n) => n.classList.add('on'));
     if (state.view === 'gallery') this.hero(entry);
@@ -1793,8 +1884,10 @@ const DirKind = {
         r.append(thumbImg(e, 48, 'ic'), el('span', 'nm'));
         r.children[1].textContent = e.name;
         if (e.dir) r.insertAdjacentHTML('beforeend', `<i>${icon('chev')}</i>`);
-        if (this.colSel[i] === e.path) r.classList.add('on');
-        r.addEventListener('click', () => {
+        if (this.colSel[i] === e.path || this.picks.has(e.path)) r.classList.add('on');
+        r.addEventListener('click', (ev) => {
+          if (this.pickMore(ev, e, list)) return;
+          this.picks = new Set([e.path]); this.anchor = e.path;
           this.colSel = this.colSel.slice(0, i).concat(e.path);
           this.cols = this.cols.slice(0, i + 1).concat(e.dir ? [e.path] : []);
           this.sel = e;
@@ -1883,7 +1976,15 @@ const DirKind = {
   chosen(e) {
     const g = this.pickG;
     g.querySelectorAll(':scope > :not(h3)').forEach((n) => n.remove());
-    if (!e) { g.append(el('p', 'note', 'Click something to see it here. Double-click it to tweak it; this folder keeps its new name first.')); return; }
+    if (this.picks.size > 1) {
+      const list = this.picked(), kinds = {};
+      for (const x of list) { const k = x.dir ? 'Folders' : KIND_NAME[x.kind === 'rich' ? 'text' : x.kind] || 'Other files'; kinds[k] = (kinds[k] || 0) + 1; }
+      const dl = el('dl', 'facts');
+      for (const [k, n] of Object.entries(kinds)) { dl.insertAdjacentHTML('beforeend', '<dt></dt><dd></dd>'); dl.children[dl.children.length - 2].textContent = k; dl.lastChild.textContent = n.toLocaleString(); }
+      g.append(dl, button(`${icon('crop')}<span>Tweak all ${list.length.toLocaleString()}</span>`, () => go(list.map((x) => x.path)), 'tbtn go'));
+      return;
+    }
+    if (!e) { g.append(el('p', 'note', 'Click something to see it here, or drag around several. Double-click it to tweak it; this folder keeps its new name first.')); return; }
     const top = el('div', 'pickrow');
     top.append(thumbImg(e, 96, 'pt'), el('div'));
     top.lastChild.append(el('b'), el('small'));
@@ -1897,8 +1998,14 @@ const DirKind = {
     g.append(dl);
     g.append(button(e.dir ? `${icon('folder')}<span>Open this folder</span>` : e.ok ? `${icon('crop')}<span>Tweak it</span>` : `<span>Open it here</span>`, () => go(e.path), 'tbtn go'));
   },
+  cmdKeys(e) {
+    if (e.key !== 'a') return false;
+    this.setPicks(new Set((state.view === 'columns' ? this.lists.get(this.cols.at(-1)) || this.entries : this.entries).map((x) => x.path)));
+    return true;
+  },
   keys(e) {
     const list = state.view === 'columns' ? null : this.entries;
+    if (e.key === 'Enter' && this.picks.size > 1) { go(this.picked().map((x) => x.path)); return true; }
     if (e.key === 'Enter' && this.sel) { go(this.sel.path); return true; }
     if (!list || !list.length || !e.key.startsWith('Arrow')) return false;
     let i = list.findIndex((x) => x.path === this.sel?.path);
@@ -1915,8 +2022,9 @@ const DirKind = {
   },
 };
 
-// Tweak something else in this window: keep this one's new name first, then open that.
+// Tweak something else in this window (one path, or several to edit together): keep this one's new name first, then open that.
 async function go(p) {
+  if (F?.batch && K?.running) { toast('Still saving these. Press Stop first.'); return; }
   if (!(await commitName())) return;
   if (await scrawl.invoke('tweak:swap', p)) start();
 }
@@ -1957,6 +2065,7 @@ function renamed(r) {
 // ---------- save bar ----------
 // "Other ending…" names the file with any ending you type. What's inside stays the type it is.
 const OTHER = '__other';
+const KEEP = '__keep'; // several files: each stays the type it is
 const ENDING = /^[A-Za-z0-9_-]{1,15}$/;
 const isOther = () => $('format').value === OTHER;
 const typed = () => $('ending').value.trim().replace(/^\.+/, '');
@@ -1972,7 +2081,7 @@ function onFormat() {
   if (other && !typed()) $('ending').value = 'jpg'; // the ending most people want; typing replaces it
   if (other && document.activeElement !== $('ending')) requestAnimationFrame(() => { $('ending').focus(); $('ending').select(); });
   K?.onFormat?.(fmt());
-  $('ext').textContent = `.${ending()}`;
+  if (!F.batch) $('ext').textContent = `.${ending()}`;
   changed();
 }
 $('format').addEventListener('change', onFormat);
@@ -1990,7 +2099,7 @@ function buildFormatMenu() {
     b.innerHTML = '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="nm"></span>';
     b.querySelector('.nm').textContent = v === OTHER ? 'Other ending…' : (LABELS[v] || v.toUpperCase());
     if (own) b.insertAdjacentHTML('beforeend', '<span class="tag">as it is</span>');
-    if (v !== OTHER) { const e = document.createElement('span'); e.className = 'end'; e.textContent = `.${v}`; b.append(e); }
+    if (v !== OTHER && v !== KEEP) { const e = document.createElement('span'); e.className = 'end'; e.textContent = `.${v}`; b.append(e); }
     m.append(b);
   }
   syncFormat();
@@ -2049,7 +2158,7 @@ addEventListener('pointerdown', (e) => { if (!e.target.closest('.select')) close
 addEventListener('blur', () => closeFormatMenu(false));
 $('ending').addEventListener('input', () => {
   $('ending').classList.toggle('bad', !!typed() && !ENDING.test(typed()));
-  $('ext').textContent = `.${ending()}`;
+  if (F.batch) K.onFormat(); else $('ext').textContent = `.${ending()}`;
   changed();
 });
 // A typed ending that's on the menu anyway becomes that choice, so it's converted properly.
@@ -2077,9 +2186,10 @@ $('stem').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); $('stem').value = F?.stem ?? ''; changed(); $('stem').blur(); }
 });
 $('stem').addEventListener('blur', () => commitName());
-const LABELS = { png: 'PNG', jpg: 'JPEG', webp: 'WebP', heic: 'HEIC', avif: 'AVIF', tiff: 'TIFF', gif: 'GIF', bmp: 'BMP', ico: 'Icon (ICO)', pdf: 'PDF', icns: 'Mac icon (ICNS)', zip: 'ZIP archive', mp4: 'MP4 video', mov: 'QuickTime movie', m4v: 'M4V video', m4a: 'M4A sound', wav: 'WAV sound', aiff: 'AIFF sound', caf: 'CAF sound', txt: 'Plain text', md: 'Markdown', json: 'JSON', csv: 'CSV', html: 'Web page (HTML)', xml: 'XML', yaml: 'YAML', js: 'JavaScript', css: 'CSS', py: 'Python', rtf: 'Rich text (RTF)', docx: 'Word (DOCX)', odt: 'OpenDocument', doc: 'Word 97 (DOC)' };
+const LABELS = { [KEEP]: 'Keep each type', png: 'PNG', jpg: 'JPEG', webp: 'WebP', heic: 'HEIC', avif: 'AVIF', tiff: 'TIFF', gif: 'GIF', bmp: 'BMP', ico: 'Icon (ICO)', pdf: 'PDF', icns: 'Mac icon (ICNS)', zip: 'ZIP archive', mp4: 'MP4 video', mov: 'QuickTime movie', m4v: 'M4V video', m4a: 'M4A sound', wav: 'WAV sound', aiff: 'AIFF sound', caf: 'CAF sound', txt: 'Plain text', md: 'Markdown', json: 'JSON', csv: 'CSV', html: 'Web page (HTML)', xml: 'XML', yaml: 'YAML', js: 'JavaScript', css: 'CSS', py: 'Python', rtf: 'Rich text (RTF)', docx: 'Word (DOCX)', odt: 'OpenDocument', doc: 'Word 97 (DOC)' };
 function describeSave() {
   if (!F || !K || K.noSave) return;
+  if (F.batch) { K.describe(); return; }
   const name = `${$('stem').value.trim() || F.stem}.${ending()}`;
   const same = name === F.name;
   const custom = isOther() && ending() !== F.def;
@@ -2093,6 +2203,7 @@ function describeSave() {
   $('saveText').textContent = mode === 'copy' ? 'Save copy' : custom ? `Save as .${ending()}` : fmt() !== F.own ? `Save as ${(LABELS[fmt()] || fmt().toUpperCase()).replace(/ \(.*\)$/, '').replace(/ (video|sound|movie)$/, '')}` : 'Save';
 }
 async function save() {
+  if (F?.batch) { K?.saveAll(); return; }
   if (!F || !K || K.noSave || $('save').classList.contains('busy')) return;
   if (isOther() && !ENDING.test(typed())) { toast('Type an ending: letters and numbers, up to 15.', null, true); $('ending').focus(); return; }
   if (!(await commitName())) return;
@@ -2136,7 +2247,9 @@ async function save() {
   }
 }
 $('save').addEventListener('click', (e) => { e.currentTarget.blur(); save(); });
-scrawl.on('tweak:progress', (v) => { $('fill').style.width = `${Math.round(8 + v * 90)}%`; });
+scrawl.on('tweak:progress', (v) => {
+  if (F?.batch) { K?.progress(v); return; }
+  $('fill').style.width = `${Math.round(8 + v * 90)}%`; });
 
 // ---------- toast ----------
 let toastTimer = 0;
@@ -2157,8 +2270,9 @@ addEventListener('keydown', (e) => {
   if (e.metaKey && e.key === 's') { e.preventDefault(); save(); return; }
   if (e.metaKey && e.key === 'ArrowUp' && F?.dir && F.dir !== F.path && !e.target.matches('input, textarea')) { e.preventDefault(); go(F.dir); return; }
   const typing = e.target.matches('input, textarea, select');
-  if (e.metaKey && e.key.toLowerCase() === 'z' && !typing && !K?.text) { e.preventDefault(); undo(e.shiftKey ? 'redo' : 'undo'); return; }
-  if (e.metaKey && !typing && K?.cmdKeys?.(e)) { e.preventDefault(); return; }
+  const words = typing && e.target.type !== 'range'; // a slider has no text of its own to undo
+  if (e.metaKey && e.key.toLowerCase() === 'z' && !words && !K?.text) { e.preventDefault(); undo(e.shiftKey ? 'redo' : 'undo'); return; }
+  if (e.metaKey && !words && K?.cmdKeys?.(e)) { e.preventDefault(); return; }
   if (typing || e.metaKey || e.ctrlKey) return;
   if (K?.keys?.(e)) e.preventDefault();
 });
@@ -2167,19 +2281,20 @@ addEventListener('keydown', (e) => {
 $('open').addEventListener('click', async (e) => { e.currentTarget.blur(); if (!(await commitName())) return; if (await scrawl.invoke('tweak:swap')) start(); });
 $('trash').addEventListener('click', async (e) => {
   e.currentTarget.blur();
-  if (!F?.path) return;
+  if (!F?.path && !F?.batch) return;
   const r = await scrawl.invoke('tweak:trash');
   if (r?.canceled) return;
+  if (r?.reload) await start(true);
   if (!r?.ok) { toast(r?.error || 'Couldn’t move it to the Trash.', null, true); return; }
   K?.a?.pause?.(); K?.v?.pause?.();
   K = null; state = null; hist.past = []; hist.future = [];
   const name = F.name;
   F = { name, error: true };
   $('chip').textContent = ''; $('dirty').classList.remove('on');
-  showProblem('In the Trash', `${name} was moved to the Trash. You can put it back from there.`);
+  showProblem('In the Trash', `${name} ${/^\d+ files$/.test(name) ? 'were' : 'was'} moved to the Trash. You can put ${/^\d+ files$/.test(name) ? 'them' : 'it'} back from there.`);
   toast(`Moved ${name} to the Trash`);
 });
-$('reveal').addEventListener('click', (e) => { e.currentTarget.blur(); if (F) scrawl.send('tweak:reveal', F.path); });
+$('reveal').addEventListener('click', (e) => { e.currentTarget.blur(); if (F) scrawl.send('tweak:reveal', F.batch ? F.files[0].path : F.path); });
 let drag = 0;
 addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { drag++; $('drop').classList.add('on'); } });
 addEventListener('dragleave', () => { if (--drag <= 0) { drag = 0; $('drop').classList.remove('on'); } });
@@ -2187,12 +2302,12 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', async (e) => {
   e.preventDefault();
   drag = 0; $('drop').classList.remove('on');
-  const f = e.dataTransfer.files[0];
-  const p = f && scrawl.pathFor(f);
-  if (p) go(p);
+  const all = [...e.dataTransfer.files].map((f) => scrawl.pathFor(f)).filter(Boolean);
+  if (all.length) go(all); // several open together
 });
 
 // ---------- go ----------
+// (Several files at once have a module of their own: BatchKind, in batch.js.)
 const KINDS = { image: ImageKind, video: VideoKind, audio: AudioKind, text: TextKind, rich: TextKind, dir: DirKind };
 // A file Tweak can't edit can still be renamed, given another ending, and looked at.
 function aboutFile() {
@@ -2244,8 +2359,18 @@ async function start(keepToast = false) {
   K?.a?.pause?.(); K?.v?.pause?.(); K?.stop?.();
   stage.classList.remove('foldery');
   K = null; state = null; hist.past = []; hist.future = [];
+  dragging = ImageKind.stroking = false; // a drag cut short by the swap
   panel.innerHTML = ''; stage.className = 'stage'; stage.innerHTML = '';
+  $('stem').disabled = false; $('savebar').classList.remove('nofmt');
   F = await scrawl.invoke('tweak:load');
+  if (F?.batch) {
+    K = BatchKind;
+    mode = F.prefs.copy ? 'copy' : 'replace';
+    $('savebar').hidden = false;
+    K.init();
+    requestAnimationFrame(placeThumb);
+    return;
+  }
   if (!F || F.error) { $('stem').value = F?.name || ''; $('chip').textContent = ''; showProblem('Can’t open this file', F?.error || 'Something went wrong.'); return; }
   $('stem').value = F.stem;
   $('ext').textContent = F.ext ? `.${F.ext}` : '';
@@ -2292,4 +2417,4 @@ start();
 document.getElementById('winClose').addEventListener('click', () => scrawl.send('tweak:window', 'close'));
 document.getElementById('winHide').addEventListener('click', () => scrawl.send('tweak:window', 'hide'));
 addEventListener('blur', () => document.body.classList.add('blurred'));
-addEventListener('focus', () => document.body.classList.remove('blurred'));
+addEventListener('focus', () => { document.body.classList.remove('blurred'); K?.refresh?.(); });

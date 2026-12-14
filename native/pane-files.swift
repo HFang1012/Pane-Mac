@@ -3,7 +3,8 @@
 //   pane-files hover <panePid>     Reads "x y" lines on stdin. For each, answers with one JSON line: the file
 //                                  under that screen point on the desktop, in a Finder window or in any app's
 //                                  Open/Save dialog (its path and its frame on screen), or {} for none. Uses
-//                                  Accessibility, which Pane has.
+//                                  Accessibility, which Pane has. "items x y" answers with every file showing in
+//                                  the list under that point, and which ones are selected there.
 //   pane-files media '<json>'      Trims, crops, rotates, flips, mutes or quiets a video or a song, or pulls the
 //                                  sound out of a video, with AVFoundation. Prints {"progress":0.4} lines while
 //                                  it works and {"ok":true} or {"error":"…"} at the end. "size" makes it smaller:
@@ -109,6 +110,48 @@ func descend(_ e: AXUIElement, _ pt: CGPoint, _ depth: Int) -> Hit? {
   return nil
 }
 
+// Every file showing in a list, for dragging a box around several. Walks like descend, but into everything
+// that's on screen (`clip`) instead of only what's under one point.
+func collect(_ e: AXUIElement, clip: CGRect, _ depth: Int, _ out: inout [Hit]) {
+  if depth > 16 || out.count >= 3000 { return }
+  for k in children(e) {
+    let f = frameOf(k)
+    if let f = f, !f.intersects(clip) { continue }
+    let r = role(k)
+    if r == "AXRow" || r == "AXCell", let f = f, let p = pathInside(k, depth: 4) { out.append(Hit(path: p, frame: f)); continue }
+    if r == "AXGroup", let f = f, f.height < 120,
+       let p = (attr(k, kAXChildrenAttribute) as? [AXUIElement])?.lazy.compactMap({ filePath($0) }).first { out.append(Hit(path: p, frame: f)); continue }
+    let before = out.count
+    collect(k, clip: clip, depth + 1, &out)
+    if out.count == before, let p = filePath(k), let f = f { out.append(Hit(path: p, frame: f)) }
+  }
+}
+// The innermost scrolling list under the point: a Finder window's files and not its sidebar, or one column.
+func listAt(_ e: AXUIElement, _ pt: CGPoint, _ depth: Int = 0) -> AXUIElement? {
+  if depth > 12 { return nil }
+  for k in children(e).reversed() {
+    if let f = frameOf(k), !f.contains(pt) { continue }
+    if let deeper = listAt(k, pt, depth + 1) { return deeper }
+    if role(k) == "AXScrollArea" { return k }
+  }
+  return nil
+}
+// What's already selected in that list, scrolled out of sight or not.
+func selectedIn(_ e: AXUIElement, _ depth: Int = 0) -> [String] {
+  for name in [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute] {
+    if let kids = attr(e, name) as? [AXUIElement], !kids.isEmpty {
+      let paths = kids.compactMap { pathInside($0, depth: 4) }
+      if !paths.isEmpty { return paths }
+    }
+  }
+  if depth >= 4 { return [] }
+  for k in children(e) where ["AXOutline", "AXTable", "AXList", "AXBrowser", "AXGroup", "AXScrollArea"].contains(role(k)) {
+    let got = selectedIn(k, depth + 1)
+    if !got.isEmpty { return got }
+  }
+  return []
+}
+
 // Sandboxed apps' Open/Save dialogs are drawn by this service, in a window it owns, on the app's behalf.
 let panelService = "com.apple.appkit.xpc.openAndSavePanelService"
 // Open/Save dialogs that aren't sheets float at the modal-panel level.
@@ -179,38 +222,59 @@ func hover(panePid: pid_t) {
   var skip: Set<pid_t> = [getpid()]
   if panePid > 0 { skip.insert(panePid) }
   while let line = readLine() {
+    let wantsItems = line.hasPrefix("items ")
     let parts = line.split(separator: " ").compactMap { Double($0) }
     guard parts.count >= 2 else { emit([:]); continue }
     let pt = CGPoint(x: parts[0], y: parts[1])
     // PANE_HOVER_DESKTOP looks only at the desktop's icons, whatever is in front (for testing).
     let forceDesktop = ProcessInfo.processInfo.environment["PANE_HOVER_DESKTOP"] != nil
     let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
-    guard let win = forceDesktop ? (finder?.processIdentifier ?? 0, -1, CGRect.null) : windowAt(pt, skip: skip) else { emit([:]); continue }
-    var hit: Hit?
+    // PANE_HOVER_FINDER does the same with Finder's front window, even on another Space.
+    typealias Win = (pid: pid_t, layer: Int, bounds: CGRect)
+    let forced: Win? = ProcessInfo.processInfo.environment["PANE_HOVER_FINDER"] == nil ? nil : finder.flatMap { f in
+      windowsAndSheets(AXUIElementCreateApplication(f.processIdentifier)).lazy.compactMap { frameOf($0) }.first.map { (pid: f.processIdentifier, layer: 0, bounds: $0) }
+    }
+    guard let win: Win = forceDesktop ? (pid: finder?.processIdentifier ?? 0, layer: -1, bounds: CGRect.null) : forced ?? windowAt(pt, skip: skip) else { emit([:]); continue }
+    // Where files could be: the desktop's icons, a Finder window, or another app's Open/Save dialog.
+    var roots: [AXUIElement] = []
     if let finder = finder, win.pid == finder.processIdentifier {
       let app = AXUIElementCreateApplication(finder.processIdentifier)
       if win.layer < 0 {
         // The desktop: Finder's scroll area of icons (not one of its AXWindows).
-        for top in (attr(app, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where role(top) == "AXScrollArea" {
-          hit = descend(top, pt, 0)
-          if hit != nil { break }
-        }
+        roots = ((attr(app, kAXChildrenAttribute) as? [AXUIElement]) ?? []).filter { role($0) == "AXScrollArea" }
       } else if let w = windowsAndSheets(app).first(where: { frameOf($0).map { near($0, win.bounds) } ?? false }) {
-        hit = descend(w, pt, 0)
+        roots = [w]
       }
     } else if win.layer >= 0, let d = dialogElement(pid: win.pid, bounds: win.bounds) {
       // Another app asking for a file: its Open/Save dialog lists files much like a Finder window.
-      hit = descend(d, pt, 0)
+      roots = [d]
     }
-    if let h = hit {
-      var isDir: ObjCBool = false
-      FileManager.default.fileExists(atPath: h.path, isDirectory: &isDir)
-      let pkg = NSWorkspace.shared.isFilePackage(atPath: h.path)
-      emit(["path": h.path, "x": h.frame.minX, "y": h.frame.minY, "w": h.frame.width, "h": h.frame.height, "dir": isDir.boolValue || pkg, "desktop": win.layer < 0])
+    if wantsItems {
+      var found: [Hit] = [], selected: [String] = []
+      for r in roots {
+        // A Finder window's title bar, toolbar or an empty edge isn't over a list: nothing to pick from there.
+        guard let list = win.layer < 0 ? r : listAt(r, pt) else { continue }
+        var clip = frameOf(list) ?? .infinite
+        if win.layer >= 0 { clip = clip.intersection(win.bounds) }
+        collect(list, clip: clip, 0, &found)
+        selected += selectedIn(list)
+      }
+      emit(["desktop": win.layer < 0, "selected": selected, "items": found.map { h -> [String: Any] in
+        ["path": h.path, "x": h.frame.minX, "y": h.frame.minY, "w": h.frame.width, "h": h.frame.height, "dir": isFolder(h.path)]
+      }])
+      continue
+    }
+    if let h = roots.lazy.compactMap({ descend($0, pt, 0) }).first {
+      emit(["path": h.path, "x": h.frame.minX, "y": h.frame.minY, "w": h.frame.width, "h": h.frame.height, "dir": isFolder(h.path), "desktop": win.layer < 0])
     } else {
       emit([:])
     }
   }
+}
+func isFolder(_ path: String) -> Bool {
+  var isDir: ObjCBool = false
+  FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+  return isDir.boolValue || NSWorkspace.shared.isFilePackage(atPath: path)
 }
 
 // ---------- media: video and sound ----------

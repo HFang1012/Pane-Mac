@@ -63,10 +63,10 @@ let last = null;
 scrawl.on('target:hit', (h) => {
   if (!h) { mark.classList.remove('on'); tag.classList.remove('on'); last = null; return; }
   const appearing = !mark.classList.contains('on');
-  tag.classList.toggle('nope', !h.ok); // the tag says why; the marks stay one color
+  tag.classList.toggle('nope', !h.ok && !h.picked); // the tag says why; the marks stay one color
   document.getElementById('tagIcon').innerHTML = svg(h.kind);
   document.getElementById('tagName').textContent = h.name;
-  document.getElementById('tagSub').textContent = h.ok ? [h.label, size(h.size)].filter(Boolean).join(', ') : h.why;
+  document.getElementById('tagSub').textContent = h.picked ? `Click to edit all ${h.picked}` : h.ok ? [h.label, size(h.size)].filter(Boolean).join(', ') : h.why;
   // The tag sits under the file (under a desktop icon's name), or above it near the bottom, kept on screen.
   const tw = Math.min(340, tag.offsetWidth || 220), th = 46;
   let tx = h.desktop ? h.x + h.w / 2 - tw / 2 : h.x + 10;
@@ -86,6 +86,27 @@ scrawl.on('target:hit', (h) => {
   mark.classList.add('on'); tag.classList.add('on');
   last = h;
 });
+// Files picked so far, the box being dragged, and the button that opens them all (main.js reads the clicks, so
+// it's told where the button is).
+const place = (n, r) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+scrawl.on('target:picks', ({ count, boxes, band }) => {
+  const host = document.getElementById('picks'), b = document.getElementById('band');
+  while (host.children.length > boxes.length) host.lastChild.remove();
+  boxes.forEach((r, i) => place(host.children[i] || host.appendChild(document.createElement('i')), r));
+  b.hidden = !band;
+  if (band) place(b, band);
+  const go = document.getElementById('go');
+  go.hidden = document.getElementById('ret').hidden = !count;
+  go.textContent = `Edit ${count} file${count === 1 ? '' : 's'}`;
+  document.getElementById('hintText').textContent = count ? '⌘-click to add or remove' : 'Click a file to edit it, or drag around several';
+  tellPill();
+});
+function tellPill() {
+  if (!document.body.classList.contains('primary')) return;
+  const r = document.getElementById('go').getBoundingClientRect();
+  scrawl.send('target:pill', r.width ? { x: r.x, y: r.y, w: r.width, h: r.height } : null);
+}
+document.getElementById('hint').addEventListener('animationend', tellPill); // it was still dropping in
 scrawl.on('target:nope', () => { mark.classList.remove('shake'); void mark.offsetWidth; mark.classList.add('shake'); });
 // Opening a file: the corners press into it. Putting the pointer away: they drift out from it.
 scrawl.on('target:leave', (o) => {

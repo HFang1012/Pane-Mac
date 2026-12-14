@@ -141,6 +141,35 @@ async function load(file, { helper } = {}) {
   return info;
 }
 
+// What the editor needs to list several files: no contents yet, only what each one is, and how big pictures are.
+async function meta(files) {
+  const list = await Promise.all(files.map(async (file) => {
+    let st = null;
+    try { st = await fsp.stat(file); } catch { return { path: file, name: path.basename(file), stem: stem(file), end: '', kind: 'other', label: 'Missing', missing: true, size: 0 }; }
+    const isDir = st.isDirectory(), k = kindOf(file, { dir: isDir }), base = path.basename(file);
+    const own = k.ext === 'jpeg' ? 'jpg' : k.ext === 'tif' ? 'tiff' : k.ext;
+    const kind = k.kind === 'rich' ? 'text' : k.kind === 'dir' ? 'other' : k.kind;
+    const canWrite = kind === 'text' || (FORMATS[kind] || []).includes(own) || (kind === 'image' && !!SIPS_OUT[own]);
+    return {
+      path: file, mtime: st.mtimeMs, name: base, stem: isDir ? base : stem(file), end: isDir ? '' : extOfName(base), ext: k.ext, own, kind, rich: k.kind === 'rich', dir: isDir,
+      def: canWrite ? own : FORMATS[kind]?.[0] || own, label: k.label, size: isDir ? null : st.size, // a type Pane can't write (MP3) becomes one it can
+    };
+  }));
+  const pics = list.filter((f) => f.kind === 'image');
+  for (let i = 0; i < pics.length; i += 60) {
+    const some = pics.slice(i, i + 60);
+    // sips carries on past a file it can't read, so what it did say is used even when it ends in an error.
+    const text = await new Promise((r) => execFile('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', ...some.map((f) => f.path)], { maxBuffer: 8 * 1024 * 1024 }, (_e, so) => r(String(so || ''))));
+    let cur = null;
+    for (const line of text.split('\n')) {
+      const m = /^\s+pixel(Width|Height): (\d+)/.exec(line);
+      if (!m) { cur = some.find((f) => line === f.path || line === fs.realpathSync.native(f.path)) || (line.startsWith('/') ? null : cur); continue; }
+      if (cur) cur[m[1] === 'Width' ? 'w' : 'h'] = +m[2];
+    }
+  }
+  return list;
+}
+
 // ---------- names ----------
 // A new name, and for a file maybe a new ending, with nothing inside changed. `ext` undefined keeps the ending.
 // A folder's whole name is its name (no ending). A change of case alone is allowed on macOS's disks.
@@ -163,6 +192,33 @@ async function rename(src, { stem: newStem, ext }) {
 // The ending as written (not lowercased), so a rename keeps "Photo.JPG" as it was.
 const extOfName = (base) => { const dot = base.lastIndexOf('.'); return dot > 0 ? base.slice(dot + 1) : ''; };
 const ENDING = /^[A-Za-z0-9_-]{1,15}$/;
+
+// Many at once: [{ path, stem, ext }]. They all step aside to a name of their own first, then take their new ones,
+// so "1" can become "2" while "2" becomes "3". A name that's taken gets a number; nothing is written over.
+async function renameAll(jobs) {
+  const out = [];
+  const aside = [];
+  for (const j of jobs) {
+    try {
+      const isDir = (await fsp.stat(j.path)).isDirectory();
+      const end = isDir ? '' : j.ext === undefined ? extOfName(path.basename(j.path)) : String(j.ext || '');
+      if (end && !ENDING.test(end)) throw new Error('An ending is letters and numbers, up to 15.');
+      const was = isDir ? path.basename(j.path) : stem(j.path);
+      const tmp = sideTmp(j.path, 'rename');
+      await fsp.rename(j.path, tmp);
+      aside.push({ from: j.path, tmp, base: j.stem === was ? was : cleanStem(j.stem, was), end });
+    } catch (err) { out.push({ from: j.path, error: err.code === 'ENOENT' ? 'That file isn’t there anymore.' : err.message }); }
+  }
+  for (const a of aside) {
+    const dest = freeName(path.dirname(a.from), a.base, a.end);
+    try { await fsp.rename(a.tmp, dest); out.push({ from: a.from, ok: true, path: dest, name: path.basename(dest) }); } catch (err) {
+      // Back to the name it had, or the nearest one that's free.
+      const e = extOfName(path.basename(a.from)), back = freeName(path.dirname(a.from), e ? stem(a.from) : path.basename(a.from), e);
+      try { await fsp.rename(a.tmp, back); out.push({ from: a.from, path: back, error: err.message }); } catch { out.push({ from: a.from, path: a.tmp, error: err.message }); }
+    }
+  }
+  return out;
+}
 
 // ---------- folders ----------
 // What's in a folder, one level down, for the editor's Finder-like views. Hidden files stay hidden.
@@ -226,7 +282,7 @@ const cleanStem = (s, fallback) => String(s || '').replace(/[/:\u0000]/g, '-').r
 // `ext` is what the new file is named with; it may be an ending the user typed, not the type it's written as.
 function plan(src, { stem: newStem, ext, copy }) {
   const dir = path.dirname(src);
-  const base = cleanStem(newStem, stem(src));
+  const base = newStem === stem(src) ? newStem : cleanStem(newStem, stem(src)); // a name it already has is fine as it is (.gitignore)
   if (copy) return { dest: freeName(dir, base === stem(src) ? `${base} copy` : base, ext), replace: false };
   const want = path.join(dir, `${base}${ext ? `.${ext}` : ''}`);
   if (want === src) return { dest: src, replace: true, inPlace: true };
@@ -237,7 +293,9 @@ function plan(src, { stem: newStem, ext, copy }) {
 // Saved over itself, the file is changed, not swapped for a new one: the new contents are written into the
 // same file, so Finder (and an app's Open dialog) sees it update in place, and it keeps its tags, comments,
 // Date Added and spot in the folder. With `trash` on, a copy of the old version goes to the Trash first.
-async function settle(src, tmp, p, { trash, trashItem }) {
+// `onlyIfSmaller`: it was only being squeezed, so if that didn't help, nothing changes (and the answer is null).
+async function settle(src, tmp, p, { trash, trashItem, onlyIfSmaller }) {
+  if (onlyIfSmaller && (await fsp.stat(tmp)).size >= (await fsp.stat(src)).size) { await fsp.rm(tmp, { force: true }); return null; }
   if (p.inPlace) {
     if (trash) {
       const keep = path.join(await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-tweak-old-')), path.basename(src));
@@ -312,6 +370,23 @@ async function zipInto(out, inner, level) {
   await fsp.rm(out, { force: true });
   await run('/usr/bin/zip', ['-q', '-j', '-X', `-${clampLevel(level)}`, out, inner]);
 }
+// Several files and folders in one ZIP. They're gathered (cloned, on APFS) in one place first, so files with the same
+// name from different folders can sit side by side.
+async function zipMany(out, files, level) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-tweak-zip-'));
+  const tmp = sideTmp(out, 'zip');
+  try {
+    for (const f of files) {
+      const e = extOfName(path.basename(f));
+      await fsp.cp(f, freeName(dir, e ? stem(f) : path.basename(f), e), { recursive: true, mode: fs.constants.COPYFILE_FICLONE, verbatimSymlinks: true });
+    }
+    await run('/usr/bin/zip', ['-q', '-r', '-y', '-X', `-${clampLevel(level)}`, tmp, '.', '-x', '*.DS_Store'], { cwd: dir });
+    await fsp.rename(tmp, out);
+  } finally {
+    fsp.rm(tmp, { force: true }).catch(() => {});
+    fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 const clampLevel = (l) => Math.max(1, Math.min(9, Math.round(+l || 6)));
 // About how big the ZIP will be: the bytes squeezed with the same deflate, plus the ZIP's own bookkeeping.
 // A big file is judged from its first 16 MB.
@@ -382,4 +457,4 @@ function saveMedia(src, { ops, ext }, p, opts) {
   });
 }
 
-module.exports = { kindOf, load, plan, rename, list, dirStats, ENDING, saveImage, estimateImage, saveText, saveZip, zipInto, zipEstimate, saveMedia, freeName, extOf, stem, FORMATS, LABEL, run };
+module.exports = { kindOf, load, meta, plan, rename, renameAll, zipMany, list, dirStats, ENDING, saveImage, estimateImage, saveText, saveZip, zipInto, zipEstimate, saveMedia, freeName, extOf, stem, FORMATS, LABEL, run };

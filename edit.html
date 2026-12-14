@@ -96,7 +96,7 @@
   .imgstage { display: grid; grid-template-columns: 1fr; min-height: 0; }
   .imgstage.multi { grid-template-columns: 132px 1fr; }
   .viewport { position: relative; min-width: 0; min-height: 0; display: grid; }
-  .viewport .frame canvas { max-width: none; }
+  .viewport .frame canvas { max-width: none; touch-action: none; }
   .viewport .canvas-wrap { overflow: auto; place-items: safe center; padding: 62px 34px 58px; }
   .canvas-wrap[data-tool="select"] canvas { cursor: crosshair; }
   .canvas-wrap[data-tool="pen"] canvas { cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="white" stroke="black" stroke-width="1.6" stroke-linejoin="round"><path d="M4 20l1.2-4.6L16 4.6a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/></svg>') 2 20, crosshair; }
@@ -419,6 +419,50 @@
   .pickrow b { display: block; font-size: 12.5px; overflow-wrap: anywhere; }
   .pickrow small { color: var(--ink-2); font-weight: 700; font-size: 11.5px; }
 
+  .marquee { position: absolute; z-index: 3; pointer-events: none; border-radius: 4px; background: color-mix(in srgb, var(--act) 24%, transparent); box-shadow: inset 0 0 0 1.5px var(--act-lip); }
+  .v-icons, .v-list, .col { position: relative; }
+
+  /* ---------- several files at once: a card each, on the mat ---------- */
+  .stage.batchy { grid-template-rows: auto 1fr; }
+  .btabs { display: flex; gap: 4px; padding: 10px 14px; background: rgba(14, 15, 36, 0.45); border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .btab { height: 30px; padding: 0 10px 0 12px; border-radius: 10px; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; color: #C9CBEA; transition: background 140ms ease, color 140ms ease; }
+  .btab i { font-style: normal; font-size: 11px; font-variant-numeric: tabular-nums; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,0.1); }
+  .btab:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  .btab[aria-selected="true"] { background: var(--act); color: var(--ink); box-shadow: inset 0 -2px 0 var(--act-lip); }
+  .btab[aria-selected="true"] i { background: rgba(27,29,58,0.12); }
+  .bgrid { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); align-content: start; gap: 10px; padding: 14px; }
+  .bcell { position: relative; min-width: 0; display: grid; grid-template-rows: 128px auto auto; gap: 3px; padding: 10px 10px 9px; border-radius: 14px; background: rgba(14, 15, 36, 0.4); color: #ECEDFB; transition: background 140ms ease, opacity 200ms ease; }
+  .bcell:hover { background: rgba(14, 15, 36, 0.62); }
+  .bpic { min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; margin-bottom: 5px; }
+  .bpic canvas, .bpic img { max-width: 100%; max-height: 128px; border-radius: 4px; box-shadow: 0 8px 16px -8px rgba(5,6,20,0.7); }
+  .bpic pre { margin: 0; width: 100%; height: 100%; overflow: hidden; padding: 8px 9px; border-radius: 6px; background: var(--card); color: var(--ink); font: 8.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bcell b { font-size: 12px; font-weight: 800; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bcell.renamed b { color: var(--act); }
+  .bcell small { font-size: 11px; font-weight: 700; color: #A6A9CF; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .bcell.bad small { color: #FFB3C4; white-space: normal; }
+  .bx { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: rgba(14, 15, 36, 0.85); color: #C9CBEA; opacity: 0; transition: opacity 120ms ease; }
+  .bx svg { width: 11px; height: 11px; }
+  .bcell:hover .bx, .bx:focus-visible { opacity: 1; }
+  .bx:hover { background: #F7D3DC; color: #8A2343; }
+  .bst { position: absolute; left: 7px; top: 7px; width: 20px; height: 20px; border-radius: 7px; display: none; place-items: center; background: var(--act); color: var(--ink); }
+  .bst svg { width: 13px; height: 13px; }
+  .bcell[data-st="done"] .bst, .bcell[data-st="bad"] .bst { display: grid; }
+  .bcell[data-st="bad"] .bst { background: #FFB3C4; }
+  .bcell[data-st="busy"] { box-shadow: inset 0 0 0 2px var(--act); }
+  /* While saving, only Stop can be pressed. */
+  body.saving .panel, body.saving .fmt, body.saving .seg, body.saving .btabs, body.saving .bx, body.saving #undo, body.saving #redo, body.saving #open, body.saving #trash { pointer-events: none; opacity: 0.5; }
+  .save.nofmt .fmt { visibility: hidden; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: end; }
+  .two.wide { grid-template-columns: 1fr 64px; }
+  .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .four .num { padding: 0 7px; }
+  .bslides { display: grid; gap: 8px; }
+  .steps { display: flex; flex-wrap: wrap; gap: 5px; }
+  .steps:empty { display: none; }
+  .step { max-width: 100%; height: 26px; padding: 0 8px; border-radius: 8px; background: var(--act-soft); color: var(--act-ink); font-size: 11.5px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; }
+  .step span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step i { font-style: normal; opacity: 0.7; }
+
   .drop { position: fixed; inset: 10px; border-radius: 18px; border: 3px dashed var(--accent); background: rgba(38, 41, 80, 0.55); display: grid; place-items: center; color: #fff; font-size: 16px; font-weight: 800; opacity: 0; pointer-events: none; transition: opacity 160ms ease; z-index: 20; }
   .drop.on { opacity: 1; }
 
@@ -460,8 +504,9 @@
   <button class="savebtn" id="save"><i class="bar-fill" id="fill"></i><span id="saveText">Save</span></button>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"><span class="tk" id="toastIcon"></span><span class="m" id="toastMsg"></span><button id="toastBtn" hidden>Show in Finder</button></div>
-<div class="drop" id="drop">Drop to open it here</div>
+<div class="drop" id="drop">Drop to open here</div>
 <script src="tools.js"></script>
+<script src="batch.js"></script>
 <script src="edit.js"></script>
 </body>
 </html>

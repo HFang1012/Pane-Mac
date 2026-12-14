@@ -1,0 +1,101 @@
+<div class="page" id="grabPage" data-tool="grab" hidden>
+  <section>
+    <div class="brand rise" style="--d:0ms">
+      <span class="mark" data-glyph="grab"></span>
+      Grab
+      <span class="version"></span>
+    </div>
+    <h1 class="rise" style="--d:60ms">Your latest files,<br>on your pointer.</h1>
+    <p class="lede rise" style="--d:120ms" id="grabLede">Press the Grab keys for a wheel of your latest files. Click the ones you want, then the key under the wheel. Your next click drops them.</p>
+    <button class="demo-btn rise" style="--d:150ms" id="grabDemo"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.2v7.6L9.8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Show me how</button>
+
+    <div class="seg rise" style="--d:150ms" role="radiogroup" aria-label="Open the wheel with" id="grabMode">
+      <span class="seg-thumb"></span>
+      <button role="radio" data-mode="shortcut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="3"/><path d="M7.5 11.5h.01M12 11.5h.01M16.5 11.5h.01M9 14.7h6"/></svg>Press</button>
+      <button role="radio" data-mode="hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="13" width="14" height="8" rx="3"/><path d="M12 3v6.5M9 6.8l3 3 3-3"/></svg>Hold</button>
+    </div>
+    <div class="keyrow rise" style="--d:160ms" data-for="grabMode">
+      <div class="keyslot" data-mode="shortcut">
+        <button class="keywell" id="grabWell" aria-describedby="grabCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="15"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel">Grab keys</span>
+      </div>
+      <div class="keyslot" data-mode="hold" hidden>
+        <button class="keywell" data-which="grabKey" aria-describedby="grabCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel">Grab key</span>
+      </div>
+    </div>
+    <p class="caption rise" style="--d:200ms" id="grabCaption">Click the keys to change them.</p>
+
+    <div class="collapse access"><div>
+      <div class="callout chunky">
+        <h3>Allow Pane to carry files</h3>
+        <p>Grab needs it to hold files on your pointer until you click. Turn on Pane in Privacy &amp; Security › Accessibility. Already on? Remove it and add it again.</p>
+        <button class="pill access-btn">Open Accessibility settings</button>
+      </div>
+    </div></div>
+
+    <div class="power rise" style="--d:240ms">
+      <button class="power-btn" id="grabPower" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg>
+        <span class="swap" id="grabPowerText">Turn off</span>
+      </button>
+      <div class="status" id="grabStatus">
+        <span class="dot"></span><span class="swap" id="grabStatusText">Checking…</span>
+      </div>
+    </div>
+    <label class="login-line rise" style="--d:280ms"><button class="switch login small" role="switch" aria-checked="false" aria-label="Open at login"></button>Open Pane at login</label>
+    <div class="tips chunky rise" style="--d:330ms" aria-label="Good to know">
+      <span class="tips-tag">Good to know</span>
+      <ul>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></span><span><b>Esc or a right-click</b> puts the files back where they were.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h5l6 9h5"/><path d="M14 8h6"/></svg></span><span>It’s a real drag: into another folder on your Mac files <b>move</b>. Hold <b>⌥</b> as you click to copy.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/></svg></span><span><b>Scroll</b> over the wheel to turn it, or use the arrows under it.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card chunky rise" style="--d:90ms" aria-label="Grab settings">
+    <div class="head solo">
+      <div>
+        <h2>On the wheel</h2>
+        <p>Which files you see, and in what order.</p>
+      </div>
+    </div>
+    <div class="screen-wrap">
+      <div class="gpeek" id="gpeek" aria-live="polite"></div>
+      <button class="try" id="tryGrab">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.2v7.6L9.8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        Try it
+      </button>
+    </div>
+
+    <div class="rows">
+      <div class="row stack rise" style="--d:260ms">
+        <div><h3>Order</h3><p id="grabOrderSay">Newest first, edited or downloaded.</p></div>
+        <div class="picks gorder" data-key="order" role="radiogroup" aria-label="Order"><button role="radio" data-v="recent">Latest</button><button role="radio" data-v="edited">Edited</button><button role="radio" data-v="added">Downloaded</button><button role="radio" data-v="name">Name</button><button role="radio" data-v="size">Size</button></div>
+      </div>
+      <div class="row pair rise" style="--d:290ms">
+        <div class="field-mini"><h3>Files</h3><div class="stepper" data-key="grab.count" data-values="6,8,10"></div></div>
+        <div class="field-mini"><h3>Size</h3><div class="stepper" data-key="grab.size" data-values="106,126,146" data-labels="Small,Medium,Large"></div></div>
+      </div>
+      <div class="row stack rise" style="--d:320ms">
+        <div class="gplaces-head"><div><h3>Places</h3><p>Where Grab looks for files.</p></div><button class="pill ghost" id="grabAdd">Add a folder</button></div>
+        <div class="gplaces" id="grabPlaces"></div>
+      </div>
+      <div class="row rise" style="--d:350ms">
+        <div><h3>Look inside folders</h3><p>Four deep. Code projects are left out.</p></div>
+        <button class="switch" role="switch" data-flag="inside" aria-label="Look inside folders"></button>
+      </div>
+      <div class="row rise" style="--d:380ms">
+        <div><h3>Show folders</h3><p>So you can grab a whole one.</p></div>
+        <button class="switch" role="switch" data-flag="folders" aria-label="Show folders"></button>
+      </div>
+    </div>
+  </section>
+</div>

@@ -12,5 +12,7 @@ build/
 # Local editor/tool settings
 .claude/
 
-# Tweak's helper: built from native/pane-files.swift by scripts/native.js
+# The native helpers: built from their source in native/ by scripts/native.js
 native/pane-files
+native/pane-pointer
+native/pane-grab

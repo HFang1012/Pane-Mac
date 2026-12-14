@@ -1,0 +1,26 @@
+/* The Grab page of the settings window. */
+[data-theme="grab"] .brand .mark svg .prize { transition: transform 420ms var(--bouncy); }
+[data-theme="grab"] .brand:hover .mark svg .prize { transform: translateY(2px); }
+[data-theme="grab"] .tips .ic { color: var(--accent-ink); }
+/* What the settings add up to: the newest few files, held out like prizes. */
+.gpeek { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; height: 124px; margin-top: 14px; padding: 14px 14px 46px; border-radius: 22px; background: linear-gradient(135deg, #E6D3EA, #F3E8F3 55%, #F6EBD0); box-shadow: 0 5px 0 var(--card-lip); }
+.gpeek .gp { display: grid; grid-template-rows: 38px auto; justify-items: center; align-content: start; gap: 6px; animation: pop 460ms var(--bouncy) both; animation-delay: calc(var(--k) * 45ms); }
+.gpeek .gp span { display: grid; place-items: center; width: 100%; height: 38px; }
+.gpeek .gp img { max-width: 46px; max-height: 36px; border-radius: 4px; filter: drop-shadow(0 2px 2px rgba(46, 27, 51, 0.25)); }
+.gpeek .gp { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.gpeek .gp b { display: flex; justify-content: center; min-width: 0; max-width: 100%; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.gpeek .gp b i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.gpeek p { grid-column: 1 / -1; place-self: center; margin: 8px 0 0; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.gpeek small { position: absolute; left: 16px; bottom: 18px; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.gorder { width: 100%; margin-top: 7px; }
+.gorder button { flex: 1; padding: 0 4px; }
+.gplaces-head { display: flex; align-items: center; justify-content: space-between; }
+.gplaces-head .pill { margin-top: 0; }
+.gplaces { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 7px; }
+.gplace { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 12px; border-radius: 13px; background: var(--well); }
+.gplace b { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gplace:has([aria-checked="false"]) b { color: var(--ink-2); }
+.gplace .switch { background: var(--edge); flex: none; }
+.gplace .switch[aria-checked="true"] { background: var(--accent); }
+.gplace .gx { width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-2); -webkit-app-region: no-drag; }
+.gplace .gx:hover { background: var(--card); color: var(--ink); }

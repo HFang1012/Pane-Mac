@@ -15,7 +15,11 @@
   // Plugin: a power plug. A turquoise body (the current is on), aubergine prongs, and a raspberry cord: the
   // raspberry is boost and overdrive everywhere in Plugin.
   const PL = { ink: '#241F2E', inkLip: '#110E17', teal: '#3FCDBF', tealLip: '#1FA295', rasp: '#F2668B', raspLip: '#CC4069' };
+  // Grab: a claw machine. An orchid claw, aubergine metal, and a butter-yellow file in its grip.
+  const GR = { ink: '#2E1B33', inkLip: '#180B1C', orchid: '#D98BE8', orchidLip: '#AE58C2', butter: '#FFE08A', butterLip: '#DDB548' };
   // More: a workshop. Tool-handle orange, and the enamel blue of the board the tools hang on.
+  // Squeak: a computer mouse that's also a mouse. A pebble of meadow green, two ears for buttons, an orchid tail.
+  const SQ = { ink: '#28291B', green: '#6CC04A', greenLip: '#4B9A2D', orchid: '#D58BDB', orchidLip: '#AE5FB6' };
   const MO = { ink: '#25303A', inkLip: '#10171D', orange: '#FF8F3A', orangeLip: '#D96C17', steel: '#DCE7EF', steelLip: '#8FAABD' };
 
   // Chunky glyphs: a flat shape over a darker copy of itself, nudged down (the "lip").
@@ -95,6 +99,29 @@
         `<circle class="led" cx="24" cy="15" r="2.8" fill="#FFFFFF" fill-opacity="0.85"/>`;
     },
   };
+  // Grab: a claw on its cable, closed around a file.
+  GLYPHS.grab = {
+    viewBox: '0 0 60 44',
+    body: () => {
+      const cable = '<path d="M30 1 V8" fill="none" stroke-width="4" stroke-linecap="round"/>';
+      const page = '<rect class="prize" x="21" y="17" width="18" height="22" rx="4.5" stroke="none"/>';
+      const lines = `<g class="prize" stroke="${GR.ink}" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.8"><path d="M26 25h8"/><path d="M26 31h5"/></g>`;
+      const arms = '<g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="arm l" d="M24 12 Q9 15 12 28 L20 34"/><path class="arm r" d="M36 12 Q51 15 48 28 L40 34"/></g>';
+      const cap = '<rect x="20" y="6" width="20" height="9" rx="4.5" stroke="none"/>';
+      return lip(cable, GR.ink, GR.inkLip, 1.5) + lip(page, GR.butter, GR.butterLip, 3) + lines + lip(arms, GR.orchid, GR.orchidLip, 2.6) + lip(cap, GR.ink, GR.inkLip, 2.2);
+    },
+  };
+  // Squeak: a mouse's face, round ears up, and a tail curling off beside it like a cord.
+  GLYPHS.mouse = {
+    viewBox: '0 0 60 44',
+    body: () => {
+      const tail = '<path class="tail" d="M36 36 Q50 42 53 31 Q55 23 48 20" fill="none" stroke-width="4.2" stroke-linecap="round"/>';
+      const ears = '<circle cx="13" cy="12.5" r="9" stroke="none"/><circle cx="37" cy="12.5" r="9" stroke="none"/>';
+      const face = '<path d="M25 11 C35 11 41 17 41 24 C41 31 32 40 25 40 C18 40 9 31 9 24 C9 17 15 11 25 11 Z" stroke="none"/>';
+      return lip(tail, SQ.orchid, SQ.orchidLip, 2) + lip(ears, SQ.green, SQ.greenLip, 2.5) + `<g fill="${SQ.orchid}"><circle cx="12.5" cy="11.5" r="4.8"/><circle cx="37.5" cy="11.5" r="4.8"/></g>` + lip(face, SQ.green, SQ.greenLip, 3) +
+        `<g fill="${SQ.ink}"><circle cx="18.5" cy="24" r="2.5"/><circle cx="31.5" cy="24" r="2.5"/></g><ellipse cx="25" cy="33.5" rx="3.6" ry="2.8" fill="${SQ.orchid}"/>`;
+    },
+  };
   // More: a toolbox, shut, with its latch.
   GLYPHS.more = {
     viewBox: '0 0 60 44',
@@ -123,6 +150,8 @@
     // Not `builtin`: these are downloaded from GitHub on the More page (toolbox.js). Their code is in tools/<id>/.
     // `keys` is what they open with to start, for the demo you see before you have one.
     { id: 'plugin', name: 'Plugin', blurb: 'Give an app more of your Mac, or less.', theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: { symbols: ['⌃', '⌘', 'P'], name: 'Control Command P' } },
+    { id: 'mouse', name: 'Squeak', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: { symbols: ['⌃', '⌘', 'M'], name: 'Control Command M' } },
+    { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: { symbols: ['⌃', '⌘', 'G'], name: 'Control Command G' } },
   ];
   // The last thing in the tool menu: where tools are added and taken out.
   const MORE = { id: 'more', name: 'More', blurb: 'Add or remove tools.', theme: 'more', bg: '#E7E5E0' };
@@ -188,7 +217,7 @@
 
   const DEFAULT_MESSAGE = 'I’m away from my computer right now.';
 
-  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL };
+  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL, GRAB_COLORS: GR, SQUEAK_COLORS: SQ };
   if (typeof window !== 'undefined') window.Tools = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

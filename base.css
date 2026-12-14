@@ -134,6 +134,42 @@
   --warn-lip: #D18E14;
 }
 
+/* Grab's theme: a claw machine. Pale orchid paper, aubergine ink, an orchid claw and butter yellow. */
+[data-theme="grab"] {
+  --paper: #F0E6F0;
+  --paper-deep: #E4D6E6;
+  --card: #FDFAFD;
+  --card-lip: #E5D9E8;
+  --well: #F5EDF6;
+  --edge: #D9C8DD;
+  --ink: #2E1B33;
+  --ink-2: #735F79;
+  --accent: #D98BE8;
+  --accent-lip: #AE58C2;
+  --accent-soft: #F6DFFB;
+  --accent-ink: #86309A;
+  --peach: #FFE08A;     /* butter */
+  --peach-lip: #DDB548;
+}
+
+/* Squeak's theme: hay paper, meadow green, and an orchid tail. */
+[data-theme="mouse"] {
+  --paper: #ECEBD6;
+  --paper-deep: #DDDCC0;
+  --card: #FBFBF3;
+  --card-lip: #DFDEC6;
+  --well: #F3F2E3;
+  --edge: #CDCCAF;
+  --ink: #28291B;
+  --ink-2: #68694F;
+  --accent: #6CC04A;
+  --accent-lip: #4B9A2D;
+  --accent-soft: #DDF3D0;
+  --accent-ink: #35751B;
+  --peach: #D58BDB;     /* the tail */
+  --peach-lip: #AE5FB6;
+}
+
 /* More's theme: a workshop. Concrete-grey paper, gunmetal ink, tool-handle orange, and the board's enamel blue. */
 [data-theme="more"] {
   --paper: #E7E5E0;

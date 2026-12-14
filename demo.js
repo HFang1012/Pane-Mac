@@ -22,6 +22,9 @@ const later = (ms, fn) => {
 };
 function stopDemo() {
   demoRun++;
+  cursorEl.querySelector('.sq-face')?.remove(); // Squeak's picture, the same way
+  cursorEl.classList.remove('squeak');
+  cursorEl.querySelector('.gr-pile')?.remove(); // Grab's files, if it was stopped while carrying them
   demoTimers.forEach(clearTimeout);
   demoTimers = [];
   cancelAnimationFrame(demoFrame);
@@ -447,7 +450,117 @@ function playPlugin() {
   later(10200, () => play());
 }
 
-const PLAYERS = { plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
+// ---------- Grab: a wheel of files opens, two are picked, and they ride along to an upload box ----------
+// The little wheel: a ring of slices with a picture of a file on each, the way Grab draws its own (tools/grab/wheel.js).
+const GRAB_FILES = ['#8FB7F2', '#F2A58F', '#9AD0A6', '#FFE08A', '#C7B3F0', '#F2B8CF', '#A9D7DC', '#D9C8DD'];
+function grabWheel(R) {
+  const r = R * 0.36, n = GRAB_FILES.length, st = (Math.PI * 2) / n, mid = r + (R - r) * 0.52;
+  const at = (rad, a) => `${(rad * Math.sin(a)).toFixed(1)} ${(-rad * Math.cos(a)).toFixed(1)}`;
+  const Ro = R - 3, Ri = r + 3, ao = st / 2 - 4 / Ro, ai = st / 2 - 4 / Ri;
+  const d = `M${at(Ro, -ao)} A${Ro} ${Ro} 0 0 1 ${at(Ro, ao)} L${at(Ri, ai)} A${Ri} ${Ri} 0 0 0 ${at(Ri, -ai)} Z`;
+  const cut = (i) => `transform="rotate(${(i * 360) / n})"`;
+  const slices = GRAB_FILES.map((c, i) => {
+    const x = mid * Math.sin(i * st), y = -mid * Math.cos(i * st);
+    return `<g class="gr-s" data-i="${i}" style="--k:${i}"><g transform="translate(0 4)"><path class="e" d="${d}" ${cut(i)}/></g><g class="f"><path class="t" d="${d}" ${cut(i)}/>` +
+      `<rect x="${(x - 6).toFixed(1)}" y="${(y - 8).toFixed(1)}" width="12" height="15" rx="2.5" fill="${c}"/></g></g>`;
+  }).join('');
+  const x = r * 0.26;
+  return `<svg width="${R * 2}" height="${R * 2}" viewBox="${-R} ${-R} ${R * 2} ${R * 2}" overflow="visible">${slices}<circle class="e" cy="3" r="${r - 5}"/><circle class="t" r="${r - 5}"/><path d="M${-x} ${-x}L${x} ${x}M${x} ${-x}L${-x} ${x}" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+}
+function playGrab() {
+  const { W, H } = resetStage();
+  const g = S.grab || Tools.find('grab');
+  const o = openKeys({ ...g, mode: g.mode || 'shortcut' }, 'Grab key');
+  const held = o.how === 'hold';
+  setKeys(o.keys);
+  const total = 3, R = Math.min(58, (H - 60) / 2), c = { x: Math.round(W * 0.3), y: Math.round(R + 12) };
+  const spot = (i) => { const a = (i / GRAB_FILES.length) * Math.PI * 2, m = R * 0.69; return { x: c.x + m * Math.sin(a), y: c.y - m * Math.cos(a) }; };
+  let box = null, key = null, zone = null, pile = null;
+  const pickOne = (i, n) => {
+    box?.querySelector(`[data-i="${i}"]`)?.classList.add('on');
+    if (key) { key.children[1].textContent = `Grab ${n}`; key.classList.add('ready'); }
+  };
+
+  placeCursor(W * 0.82, H * 0.82);
+  zone = add('<div class="gr-zone">Drop files here</div>');
+  say(0, total, `${o.verb} for a wheel of your latest files.`);
+  later(200, () => moveCursor(c.x, c.y, 750));
+  if (held) later(1200, () => press(o.ids, true)); else o.go(1200);
+  later(1300, () => {
+    box = add(`<div class="gr-wheel">${grabWheel(R)}</div>`, c.x - R, c.y - R);
+    if (!held) key = add('<div class="gr-key"><i>‹</i><b>Grab</b><i>›</i></div>', c.x - 53, c.y + R + 12);
+  });
+  later(2300, () => { say(1, total, held ? 'Click the ones you want, then let go.' : 'Click the ones you want, then the key.'); const p = spot(1); moveCursor(p.x, p.y, 450); });
+  later(2850, () => pickOne(1, 1));
+  later(3200, () => { const p = spot(3); moveCursor(p.x, p.y, 400); });
+  later(3750, () => pickOne(3, 2));
+  if (!held) later(4150, () => moveCursor(c.x, c.y + R + 24, 420));
+  later(4750, () => {
+    press(o.ids, false);
+    key?.classList.add('down');
+    later(160, () => { out(box); out(key); });
+    pile = document.createElement('span');
+    pile.className = 'gr-pile';
+    pile.innerHTML = `<i style="background:${GRAB_FILES[3]}"></i><i style="background:${GRAB_FILES[1]}"></i><b>2</b>`;
+    cursorEl.append(pile);
+  });
+  later(5300, () => { say(2, total, 'They ride on your pointer. Click to drop them.'); if (zone) moveCursor(zone.offsetLeft + zone.offsetWidth * 0.5, zone.offsetTop + zone.offsetHeight * 0.5, 900); });
+  later(5950, () => zone?.classList.add('over'));
+  later(7000, () => { pile?.remove(); if (zone) { zone.classList.add('got'); zone.textContent = '2 files added'; } });
+  later(9600, () => play());
+}
+
+// ---------- Squeak: one pointer, five jobs. It changes as it crosses a button, some text, a file and an edge ----------
+const SQUEAKS = (() => {
+  const C = Tools.SQUEAK_COLORS, edge = `stroke="#FFF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke"`;
+  const mouse = (eyes) => `<g transform="rotate(-32)"><path d="M0 26 Q2 35 9 31" fill="none" stroke="#FFF" stroke-width="6" stroke-linecap="round"/><path d="M0 26 Q2 35 9 31" fill="none" stroke="${C.orchid}" stroke-width="3" stroke-linecap="round"/><g fill="${C.green}" ${edge}><circle cx="-7.5" cy="11" r="4.6"/><circle cx="7.5" cy="11" r="4.6"/><path d="M0 0 C5 4 10 11 10 18 C10 25 5 28 0 28 C-5 28 -10 25 -10 18 C-10 11 -5 4 0 0Z"/></g><g fill="${C.orchid}"><circle cx="-7.8" cy="11" r="2.4"/><circle cx="7.8" cy="11" r="2.4"/></g>${eyes}</g>`;
+  const dots = `<g fill="${C.ink}"><circle cx="-3" cy="10" r="1.4"/><circle cx="3" cy="10" r="1.4"/></g>`;
+  const happy = `<path d="M-4.8 10.5q1.7-2.4 3.4 0M1.4 10.5q1.7-2.4 3.4 0" fill="none" stroke="${C.ink}" stroke-width="1.5" stroke-linecap="round"/>`;
+  return {
+    normal: mouse(dots), select: mouse(happy), drag: mouse(happy),
+    text: `<g fill="none" stroke-linecap="round"><path d="M-5-13Q0-13 0-9V9Q0 13-5 13M5-13Q0-13 0-9V9Q0 13 5 13" stroke="#FFF" stroke-width="7"/><path d="M-5-13Q0-13 0-9V9Q0 13-5 13M5-13Q0-13 0-9V9Q0 13 5 13" stroke="${C.greenLip}" stroke-width="3.6"/></g><circle r="3.6" fill="${C.orchid}" stroke="#FFF" stroke-width="1.4"/>`,
+    resize: `<path d="M-17 0l9-8v5H8v-5l9 8-9 8V3H-8v5z" fill="${C.green}" ${edge}/><circle r="3" fill="${C.orchid}"/>`,
+  };
+})();
+function playMouse() {
+  const { W, H } = resetStage();
+  const o = openKeys({ mode: 'shortcut', keys: (S.mouse || Tools.find('mouse')).keys }, 'Squeak keys');
+  setKeys(o.keys);
+  const total = 4;
+  cursorEl.classList.add('squeak');
+  let face = cursorEl.querySelector('.sq-face');
+  if (!face) { face = document.createElement('span'); face.className = 'sq-face'; cursorEl.append(face); }
+  const wear = (st) => {
+    face.innerHTML = st ? `<svg width="1" height="1" overflow="visible">${SQUEAKS[st]}</svg>` : '';
+    cursorEl.classList.toggle('squeak', !!st);
+    if (st) face.animate([{ scale: 0.7 }, { scale: 1 }], { duration: 360, easing: BOUNCY });
+  };
+  wear(null);
+  const win = add('<div class="sq-win"><b>OK</b><p>Type in here</p><i></i></div>', W * 0.36, H * 0.14);
+  const file = add('<div class="sq-file"></div>', W * 0.13, H * 0.16);
+  const spot = (el, fx, fy) => ({ x: win.offsetLeft + el.offsetLeft + el.offsetWidth * fx, y: win.offsetTop + el.offsetTop + el.offsetHeight * fy });
+  const go = (p, ms) => moveCursor(p.x, p.y, ms);
+  const ok = spot(win.querySelector('b'), 0.5, 0.5), text = spot(win.querySelector('p'), 0.6, 0.5);
+  placeCursor(W * 0.2, H * 0.78);
+  say(0, total, 'Squeak swaps the Mac’s pointer for a picture.');
+  later(900, () => wear('normal'));
+  later(1900, () => { say(1, total, 'Each job has its own picture. You can change every one.'); go(ok, 700); });
+  later(2450, () => wear('select'));
+  later(3500, () => go(text, 600));
+  later(3900, () => wear('text'));
+  later(4900, () => go({ x: win.offsetLeft + win.offsetWidth, y: win.offsetTop + win.offsetHeight * 0.6 }, 600));
+  later(5400, () => wear('resize'));
+  later(6000, () => { win.style.width = '58%'; go({ x: win.offsetLeft + W * 0.58, y: win.offsetTop + win.offsetHeight * 0.6 }, 700); });
+  later(7000, () => { say(2, total, 'Dragging has one too.'); wear('normal'); go({ x: file.offsetLeft + 16, y: file.offsetTop + 20 }, 800); });
+  later(7900, () => { wear('drag'); file.style.translate = `0 ${H * 0.4}px`; file.style.rotate = '-6deg'; go({ x: file.offsetLeft + 16, y: file.offsetTop + 20 + H * 0.4 }, 800); });
+  later(8900, () => { file.style.rotate = '0deg'; wear('normal'); });
+  later(9700, () => { say(3, total, `${o.verb} to swap back, any time.`); });
+  o.go(10500);
+  later(10550, () => wear(null));
+  later(12600, () => play());
+}
+
+const PLAYERS = { mouse: playMouse, grab: playGrab, plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
 function play() {
   stopDemo();
   layer.innerHTML = '';

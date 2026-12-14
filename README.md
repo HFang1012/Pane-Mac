@@ -21,11 +21,13 @@ Pane is a menu-bar app with six tools, and more you can add. Each one opens from
 | **Away** | Blur your screen and hide the pointer while you step away, with a note and icon of your own. | `⌃⌘A` |
 | **Spin** | Run your music from a wheel: play, pause, skip, volume, and scroll the queue. Works with Spotify, Apple Music, or any player through the media keys. | Hold right `⌘` |
 | **Jot** | Write a quick note, pick a timer, and it comes back when it's time. Snooze it or mark it done. | Double-tap left `⌃` |
-| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. | Double-tap right `⌥` |
+| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, ⇧-click) to convert, compress, resize or rename them all at once. | Double-tap right `⌥` |
 | **Debug** | A small panel that scores how your Mac is holding up and offers one-click fixes. | `⌃⌘B` |
 | **Plugin** | Click any app to plug into it, then give it more of your Mac or less: processor, memory and network shares, its own volume up to 200%, boosts, a network of its own, Focus mode, and Keep running for windows that should carry on in the background. | `⌃⌘P` |
+| **Squeak** | Swap the Mac's pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes the Mac's mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` |
+| **Grab** | Opens a wheel of your latest edited and downloaded files. Scroll, click the ones you want, and they ride on your pointer until your next click drops them anywhere you could drag a file. Choose where it looks and in what order. | `⌃⌘G` |
 
-Plugin isn't in the app to start with: choose **More** in Pane's tool menu to see how it works and download it.
+Plugin, Squeak and Grab aren't in the app to start with: choose **More** in Pane's tool menu to see how they work and download them.
 
 Every key and shortcut can be changed in Pane's settings, and each tool can be turned off on its own. Any tool, including the first six, can also be removed. It unloads, gives its keys back, and waits under **More** until you want it again. Your settings are kept.
 
@@ -41,7 +43,7 @@ curl -fsSL https://hfang1012.github.io/Pane-Mac/install.sh | sh
 
 **Or the regular download:** get `Pane.dmg` from the [latest release](https://github.com/HFang1012/Pane-Mac/releases/latest) and drag Pane to Applications.
 
-Then turn Pane on in **System Settings → Privacy & Security → Accessibility** when it asks. Scrawl, Spin, Debug and Plugin need it to hear their shortcuts, Jot and Tweak to notice a double-tap, and Plugin and Tweak to see what’s under your pointer. Away works without any extra permissions.
+Then turn Pane on in **System Settings → Privacy & Security → Accessibility** when it asks. Scrawl, Spin, Debug and Plugin need it to hear their shortcuts, Grab to carry files on your pointer, Jot and Tweak to notice a double-tap, and Plugin and Tweak to see what’s under your pointer. Away works without any extra permissions.
 
 Pane updates itself. An update usually downloads as a small patch (about a megabyte) instead of the whole disk image.
 
@@ -71,10 +73,12 @@ npm start
 | `away*` | Away's blur screen and its settings |
 | `spin*`, `music.js` | Spin's music wheel and player control |
 | `jot*` | Jot's notes and reminders |
-| `edit.*`, `target.*`, `tweak-*` | Tweak's file picker and editor |
+| `edit.*`, `batch.js`, `target.*`, `tweak-*` | Tweak's file picker and editor |
 | `debug*` | Debug's panel and the stats behind it |
 | `tools/` | Tools that are downloaded, one flat folder each (see [Downloadable tools](#downloadable-tools)) |
 | `tools/plugin/` | Plugin's picker, pods and menu; `engine.js` applies each plugin's shares, `proxy.js` gives an app its own network |
+| `tools/mouse/` | Squeak's pointers and page. `state.js` decides which picture shows, `overlay.*` and `player.js` draw it, `library.js` keeps the pictures (`art.js` has the built-in ones), `system.js` is the Mac's mouse settings |
+| `tools/grab/` | Grab's wheel and page; `native/pane-grab.m` finds the files and carries them |
 | `toolbox.js` | Downloads, checks, runs and unloads those tools |
 | `settings.*`, `switcher.js`, `more.js` | The settings window, the tool switcher, and the More page |
 | `updater.js`, `update.js`, `app-patch.js` | Self-updates and small binary patches |
@@ -86,6 +90,8 @@ npm start
 
 - **Key hook.** `scripts/uiohook.js` patches [`uiohook-napi`](https://github.com/SnosMe/uiohook-napi) so macOS never wakes Pane for mouse movement or scrolling, only keys and clicks. It runs after every install.
 - **Tweak's helper.** `scripts/native.js` builds `native/pane-files` from Swift. It uses Accessibility to find the file under the pointer and AVFoundation to edit video and audio. Plugin uses it too (`pane-files windows`), to see where every window is and to hide apps for Focus mode.
+- **Squeak's pointer.** `native/pane-pointer` hides the Mac's pointer, says where it is, and works out which kind it would be (arrow, hand, text, resize…) from the window server's current cursor, with no permission needed. It puts the pointer back if Pane stops answering. `pane-pointer get` and `set` read and change the Mac's mouse settings. It uses private calls, so check it after a big macOS update.
+- **Grab's drag.** `native/pane-grab` starts an ordinary macOS drag and holds the button for you: an event tap turns plain pointer moves into drag moves until your next click lets go. Apps can't tell it from a drag out of Finder.
 
 ### Downloadable tools
 

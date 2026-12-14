@@ -9,6 +9,7 @@
 //   3. load() reads the files again, checks them again, and runs the tool's main.js from memory. A tool has
 //      Pane's own permissions, so nothing runs that this build of Pane doesn't vouch for.
 //   4. Its windows come from memory too, at pane://<id>/…, along with the few files it shares with Pane.
+//      A tool can also answer for files of its own, like pictures you gave it (provide).
 //   5. unload() lets all of that go. Nothing was put in Node's module cache, so nothing of it stays behind.
 //
 // After an update, a tool whose files changed no longer matches: main.js downloads it again by itself.
@@ -22,7 +23,10 @@ const REPO = 'HFang1012/Pane-Mac';
 const SCHEME = 'pane';
 // What a tool's pages may use from Pane itself.
 const SHARED = new Set(['base.css', 'tools.js']);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json',
+  '.apng': 'image/apng', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.cur': 'image/x-icon',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' };
+const isText = (type) => /^text\/|svg|json/.test(type);
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 // Before the app is ready: pane:// pages get an origin of their own, like a website's.
@@ -124,7 +128,9 @@ function load(id, bytes) {
   loaded.set(id, bytes);
   return exports;
 }
-const unload = (id) => { loaded.delete(id); };
+const unload = (id) => { loaded.delete(id); provided.delete(id); };
+const provided = new Map(); // id -> (name) => bytes or null: files a running tool answers for itself
+const provide = (id, fn) => { provided.set(id, fn); };
 const text = (id, name) => loaded.get(id)?.get(name)?.toString('utf8') ?? '';
 const pageUrl = (id, name, query = {}) => {
   const u = new URL(`${SCHEME}://${id}/${name}`);
@@ -140,9 +146,11 @@ function serve() {
     const own = loaded.get(u.hostname);
     let body = own?.get(name);
     if (!body && own && SHARED.has(name)) body = fs.readFileSync(path.join(__dirname, name));
+    if (!body && own) body = provided.get(u.hostname)?.(name);
     if (!body) return new Response('Not here', { status: 404 });
-    return new Response(body, { headers: { 'Content-Type': `${TYPES[path.extname(name)] || 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-store' } });
+    const type = TYPES[path.extname(name).toLowerCase()] || 'application/octet-stream';
+    return new Response(body, { headers: { 'Content-Type': isText(type) ? `${type}; charset=utf-8` : type, 'Cache-Control': 'no-store' } });
   });
 }
 
-module.exports = { REPO, sizeOf, read, remove, download, load, unload, text, pageUrl, serve };
+module.exports = { REPO, sizeOf, read, remove, download, load, unload, provide, text, pageUrl, serve };

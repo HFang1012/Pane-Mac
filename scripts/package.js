@@ -105,7 +105,7 @@ function sign(app) {
   fs.rmSync(path.join(build, 'Pane.app'), { recursive: true, force: true });
   fs.rmSync(path.join(build, '.tmp'), { recursive: true, force: true });
 
-  require('./native.js').build({ force: true }); // Tweak's helper (native/pane-files)
+  require('./native.js').build({ force: true }); // the native helpers (native/pane-files, native/pane-pointer, native/pane-grab)
   require('./uiohook.js').build(); // the key hook, without mouse-move and scroll events
 
   const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
@@ -129,9 +129,9 @@ function sign(app) {
     },
     appVersion: version, // Finder's "Version" and the About window (CFBundleShortVersionString)
     buildVersion: version, // CFBundleVersion
-    ignore: [/^\/(build|assets|scripts|docs|tools|\.claude|\.github)(\/|$)/, /\/prebuilds\/(linux|win32)\//, /^\/native\/.*\.swift$/],
-    // Native code can't run from inside app.asar: the key hook's .node files and Tweak's helper sit beside it.
-    asar: { unpack: '{**/*.node,**/native/pane-files}' },
+    ignore: [/^\/(build|assets|scripts|docs|tools|\.claude|\.github)(\/|$)/, /\/prebuilds\/(linux|win32)\//, /^\/native\/.*\.(swift|m)$/],
+    // Native code can't run from inside app.asar: the key hook's .node files and the helpers sit beside it.
+    asar: { unpack: '{**/*.node,**/native/pane-files,**/native/pane-pointer,**/native/pane-grab}' },
     // The running app reports its version from its own package.json, so stamp the same number there.
     afterCopy: [({ buildPath }) => {
       const file = path.join(buildPath, 'package.json');

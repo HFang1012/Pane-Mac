@@ -560,9 +560,9 @@ function asCombo(k) {
   const keys = k?.keys?.length ? k.keys : [{ codes: k.codes, symbol: k.symbol, name: k.name, ...(k.side ? { side: k.side } : {}) }];
   return combo(keys.map((key) => (key.codes.length > 1 && MOD_CODES.has(key.codes[0]) ? keyInfo(key.codes[0]) : key)));
 }
-const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key' };
+const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key', grabKey: 'Grab key' };
 // Every held key Pane listens for, by name. Spin's, Jot's, Tweak's and Away's live inside their own settings.
-const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug' };
+const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug', grabKey: 'grab' };
 const keyOf = (which) => (OWN_KEY[which] ? settings[OWN_KEY[which]].key : settings[which]);
 function setKey(which, info) {
   if (OWN_KEY[which]) settings = { ...settings, [OWN_KEY[which]]: { ...settings[OWN_KEY[which]], key: info } };
@@ -583,6 +583,7 @@ const HELD_WAY = {
   tweakKey: () => settings.tweak.mode === 'double',
   awayKey: () => settings.away.mode === 'double',
   debugKey: () => settings.debug.mode !== 'shortcut',
+  grabKey: () => settings.grab.mode === 'hold',
 };
 const keyInUse = (which) => hasTool(OWN_KEY[which] || 'scrawl') && (!HELD_WAY[which] || HELD_WAY[which]());
 // The key in use that `c` would overlap, if any (Scrawl's draw key may share with Jot's and Tweak's double-tap).
@@ -674,7 +675,7 @@ let hotkeyBlocked = false; // the wheel key went down mid-shortcut: ignore it un
 const COMBO_WAIT = 110;
 const coversKeys = (big, small) => big.keys.length > small.keys.length &&
   small.keys.every((k) => big.keys.some((j) => j.codes.some((c) => k.codes.includes(c))));
-const partOfLonger = (which) => Object.keys(KEY_LABEL).some((k) => k !== which && hasTool(OWN_KEY[k] || 'scrawl') && coversKeys(keyOf(k), keyOf(which)));
+const partOfLonger = (which) => Object.keys(KEY_LABEL).some((k) => k !== which && keyInUse(k) && coversKeys(keyOf(k), keyOf(which)));
 let wheelWait = null, drawWait = null;
 function clearWaits(e, keyUp) {
   // Another key turns it into a different combo; letting go of one of its keys means it was a tap.
@@ -706,10 +707,14 @@ uIOhook.on('keydown', (e) => {
   noteKey(e, true);
   if (binding) { bindKeyDown(e); return; }
   if (target && e.keycode === UiohookKey.Escape) { endTarget(); return; } // Esc puts Tweak's pointer away
+  // While Tweak's pointer is out, ⌘ and ⇧ pick more files: they don't open Spin, Scrawl's wheel or anything else.
+  if (target) { tweakTap.feed(e, true); clearWaits(e, false); return; }
   if (e.keycode === UiohookKey.Escape && [...live.values()].some((t) => t.escape?.())) return; // and a downloaded tool's
+  if ([...live.values()].some((t) => t.ownsKeys?.())) { clearWaits(e, false); return; } // files are on the pointer (Grab): ⌥ and ⌘ are the drag's
   for (const t of tappers()) t.feed(e, true);
   clearWaits(e, false);
   if (away || awayBinding) return; // the Away screen is up (or its keys are being chosen): Scrawl sits still
+  if (heldKeyDown(e)) return; // a downloaded tool's held key (Grab's), or any key while it's held
   if (spinKeyDown(e)) return; // Spin's key, or any key while Spin's wheel is up or about to open
   if (!settings.enabled) return; // turned off: every key goes untouched to your apps
   // ⌘Z / ⌘⇧Z undo and redo, but only with a pencil or eraser in hand (Scrawl can't stop the app
@@ -747,6 +752,7 @@ uIOhook.on('keyup', (e) => {
   clearWaits(e, true);
   if (inCombo(settings.hotkey, e.keycode)) hotkeyBlocked = false;
   if (inCombo(settings.spin.key, e.keycode)) { spinBlocked = false; spinKeyUp(); }
+  heldKeyUp(e);
   if (away || awayBinding || !settings.enabled) return;
   if (inCombo(settings.drawKey, e.keycode)) penUp('key'); // letting go of any key in the combo lifts the pen
   if (!inCombo(settings.hotkey, e.keycode)) return;
@@ -756,7 +762,7 @@ uIOhook.on('keyup', (e) => {
 // Mouse button 1 is left, 2 is right. Right-click puts the tool down.
 uIOhook.on('mousedown', (e) => {
   for (const t of tappers()) t.reset(); // ⌃-click is a click, not half a double-tap
-  if (target) { targetClick(e.button); return; }
+  if (target) { targetPress(e); return; }
   if ([...live.values()].some((t) => t.click?.(e.button))) return; // a downloaded tool took it (Plugin picking an app)
   if (spin.open || spinTimer) { cancelSpin(); return; } // a click while the music wheel is up: leave it be
   if (away || awayBinding || !settings.enabled || !activeTool || menu.open) return;
@@ -764,6 +770,7 @@ uIOhook.on('mousedown', (e) => {
   else if (e.button === 2) dropTool();
 });
 uIOhook.on('mouseup', (e) => {
+  if (target?.press && e.button === 1) { targetRelease(); return; }
   if (e.button === 1) penUp('mouse');
 });
 
@@ -820,6 +827,44 @@ const wheelTap = doubleTap({
 });
 // Every double-tap Pane listens for. Jot's, Tweak's and Away's are made further down.
 const tappers = () => [jotTapper, tweakTap, awayTap, spinTap, wheelTap, debugTap, debugHold];
+
+// ---------- a downloaded tool's held key ----------
+// A tool that opens while a key is held gives main.js `held`: { on, open, close(pick) }, and has its key in
+// KEY_LABEL. It works as Spin's does: a moment's wait, so a shortcut made with the same keys never flashes it;
+// letting go picks; any other key means you're typing a shortcut, so it gets out of the way.
+const heldState = new Map(); // tool id -> { timer, open, blocked }
+const heldTools = () => [...live].filter(([, t]) => t.held).map(([id, t]) => {
+  if (!heldState.has(id)) heldState.set(id, { timer: null, open: false, blocked: false });
+  return { key: settings[id].key, held: t.held, st: heldState.get(id) };
+});
+function heldKeyDown(e) {
+  for (const { key, held, st } of heldTools()) {
+    if (!inCombo(key, e.keycode)) {
+      if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+      if (st.open) { st.open = false; held.close(false); }
+      continue;
+    }
+    if (!held.on() || binding || !comboHeld(key)) continue; // the rest of the combo may be on its way
+    if (st.open || st.timer || st.blocked) return true; // a held key repeats
+    if (othersHeld(key)) { st.blocked = true; return true; }
+    st.timer = setTimeout(() => {
+      st.timer = null;
+      if (!comboHeld(key) || othersHeld(key)) return;
+      st.open = true;
+      held.open();
+    }, SPIN_DELAY);
+    return true;
+  }
+  return false;
+}
+function heldKeyUp(e) {
+  for (const { key, held, st } of heldTools()) {
+    if (!inCombo(key, e.keycode)) continue;
+    st.blocked = false;
+    if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+    if (st.open) { st.open = false; held.close(true); }
+  }
+}
 
 function cancelSpin() {
   if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; }
@@ -1543,9 +1588,11 @@ function setJotEnabled(on) {
 // Double-tap the Tweak key (right ⌥ to start) and a layer covers every screen. As the pointer moves, the file
 // under it on the desktop, in a Finder window or in an app's Open/Save dialog lights up, with its name and type beside it. Click one and
 // it opens in Tweak's editor. Esc, a right-click, a click on nothing or the key twice again puts it away.
+// Several at once work as in Finder: drag a box around them, ⌘-click to add or remove one, ⇧-click for a run of
+// them, ⌘A for all; files already selected in Finder come along. Return, or a click on one of them, opens them together.
 // The file under the pointer comes from native/pane-files, which reads Finder through Accessibility.
 const TweakFiles = require('./tweak-files.js');
-let target = null; // { wins: Map(displayId -> BrowserWindow), helper, hit, asked, poll, at }
+let target = null; // { wins: Map(displayId -> BrowserWindow), helper, hit, asks, poll, picks, press }
 const editors = new Set(); // Tweak's editor windows
 
 function cleanTweak(t) {
@@ -1571,11 +1618,11 @@ const tweakTap = doubleTap({
   fire: toggleTarget,
 });
 
-// The helper sits inside app.asar's unpacked twin in the built app. While working on Pane it's built on first use.
-function helperPath() {
-  const p = path.join(__dirname, 'native', 'pane-files').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+// The helpers sit inside app.asar's unpacked twin in the built app. While working on Pane they're built on first use.
+function helperPath(name = 'pane-files') {
+  const p = path.join(__dirname, 'native', name).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
   if (!app.isPackaged) {
-    try { require('./scripts/native.js').build({ quiet: true }); } catch (err) { console.warn('Couldn’t build Tweak’s helper:', err.message); }
+    try { require('./scripts/native.js').buildOne(name, { quiet: true }); } catch (err) { console.warn(`Couldn’t build ${name}:`, err.message); }
   }
   return p;
 }
@@ -1584,7 +1631,17 @@ function startTarget() {
   if (target) return;
   if (menu.open) closeMenu(false);
   cancelSpin();
-  const t = { wins: new Map(), helper: null, hit: null, asked: false, key: '', poll: null, closing: false };
+  const t = {
+    wins: new Map(), helper: null, hit: null, key: '', poll: null, closing: false,
+    asks: [], // what to do with each answer still to come from the helper, in order
+    picks: new Map(), // the files picked so far: path -> { path, dir, box } (no box when it's scrolled out of sight)
+    anchor: null, // where a ⇧-click's run starts
+    band: null, // the box being dragged, as it's drawn
+    press: null, // the mouse button is down: { x, y, hit, add, range, band, items }
+    touched: false, looked: new Set(), // whether you've picked by hand, and which places' own selection was looked at
+    pill: null, // the "Edit 5 files" button on screen
+    returnKey: false,
+  };
   target = t;
   const here = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   for (const d of screen.getAllDisplays()) {
@@ -1604,10 +1661,11 @@ function startTarget() {
       w.setBounds(d.bounds);
       w.showInactive();
       sendTargetHit(); // whatever is already under the pointer
+      sendPicks();
     });
     t.wins.set(String(d.id), w);
   }
-  // One helper for as long as the pointer is out; it answers one "x y" at a time.
+  // One helper for as long as the pointer is out; it answers one line at a time, in order.
   try {
     t.helper = spawn(helperPath(), ['hover', String(process.pid)], { stdio: ['pipe', 'pipe', 'ignore'] });
     let buf = '';
@@ -1616,30 +1674,43 @@ function startTarget() {
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
-        t.asked = false;
-        let hit = null;
-        try { hit = JSON.parse(line); } catch {}
+        let got = null;
+        try { got = JSON.parse(line); } catch {}
         debug('hover', line);
-        if (target === t) onTargetHit(hit?.path ? hit : null);
+        const answer = t.asks.shift();
+        if (target === t) answer?.(got);
       }
     });
     debug('helper', helperPath());
-    t.helper.on('error', (err) => { console.warn('Tweak’s helper didn’t start:', err.message); t.helper = null; });
+    t.helper.on('error', (err) => { console.warn('Tweak’s helper didn’t start:', err.message); t.helper = null; t.asks = []; });
     t.helper.stdin.on('error', () => {});
   } catch (err) { console.warn('Tweak’s helper didn’t start:', err.message); }
   t.poll = setInterval(() => {
-    if (!t.helper || t.asked) return;
+    if (!t.helper || t.asks.length || t.press) return;
     const p = screen.getCursorScreenPoint();
     const key = `${p.x},${p.y}`;
     // Ask again now and then even when still, since Finder may scroll or the window move under the pointer.
     if (key === t.key && Date.now() - (t.askedAt || 0) < 400) return;
     t.key = key;
-    t.asked = true;
     t.askedAt = Date.now();
-    t.helper.stdin.write(`${p.x} ${p.y}\n`);
+    askHelper(t, `${p.x} ${p.y}`, (hit) => onTargetHit(hit?.path ? hit : null));
   }, 30);
+  try { globalShortcut.register('Command+A', pickAll); } catch {}
   buildMenu();
 }
+
+function askHelper(t, line, answer) {
+  if (!t.helper) { answer(null); return; }
+  t.asks.push(answer);
+  t.helper.stdin.write(`${line}\n`);
+}
+// Every file showing in the list under a point (a Finder window, one column, the desktop), and what's selected there.
+function askItems(t, p, answer) {
+  askHelper(t, `items ${Math.round(p.x)} ${Math.round(p.y)}`, (r) => answer(
+    (r?.items || []).map((i) => ({ path: i.path, dir: !!i.dir, box: hitBox(i, r.desktop) })), r?.selected || []));
+}
+// Desktop icons: just around the picture itself (not its name). List rows: the row.
+const hitBox = (h, desktop) => (desktop ? { x: h.x - 2, y: h.y - 2, w: h.w + 4, h: h.h + 4 } : { x: h.x, y: h.y, w: h.w, h: h.h });
 
 // Size, type and whether Tweak can open it. A file is looked at once per targeting.
 const kindCache = new Map();
@@ -1657,10 +1728,16 @@ function onTargetHit(hit) {
     info = { ...k, size, name: path.basename(hit.path) };
     kindCache.set(hit.path, info);
   }
-  // Desktop icons: just around the picture itself (not its name). List rows: the row.
-  const box = hit.desktop ? { x: hit.x - 2, y: hit.y - 2, w: hit.w + 4, h: hit.h + 4 } : { x: hit.x, y: hit.y, w: hit.w, h: hit.h };
-  t.hit = { ...hit, box, info };
+  t.hit = { ...hit, box: hitBox(hit, hit.desktop), info };
   sendTargetHit();
+  // Two or more files already selected here, in Finder itself: they start out picked.
+  const place = hit.desktop ? 'desktop' : path.dirname(hit.path);
+  if (t.touched || t.picks.size || t.looked.has(place)) return;
+  t.looked.add(place);
+  askItems(t, { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 }, (items, selected) => {
+    if (t.touched || t.picks.size || selected.length < 2) return;
+    setPicks(selected.map((p) => items.find((i) => i.path === p) || { path: p, box: null }));
+  });
 }
 function sendTargetHit() {
   const t = target;
@@ -1673,6 +1750,7 @@ function sendTargetHit() {
     const b = w.getBounds();
     w.webContents.send('target:hit', {
       x: h.box.x - b.x, y: h.box.y - b.y, w: h.box.w, h: h.box.h, desktop: !!h.desktop,
+      picked: t.picks.has(h.path) && t.picks.size > 1 ? t.picks.size : 0,
       name: h.info.name, label: h.info.label, size: h.info.size, ok: h.info.ok, why: h.info.why || null, kind: h.info.kind,
     });
   }
@@ -1683,6 +1761,8 @@ function endTarget(opening = false) {
   t.closing = true;
   target = null;
   clearInterval(t.poll);
+  clearInterval(t.press?.tick);
+  for (const k of ['Command+A', ...(t.returnKey ? ['Return', 'Enter'] : [])]) { try { globalShortcut.unregister(k); } catch {} }
   try { t.helper?.stdin.end(); t.helper?.kill(); } catch {}
   kindCache.clear();
   for (const w of t.wins.values()) {
@@ -1692,23 +1772,157 @@ function endTarget(opening = false) {
   }
   buildMenu();
 }
-// Clicks come from the global hook (like Scrawl's pen): the layer itself is faintly tinted so it takes the
-// click and nothing lands in Finder or the app beneath.
-function targetClick(button) {
-  if (!target) return;
-  if (button !== 1) { endTarget(); return; } // a right-click puts it away
-  const h = target.hit;
-  if (!h) { endTarget(); return; } // so does a click on nothing
-  if (!h.info.ok) { for (const w of target.wins.values()) if (!w.isDestroyed()) w.webContents.send('target:nope'); return; }
-  const file = h.path, from = h.box;
+// What's picked, drawn on every screen, with a button that opens it all.
+function setPicks(list) {
+  const t = target;
+  if (!t) return;
+  t.picks = new Map(list.map((i) => [i.path, i]));
+  // Return opens them. It's taken as a shortcut while there are any, or Finder would get it too and start a rename.
+  const want = t.picks.size > 0;
+  if (want !== t.returnKey) {
+    t.returnKey = want;
+    for (const k of ['Return', 'Enter']) { try { if (want) globalShortcut.register(k, openPicks); else globalShortcut.unregister(k); } catch {} }
+  }
+  sendPicks();
+  sendTargetHit();
+}
+function sendPicks() {
+  const t = target, band = t?.band;
+  if (!t) return;
+  for (const w of t.wins.values()) {
+    if (w.isDestroyed()) continue;
+    const b = w.getBounds(), on = (r) => ({ x: r.x - b.x, y: r.y - b.y, w: r.w, h: r.h });
+    w.webContents.send('target:picks', {
+      count: t.picks.size, band: band && on(band),
+      boxes: [...t.picks.values()].filter((i) => i.box).map((i) => on(i.box)).filter((r) => r.x < b.width && r.y < b.height && r.x + r.w > 0 && r.y + r.h > 0),
+    });
+  }
+}
+// Where that button is on screen: clicks are read from the global hook, so the page says where it drew it.
+ipcMain.on('target:pill', (e, r) => {
+  const w = target && [...target.wins.values()].find((x) => !x.isDestroyed() && x.webContents === e.sender);
+  if (!w) return;
+  const b = w.getBounds();
+  target.pill = r && { x: r.x + b.x, y: r.y + b.y, w: r.w, h: r.h };
+});
+function openPicks() {
+  const t = target;
+  if (!t?.picks.size) return;
+  const files = [...t.picks.keys()];
+  const from = t.hit && t.picks.has(t.hit.path) ? t.hit.box : [...t.picks.values()].find((i) => i.box)?.box || null;
   endTarget(true);
-  openEditor(file, from);
+  openEditor(files, from);
+}
+// ⌘A: the whole folder under the pointer, also the files scrolled out of sight.
+function pickAll() {
+  const t = target;
+  if (!t || t.press) return;
+  askItems(t, screen.getCursorScreenPoint(), async (items) => {
+    if (!items.length) return;
+    let all = items;
+    const dirs = new Set(items.map((i) => path.dirname(i.path)));
+    if (dirs.size === 1) {
+      try {
+        const seen = new Map(items.map((i) => [i.path, i]));
+        const { entries } = await TweakFiles.list([...dirs][0]);
+        for (const e of entries) if (!seen.has(e.path)) seen.set(e.path, { path: e.path, dir: e.dir, box: null });
+        all = [...seen.values()];
+      } catch {}
+    }
+    if (target !== t) return;
+    t.touched = true;
+    setPicks(all);
+  });
+}
+
+// Clicks come from the global hook (like Scrawl's pen): the layer itself is faintly tinted so it takes the
+// click and nothing lands in Finder or the app beneath. A press that moves becomes a box; one that doesn't is
+// a click, and counts when it's let go.
+const BAND_FROM = 5;
+function targetPress(e) {
+  const t = target;
+  if (!t) return;
+  if (e.button !== 1) { endTarget(); return; } // a right-click puts it away
+  if (t.press) return;
+  const p = screen.getCursorScreenPoint(), b = t.pill;
+  if (b && t.picks.size && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { openPicks(); return; }
+  const press = t.press = { x: p.x, y: p.y, hit: t.hit, add: !!e.metaKey, range: !!e.shiftKey, band: false, up: false, items: null, base: new Map(t.picks), tick: null };
+  askItems(t, p, (items) => {
+    press.items = items;
+    if (press.up) finishPress(t, press); else if (press.band) drawBand(t, press);
+  });
+  press.tick = setInterval(() => {
+    if (target !== t || t.press !== press) { clearInterval(press.tick); return; }
+    const q = screen.getCursorScreenPoint();
+    if (!press.band && Math.hypot(q.x - press.x, q.y - press.y) < BAND_FROM) return;
+    if (press.band && q.x === press.qx && q.y === press.qy) return;
+    press.band = true; press.qx = q.x; press.qy = q.y;
+    drawBand(t, press);
+  }, 16);
+}
+function drawBand(t, press) {
+  const box = { x: Math.min(press.x, press.qx), y: Math.min(press.y, press.qy), w: Math.abs(press.qx - press.x), h: Math.abs(press.qy - press.y) };
+  press.box = box;
+  if (t.hit) { t.hit = null; sendTargetHit(); }
+  const next = press.add || press.range ? new Map(press.base) : new Map();
+  for (const i of press.items || []) {
+    const r = i.box;
+    if (r.x >= box.x + box.w || r.x + r.w <= box.x || r.y >= box.y + box.h || r.y + r.h <= box.y) continue;
+    if (press.add && press.base.has(i.path)) next.delete(i.path); else next.set(i.path, i); // ⌘ flips them, ⇧ adds them
+  }
+  t.touched = true;
+  t.band = box;
+  setPicks([...next.values()]);
+}
+function targetRelease() {
+  const t = target, press = t?.press;
+  if (!press || press.up) return;
+  press.up = true;
+  clearInterval(press.tick);
+  // A box and a ⇧-click need the list of files, which may still be on its way.
+  if (press.items || !(press.band || press.range)) finishPress(t, press);
+}
+function finishPress(t, press) {
+  if (target !== t || t.press !== press) return;
+  if (press.band) drawBand(t, press);
+  t.press = null;
+  t.key = ''; // look under the pointer again
+  if (press.band) { t.band = null; sendPicks(); return; }
+  const h = press.hit, picks = [...t.picks.values()];
+  if (!h) { // a click on nothing lets go of what's picked, and with nothing picked puts the pointer away
+    if (press.add || press.range) return;
+    if (picks.length) { t.touched = true; setPicks([]); } else endTarget();
+    return;
+  }
+  const me = { path: h.path, dir: !!h.dir, box: h.box };
+  if (press.range) {
+    t.touched = true;
+    // A run, where files sit one under another (a list, a column). Among icons ⇧ just adds, as in Finder.
+    const items = press.items || [], a = items.findIndex((i) => i.path === t.anchor), z = items.findIndex((i) => i.path === h.path);
+    const run = a >= 0 && z >= 0 && Math.abs(items[a].box.x - items[z].box.x) < 4 && items[z].box.w > items[z].box.h * 2;
+    if (!run) t.anchor = h.path;
+    setPicks([...picks, ...(run ? items.slice(Math.min(a, z), Math.max(a, z) + 1) : [me])]);
+    return;
+  }
+  if (press.add) {
+    t.touched = true;
+    t.anchor = h.path;
+    setPicks(t.picks.has(h.path) ? picks.filter((i) => i.path !== h.path) : [...picks, me]);
+    return;
+  }
+  if (picks.length > 1 && t.picks.has(h.path)) { openPicks(); return; }
+  if (!h.info.ok) { for (const w of t.wins.values()) if (!w.isDestroyed()) w.webContents.send('target:nope'); return; }
+  endTarget(true);
+  openEditor(h.path, h.box);
 }
 
 // ---------- the editor ----------
+// One file, or several to edit together (batch.js in the editor).
 function openEditor(file, from = null) {
+  const files = [].concat(file);
+  file = files[0];
   // Already open: bring that window forward instead of a second one.
-  for (const w of editors) if (!w.isDestroyed() && w.filePath === file) { w.show(); w.focus(); app.focus({ steal: true }); return w; }
+  if (files.length === 1) for (const w of editors) if (!w.isDestroyed() && !w.files && w.filePath === file) { w.show(); w.focus(); app.focus({ steal: true }); return w; }
   const p = from ? { x: Math.round(from.x + from.w / 2), y: Math.round(from.y + from.h / 2) } : screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(p), wa = display.workArea;
   const W = Math.min(1180, wa.width - 40), H = Math.min(780, wa.height - 40);
@@ -1723,7 +1937,7 @@ function openEditor(file, from = null) {
     type: 'panel', fullscreenable: false, title: path.basename(file),
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
-  w.filePath = file;
+  setFiles(w, files);
   w.front = null; // the app you were in, to hand the front back to when the editor goes (see editorAway)
   frontApp().then((id) => { if (!Music.isSelf(id)) w.front = id; });
   editors.add(w);
@@ -1787,6 +2001,19 @@ function growGhost(display, from, to) {
   setTimeout(() => { if (!g.isDestroyed()) g.destroy(); }, 3000); // never left behind
   return g;
 }
+// What a window is editing: `filePath`, or with several `files` (and filePath is the first of them).
+function setFiles(w, files) {
+  const list = [...new Set(files)];
+  w.files = list.length > 1 ? list : null;
+  w.filePath = list[0];
+}
+// The file a message is about: one of the window's several, if it names it, or the window's own.
+const fileOf = (w, p) => (p == null ? w.filePath : w.files?.includes(p) ? p : null);
+// It was saved or renamed: the window follows it.
+function movedTo(w, src, dest) {
+  if (w.files) { w.files = w.files.map((f) => (f === src ? dest : f)); w.filePath = w.files[0]; return; }
+  w.filePath = dest; w.setTitle(path.basename(dest)); w.setRepresentedFilename(dest);
+}
 const editorFor = (e) => [...editors].find((w) => !w.isDestroyed() && w.webContents === e.sender);
 // An editor closing or hiding while Pane is in front leaves Pane active with nothing to show, and macOS then
 // goes looking for a Pane window: the settings window on another Space, or Pane itself on your next swipe
@@ -1812,6 +2039,11 @@ Music.onSelfFront(() => {
 ipcMain.handle('tweak:load', async (e) => {
   const w = editorFor(e);
   if (!w) return null;
+  if (w.files) {
+    w.setTitle(`${w.files.length} files`);
+    w.setRepresentedFilename('');
+    return { batch: true, files: await TweakFiles.meta(w.files), formats: TweakFiles.FORMATS, prefs: { copy: settings.tweak.copy, trash: settings.tweak.trash } };
+  }
   try {
     const info = await TweakFiles.load(w.filePath, { helper: helperPath() });
     w.setTitle(info.name);
@@ -1833,10 +2065,13 @@ ipcMain.handle('tweak:save', async (e, job) => {
   const w = editorFor(e);
   if (!w || !job || typeof job.ext !== 'string' || !/^[a-z0-9]{1,10}$/.test(job.ext)) return { error: 'Nothing to save.' };
   // A typed ending (Other…) names the file; `ext` is still the type it's written as.
-  if (job.ending != null && !TweakFiles.ENDING.test(job.ending)) return { error: 'An ending is letters and numbers, up to 15.' };
-  const src = w.filePath;
-  const p = TweakFiles.plan(src, { stem: job.stem, ext: job.ending || job.ext, copy: !!job.copy });
+  // (Among several files, one that had no ending keeps having none.)
+  if (job.ending != null && !(job.ending === '' && w.files) && !TweakFiles.ENDING.test(job.ending)) return { error: 'An ending is letters and numbers, up to 15.' };
+  const src = fileOf(w, job.path);
+  if (!src) return { error: 'That file isn’t open here.' };
+  const p = TweakFiles.plan(src, { stem: job.stem, ext: job.ending === '' && w.files ? '' : job.ending || job.ext, copy: !!job.copy });
   const opts = {
+    onlyIfSmaller: !!job.onlyIfSmaller,
     trash: settings.tweak.trash, trashItem: (f) => shell.trashItem(f), printPdf, helper: helperPath(),
     progress: (v) => { if (!w.isDestroyed()) w.webContents.send('tweak:progress', v); },
   };
@@ -1847,8 +2082,9 @@ ipcMain.handle('tweak:save', async (e, job) => {
     else if (job.kind === 'media') dest = await TweakFiles.saveMedia(src, job, p, opts);
     else if (job.kind === 'zip') dest = await TweakFiles.saveZip(src, job, p, opts);
     else return { error: 'Nothing to save.' };
+    if (!dest) return { ok: true, kept: true, path: src, name: path.basename(src), size: fs.statSync(src).size }; // squeezing it didn't help
     // Saved over (or replaced): the window now edits the new file. A copy keeps editing the original.
-    if (p.replace) { w.filePath = dest; w.setTitle(path.basename(dest)); w.setRepresentedFilename(dest); }
+    if (p.replace) movedTo(w, src, dest);
     if (settings.tweak.copy !== !!job.copy) { settings = { ...settings, tweak: { ...settings.tweak, copy: !!job.copy } }; writeJSON('settings.json', settings); }
     let size = null;
     try { size = fs.statSync(dest).size; } catch {}
@@ -1887,10 +2123,10 @@ ipcMain.handle('tweak:zip', async (e, { level } = {}) => {
   } catch (err) { return { error: err.message || 'Couldn’t zip it.' }; }
 });
 // A video's or song's frame rate and bit rates, for guessing how big a squeezed copy comes out.
-ipcMain.handle('tweak:probe', async (e) => {
-  const w = editorFor(e);
-  if (!w) return null;
-  try { return JSON.parse(String(await TweakFiles.run(helperPath(), ['probe', w.filePath])).trim().split('\n').pop()); } catch { return null; }
+ipcMain.handle('tweak:probe', async (e, file) => {
+  const w = editorFor(e), src = w && fileOf(w, file);
+  if (!src) return null;
+  try { return JSON.parse(String(await TweakFiles.run(helperPath(), ['probe', src])).trim().split('\n').pop()); } catch { return null; }
 });
 // A picked part of a picture onto the clipboard (Copy and Cut in the editor).
 // (This Electron's clipboard is the async one, in ClipboardItems like the web's: there's no writeImage.)
@@ -1930,10 +2166,12 @@ ipcMain.handle('tweak:rename', async (e, job) => {
 // a huge video copies at once (and takes no extra space until one of them changes).
 ipcMain.handle('tweak:copy', async (e, job) => {
   const w = editorFor(e);
-  if (!w || !job || typeof job.ext !== 'string' || !TweakFiles.ENDING.test(job.ext)) return { error: 'Nothing to copy.' };
+  if (!w || !job || typeof job.ext !== 'string' || !(TweakFiles.ENDING.test(job.ext) || (w.files && !job.ext))) return { error: 'Nothing to copy.' };
   try {
-    const { dest } = TweakFiles.plan(w.filePath, { stem: job.stem, ext: job.ext, copy: true });
-    await fs.promises.copyFile(w.filePath, dest, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
+    const src = fileOf(w, job.path);
+    if (!src) return { error: 'That file isn’t open here.' };
+    const { dest } = TweakFiles.plan(src, { stem: job.stem, ext: job.ext, copy: true });
+    await fs.promises.copyFile(src, dest, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
     return { ok: true, path: dest, name: path.basename(dest), size: fs.statSync(dest).size };
   } catch (err) { return { error: err.message || 'Couldn’t copy it.' }; }
 });
@@ -1967,10 +2205,9 @@ ipcMain.handle('tweak:bytes', async (e) => {
   } catch { return null; }
 });
 // One frame of a video, saved as a picture beside it.
-ipcMain.handle('tweak:frame', async (e, at) => {
-  const w = editorFor(e);
-  if (!w) return null;
-  const src = w.filePath;
+ipcMain.handle('tweak:frame', async (e, at, file) => {
+  const w = editorFor(e), src = w && fileOf(w, file);
+  if (!src) return null;
   const sec = Math.max(0, Number(at) || 0);
   const mm = `${Math.floor(sec / 60)}m${String(Math.floor(sec % 60)).padStart(2, '0')}s`;
   const dest = TweakFiles.freeName(path.dirname(src), `${TweakFiles.stem(src)} frame ${mm}`, 'png');
@@ -1980,6 +2217,52 @@ ipcMain.handle('tweak:frame', async (e, at) => {
     return { ok: true, path: dest, name: path.basename(dest) };
   } catch (err) { return { error: err.message }; }
 });
+// ---------- several files in one window (batch.js) ----------
+// One of them, read for the editor the way a window of its own would get it.
+ipcMain.handle('tweak:read', async (e, file) => {
+  const w = editorFor(e), src = w && file && fileOf(w, file);
+  if (!src) return { error: 'That file isn’t open here.' };
+  try { return await TweakFiles.load(src, { helper: helperPath() }); } catch (err) { return { error: err.code === 'ENOENT' ? 'That file isn’t there anymore.' : err.message }; }
+});
+// New names for many at once: [{ path, stem, ext }]. Answers with where each one ended up.
+ipcMain.handle('tweak:renameAll', async (e, list) => {
+  const w = editorFor(e);
+  if (!w?.files || !Array.isArray(list)) return [];
+  const out = await TweakFiles.renameAll(list.filter((j) => j && w.files.includes(j.path) && typeof j.stem === 'string'));
+  const to = new Map(out.filter((r) => r.ok).map((r) => [r.from, r.path])); // all together: names may have traded places
+  w.files = w.files.map((f) => to.get(f) || f);
+  w.filePath = w.files[0];
+  return out;
+});
+// Everything in one ZIP, or a ZIP of each, beside the files. The files stay as they are.
+ipcMain.handle('tweak:zipAll', async (e, { level, each } = {}) => {
+  const w = editorFor(e);
+  if (!w?.files) return { error: 'Nothing to zip.' };
+  try {
+    if (!each) {
+      const dest = TweakFiles.freeName(path.dirname(w.files[0]), 'Archive', 'zip');
+      await TweakFiles.zipMany(dest, w.files, level);
+      return { ok: true, path: dest, name: path.basename(dest), size: fs.statSync(dest).size, count: 1 };
+    }
+    let last = null, size = 0;
+    for (const [i, f] of w.files.entries()) {
+      last = TweakFiles.freeName(path.dirname(f), path.basename(f), 'zip');
+      await TweakFiles.zipMany(last, [f], level);
+      size += fs.statSync(last).size;
+      if (!w.isDestroyed()) w.webContents.send('tweak:progress', (i + 1) / w.files.length);
+    }
+    return { ok: true, path: last, name: path.basename(last), size, count: w.files.length };
+  } catch (err) { return { error: err.message || 'Couldn’t zip them.' }; }
+});
+// Taking some out of the window (they stay on disk), or opening one in a window of its own.
+ipcMain.on('tweak:drop', (e, gone) => {
+  const w = editorFor(e);
+  if (!w?.files || !Array.isArray(gone)) return;
+  const left = w.files.filter((f) => !gone.includes(f));
+  if (left.length) { w.files = left; w.filePath = left[0]; }
+});
+ipcMain.on('tweak:openOne', (e, file) => { const w = editorFor(e); if (w?.files?.includes(file)) openEditor(file); });
+
 // The editor's own window buttons (it has no title bar).
 ipcMain.on('tweak:window', (e, what) => {
   const w = editorFor(e);
@@ -1997,28 +2280,35 @@ ipcMain.on('tweak:reveal', (e, file) => {
 ipcMain.handle('tweak:trash', async (e) => {
   const w = editorFor(e);
   if (!w) return { error: 'Nothing to delete.' };
-  const name = path.basename(w.filePath);
+  const many = w.files?.length, name = many ? `${many} files` : path.basename(w.filePath);
   const r = await dialog.showMessageBox(w, { type: 'warning', buttons: ['Move to Trash', 'Cancel'], defaultId: 1, cancelId: 1,
-    message: `Move “${name}” to the Trash?`, detail: 'You can put it back from the Trash in the Dock.' });
+    message: many ? `Move all ${name} to the Trash?` : `Move “${name}” to the Trash?`, detail: `You can put ${many ? 'them' : 'it'} back from the Trash in the Dock.` });
   if (r.response !== 0) return { canceled: true };
+  if (many) {
+    const left = [];
+    let why = '';
+    for (const f of w.files) { try { await shell.trashItem(f); } catch (err) { left.push(f); why = err.message; } }
+    if (left.length) { w.files = left; w.filePath = left[0]; return { error: `${left.length} of ${name} couldn’t be moved to the Trash. ${why}`, reload: true }; }
+    return { ok: true, name };
+  }
   try { await shell.trashItem(w.filePath); return { ok: true, name }; } catch (err) { return { error: err.message || 'Couldn’t move it to the Trash.' }; }
 });
 // Open a different file in this window (from the editor's Open button or a file dropped on it).
 ipcMain.handle('tweak:swap', async (e, file) => {
   const w = editorFor(e);
   if (!w) return false;
-  let next = typeof file === 'string' && path.isAbsolute(file) && fs.existsSync(file) ? file : null;
-  if (!next) {
-    const r = await dialog.showOpenDialog(w, { properties: ['openFile', 'openDirectory'] });
+  let next = [].concat(file ?? []).filter((f) => typeof f === 'string' && path.isAbsolute(f) && fs.existsSync(f));
+  if (!next.length) {
+    const r = await dialog.showOpenDialog(w, { properties: ['openFile', 'openDirectory', 'multiSelections'] });
     if (r.canceled || !r.filePaths[0]) return false;
-    next = r.filePaths[0];
+    next = r.filePaths;
   }
-  w.filePath = next;
+  setFiles(w, next);
   return true;
 });
 async function chooseAndEdit(parent) {
-  const r = await dialog.showOpenDialog(parent && !parent.isDestroyed() ? parent : undefined, { properties: ['openFile', 'openDirectory'], message: 'Pick a file or folder to tweak' });
-  if (!r.canceled && r.filePaths[0]) openEditor(r.filePaths[0]);
+  const r = await dialog.showOpenDialog(parent && !parent.isDestroyed() ? parent : undefined, { properties: ['openFile', 'openDirectory', 'multiSelections'], message: 'Pick files or a folder to tweak' });
+  if (!r.canceled && r.filePaths[0]) openEditor(r.filePaths);
 }
 ipcMain.on('tweak:choose', () => chooseAndEdit(settingsWin));
 ipcMain.on('tweak:try', () => { if (settings.tweak.enabled && !target) startTarget(); });
@@ -2388,6 +2678,7 @@ function paneFor(id, clean) {
         on: (ch, fn) => { ipcMain.on(ch, fn); listens.push([ch, fn]); },
       },
       page: (name, query) => Toolbox.pageUrl(id, name, query),
+      files: (fn) => Toolbox.provide(id, fn), // answers for pane://<id>/… addresses that aren't files of the tool itself
       preload: path.join(__dirname, 'preload.js'),
       LEVEL: OVERLAY_LEVEL,
       panel: jotPanel, joinSpaces, fadeWindow, helperPath,
@@ -2652,7 +2943,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
   for (const [id, t] of live) {
     if (!(id in patch)) continue;
     settings[id] = t.clean(settings[id]);
-    const line = settleShortcut(id);
+    const line = (`${id}Key` in KEY_LABEL && settleKey(`${id}Key`)) || settleShortcut(id);
     if (line) moved.push([`${id}Caption`, line]);
     t.changed?.();
     registerShortcuts();
@@ -2842,8 +3133,8 @@ app.whenReady().then(() => {
   startHook();
   hookTimer = setInterval(startHook, 1500);
   for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => freshAfterWake(ev));
-  // For trying Tweak from a terminal: PANE_TWEAK_OPEN=<file> opens it in the editor, PANE_TWEAK_TARGET=1 points.
-  if (process.env.PANE_TWEAK_OPEN) setTimeout(() => openEditor(process.env.PANE_TWEAK_OPEN), 800);
+  // For trying Tweak from a terminal: PANE_TWEAK_OPEN=<file> opens it in the editor (several, one a line, open together), PANE_TWEAK_TARGET=1 points.
+  if (process.env.PANE_TWEAK_OPEN) setTimeout(() => openEditor(process.env.PANE_TWEAK_OPEN.split('\n')), 800);
   if (process.env.PANE_TWEAK_TARGET) setTimeout(startTarget, 1200);
   Updater.start({
     store: { get: () => readJSON('update.json', {}), set: (v) => writeJSON('update.json', v) },

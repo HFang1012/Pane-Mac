@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta property="og:title" content="Pane">
-<meta property="og:description" content="Draw on your screen. Blur it while you're away. Spin your music from a wheel. Jot a note for later. Point at a file and edit it. See what's slowing your Mac down. Give an app more of your Mac, or less.">
+<meta property="og:description" content="Draw on your screen. Blur it while you're away. Spin your music from a wheel. Jot a note for later. Point at a file and edit it. See what's slowing your Mac down. Give an app more of your Mac, or less. Change your pointer. Carry your latest files on it.">
 <meta property="og:image" content="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -615,6 +615,160 @@
   .plug-toy .spark.go { animation: spark 520ms var(--bouncy); }
   @keyframes spark { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.6); } }
 
+  /* ---------- More: the board the tools hang on ---------- */
+  /* A workshop: concrete-grey paper, gunmetal ink, tool-handle orange, and the board's enamel blue. */
+  [data-theme="more"] {
+    --paper: #E7E5E0; --paper-deep: #D9D6CF; --card: #FBFAF8; --card-lip: #DAD6CE; --well: #F0EEEA; --edge: #CDC8BF;
+    --ink: #25303A; --ink-2: #5F6B75;
+    --accent: #FF8F3A; --accent-lip: #D96C17; --accent-soft: #FFE5D0; --accent-ink: #A04A06;
+  }
+  .tool[data-theme="more"] { border-radius: 28px; }
+  [data-theme="more"] .tool-head svg .grip-bar { transition: transform 420ms var(--bouncy); }
+  [data-theme="more"]:hover .tool-head svg .grip-bar { transform: translateY(-2.5px); }
+  .tool-head h3 .badge { vertical-align: 5px; margin-left: 4px; }
+  .morebox { margin-top: 18px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: stretch; }
+  /* Enamelled steel with peg holes. A tool that isn't in Pane leaves its shape painted there. */
+  .board { --fill: #B3CDDF; border-radius: 24px; box-shadow: 0 6px 0 #82A5BD; padding: 14px 12px 12px; background: var(--fill) radial-gradient(circle at 50% 50%, #8DB0C7 1.6px, transparent 2px) 4px 4px / 17px 17px; }
+  .board h4 { font-size: 13px; font-weight: 800; margin: 0 0 6px; padding: 2px 9px; width: max-content; border-radius: 7px; background: #F6F8F9; color: var(--ink); }
+  .hooks + h4, .board-empty + h4 { margin-top: 12px; }
+  .board-empty { display: none; width: fit-content; margin: 0 0 8px; padding: 1px 9px; border-radius: 6px; background: var(--fill); font-size: 13px; font-weight: 700; color: #2E4656; }
+  .hooks:empty { display: none; }
+  .hooks:empty + .board-empty { display: block; }
+  .hooks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .hook { position: relative; height: 90px; padding-top: 16px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 7px; transition: background 160ms ease; }
+  .hook::before { content: ""; position: absolute; top: 7px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #F6F8F9; box-shadow: 0 2px 0 #6F93AC; z-index: 1; }
+  .hook b { padding: 0 5px; border-radius: 5px; background: var(--fill); font-size: 13px; line-height: 1.4; font-weight: 800; color: #1D2B35; }
+  .hook:hover b, .hook[aria-pressed="true"] b { background: none; }
+  .hook:hover { background: rgba(246, 248, 249, 0.38); }
+  .hook[aria-pressed="true"] { background: #F6F8F9; }
+  .hook[aria-pressed="true"]::before { background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); }
+  .hang { position: relative; display: block; height: 40px; transform-origin: 50% -6px; }
+  .hang svg { display: block; height: 34px; width: auto; overflow: visible; }
+  .hang .shadow svg { filter: url(#boardPaint); }
+  /* The tool itself over its shadow: none of it, all of it, or as much as has downloaded, from the bottom up. */
+  .hang .real { position: absolute; inset: 0; clip-path: inset(calc((1 - var(--p, 0)) * 100%) -20px -8px -20px); }
+  .hook.in .real { clip-path: inset(-12px -20px -12px -20px); }
+  .hook.in .shadow { opacity: 0; }
+  .hook.in:not(.off):hover .hang { animation: swing 900ms ease-in-out; }
+  @keyframes swing { 20% { transform: rotate(9deg); } 45% { transform: rotate(-6deg); } 70% { transform: rotate(3deg); } 88% { transform: rotate(-1deg); } }
+  .hang .real svg, .mcard .mglyph svg { transition: filter 320ms ease; }
+  .hook.off .real svg, .mcard.off .mglyph svg { filter: grayscale(1) contrast(0.5) brightness(1.3); }
+  .off-tag { position: absolute; left: calc(100% - 9px); top: 21px; padding: 1px 6px 2px; border-radius: 6px; background: #25303A; color: #F6F8F9; font-size: 11px; font-weight: 800; font-style: normal; line-height: 1.3; transform: rotate(-7deg) scale(0); transform-origin: 0 0; transition: transform 220ms var(--smooth); }
+  .hook.off .off-tag { transform: rotate(-7deg); }
+  /* The card about one tool, in that tool's own colors. */
+  .mcard { display: flex; flex-direction: column; border-radius: 24px; padding: 18px; background: var(--card); box-shadow: 0 6px 0 var(--card-lip); color: var(--ink); text-align: left; transition: background 260ms ease, box-shadow 260ms ease; }
+  .mcard .mhead { display: flex; align-items: center; gap: 12px; }
+  .mcard .mglyph svg { display: block; height: 32px; width: auto; overflow: visible; }
+  .mcard h4 { margin: 0; font-size: 21px; line-height: 1.15; font-weight: 800; }
+  .mcard .mhead p { margin: 2px 0 0; font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--ink-2); }
+  .mcard .mtext { margin: 14px 0 0; font-size: 14.5px; font-weight: 600; line-height: 1.5; text-wrap: pretty; }
+  .mcard dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 14px 0 0; font-size: 13.5px; line-height: 1.4; }
+  .mcard dt { font-weight: 800; }
+  .mcard dd { margin: 0; font-weight: 600; color: var(--ink-2); }
+  .mcard .macts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 18px; }
+  .mcard .macts button { height: 36px; padding: 0 14px; margin-bottom: 4px; border-radius: 14px; font-size: 14px; font-weight: 800; background: var(--well); box-shadow: 0 4px 0 var(--edge); font-variant-numeric: tabular-nums; transition: transform 180ms var(--bouncy), box-shadow 180ms var(--bouncy); }
+  .mcard .macts button:hover { transform: translateY(-1px); box-shadow: 0 5px 0 var(--edge); }
+  .mcard .macts button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+  .mcard .macts .main { background: var(--accent); box-shadow: 0 4px 0 var(--accent-lip); }
+  .mcard .macts .main:hover { box-shadow: 0 5px 0 var(--accent-lip); }
+  .mcard .macts .main:active { box-shadow: 0 1px 0 var(--accent-lip); }
+  .mcard .macts button:disabled { cursor: default; opacity: 0.75; transform: none; }
+  @media (max-width: 700px) { .morebox { grid-template-columns: 1fr; } .board { padding: 12px 8px 10px; } }
+  @media (prefers-reduced-motion: reduce) { .hook.in:not(.off):hover .hang { animation: none; } .off-tag { transition: none; } }
+
+  /* ---------- Squeak: hay paper, meadow green, an orchid tail ---------- */
+  [data-theme="mouse"] {
+    --paper: #ECEBD6; --paper-deep: #DDDCC0; --card: #FBFBF3; --card-lip: #DFDEC6; --well: #F3F2E3; --edge: #CDCCAF;
+    --ink: #28291B; --ink-2: #68694F;
+    --accent: #6CC04A; --accent-lip: #4B9A2D; --accent-soft: #DDF3D0; --accent-ink: #35751B; --tail: #D58BDB; --tail-lip: #AE5FB6;
+    --stage-bg: linear-gradient(135deg, #C9DDBB, #ECEBD6 55%, #E9D3EC); --win: #FFFFFF; --bar: #EEEEDF; --line: #DFDEC6; --dark: #34402E;
+  }
+  .tool[data-theme="mouse"] { border-radius: 36px; }
+  [data-theme="mouse"] .tool-head svg { overflow: visible; }
+  [data-theme="mouse"] .tool-head svg .tail { transform-box: fill-box; transform-origin: 0 100%; transition: transform 420ms var(--bouncy); }
+  [data-theme="mouse"]:hover .tool-head svg .tail { transform: rotate(10deg); }
+  /* Its demo: the pointer is a picture, over a window and a file with something for every job. */
+  .stage .cursor.squeak .arrow { opacity: 0; transition: none; }
+  .stage .sq-face { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; }
+  .stage .cursor.squeak .sq-face { display: block; }
+  .stage .sq-face img { position: absolute; max-width: none; }
+  .stage.live.squeaky { cursor: none !important; }
+  .stage .sq-win { position: absolute; left: 34%; top: 13%; width: 42%; height: 66%; border-radius: 14px; background: var(--card); box-shadow: 0 6px 0 var(--card-lip), 0 14px 26px -8px rgba(40, 41, 27, 0.35); }
+  .stage .sq-win::before { content: ""; position: absolute; inset: 0 0 auto; height: 20px; border-radius: 14px 14px 0 0; background: var(--bar); }
+  .stage .sq-win.glide { transition: width 700ms cubic-bezier(.45,.05,.25,1); }
+  .stage .sq-win p { position: absolute; left: 16px; right: 16px; top: 36px; margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--well); color: var(--ink-2); font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+  .stage .sq-win b { position: absolute; left: 16px; bottom: 18px; padding: 6px 24px; border-radius: 12px; background: var(--accent); box-shadow: 0 4px 0 var(--accent-lip); font-size: 15px; font-weight: 800; transition: translate 140ms ease, box-shadow 140ms ease; }
+  .stage .sq-win b.down { translate: 0 3px; box-shadow: 0 1px 0 var(--accent-lip); }
+  .stage .sq-file { position: absolute; left: 11%; top: 18%; width: 46px; height: 56px; border-radius: 10px; background: var(--tail); box-shadow: 0 4px 0 var(--tail-lip), inset 0 0 0 4px #FFF; }
+  .stage .sq-file.glide { transition: translate 800ms cubic-bezier(.45,.05,.25,1), rotate 260ms ease; }
+  .stage .sq-file.held { rotate: -6deg; }
+  .sq-rack { display: flex; justify-content: center; gap: 8px; margin-top: 20px; }
+  .sq-rack button { display: grid; justify-items: center; gap: 3px; width: 92px; padding: 9px 0 7px; border-radius: 16px; background: var(--well); font-size: 13px; font-weight: 800; color: var(--ink-2); transition: background 160ms ease, box-shadow 160ms ease, transform 220ms var(--bouncy); }
+  .sq-rack button img { display: block; height: 36px; width: 36px; }
+  .sq-rack button:hover { transform: translateY(-2px); color: var(--ink); }
+  .sq-rack button[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2.5px var(--accent-lip); color: var(--ink); }
+  /* The toy: a mouse that watches your pointer. */
+  .squeak-toy { width: 160px; height: 124px; }
+  .squeak-toy svg { display: block; width: 160px; height: 118px; overflow: visible; transform-origin: 42% 90%; }
+  .squeak-toy .says { position: absolute; left: 50%; top: -14px; translate: -50% 0; padding: 2px 11px; border-radius: 12px; background: var(--card); box-shadow: 0 3px 0 var(--card-lip); font-size: 14px; font-weight: 800; pointer-events: none; white-space: nowrap; }
+  .squeak-toy .tail { transform-box: fill-box; transform-origin: 0 100%; animation: wag 1.9s ease-in-out infinite; }
+  @keyframes wag { 50% { transform: rotate(9deg); } }
+
+  /* ---------- Grab: a claw machine. Pale orchid paper, aubergine ink, an orchid claw, butter yellow ---------- */
+  [data-theme="grab"] {
+    --paper: #F0E6F0; --paper-deep: #E4D6E6; --card: #FDFAFD; --card-lip: #E5D9E8; --well: #F5EDF6; --edge: #D9C8DD;
+    --ink: #2E1B33; --ink-2: #735F79;
+    --accent: #D98BE8; --accent-lip: #AE58C2; --accent-soft: #F6DFFB; --accent-ink: #86309A; --butter: #FFE08A; --butter-lip: #DDB548;
+    --stage-bg: linear-gradient(135deg, #E6D3EA, #F3E8F3 55%, #F6EBD0); --win: #FFFFFF; --bar: #F3EAF4; --line: #E4D6E6; --dark: #3A2740;
+  }
+  .tool[data-theme="grab"] { border-radius: 30px; }
+  [data-theme="grab"] .tool-head svg { overflow: visible; }
+  [data-theme="grab"] .tool-head svg .arm { transform-box: fill-box; transition: transform 420ms var(--bouncy); }
+  [data-theme="grab"] .tool-head svg .arm.l { transform-origin: 100% 0; } [data-theme="grab"] .tool-head svg .arm.r { transform-origin: 0 0; }
+  [data-theme="grab"]:hover .tool-head svg .arm.l { transform: rotate(9deg); } [data-theme="grab"]:hover .tool-head svg .arm.r { transform: rotate(-9deg); }
+  /* Its demo: the wheel of files, the key under it, the files on the pointer, and two places to drop them. */
+  .stage .gr-zone { position: absolute; right: 6%; top: 13%; width: 34%; height: 40%; display: grid; place-items: center; text-align: center; padding: 8px; border-radius: 16px; border: 2.5px dashed var(--edge); background: var(--card); color: var(--ink-2); font-size: 15px; font-weight: 800; transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
+  .stage .gr-zone.over { background: var(--accent-soft); border-color: var(--accent-lip); color: var(--accent-ink); }
+  .stage .gr-zone.got { border-style: solid; color: var(--ink); }
+  .stage .gr-folder { position: absolute; right: 18%; top: 65%; width: 84px; display: grid; justify-items: center; gap: 3px; font-size: 13px; font-weight: 800; transition: scale 260ms var(--bouncy); }
+  .stage .gr-folder svg { width: 62px; height: 50px; overflow: visible; }
+  .stage .gr-folder span { padding: 0 7px; border-radius: 6px; transition: background 140ms ease; white-space: nowrap; }
+  .stage .gr-folder.over { scale: 1.1; } .stage .gr-folder.over span { background: var(--accent); }
+  .stage .gr-box { position: absolute; z-index: 4; left: 0; top: 0; width: 0; height: 0; }
+  .stage .gr-box.out { animation: gr-out 170ms cubic-bezier(.5, 0, .9, .4) both; pointer-events: none; }
+  @keyframes gr-out { to { opacity: 0; scale: 0.6; } }
+  .gr-box svg.ring { position: absolute; overflow: visible; }
+  .gr-box .lip path, .gr-box .hub-lip { fill: var(--edge); transition: fill 140ms ease; }
+  .gr-box .top, .gr-box .hub { fill: var(--card); transition: fill 140ms ease; }
+  .stage.live .gr-box .face { cursor: pointer; }
+  .gr-box .push { transition: transform 260ms var(--bouncy); }
+  .gr-box .pop { animation: gr-pop 360ms var(--bouncy) backwards; animation-delay: calc(var(--k) * 24ms); }
+  @keyframes gr-pop { from { opacity: 0; transform: scale(0.55); } }
+  .gr-box .face text { font-size: 11px; font-weight: 800; fill: var(--ink-2); text-anchor: middle; pointer-events: none; }
+  .gr-box .face rect { pointer-events: none; }
+  .gr-box .on .push { transform: translateY(4px); }
+  .gr-box .on .top { fill: var(--accent); } .gr-box .lip.on path { fill: var(--accent-lip); } .gr-box .face.on text { fill: var(--ink); }
+  .stage.live .gr-box .face:hover .top, .stage.live .gr-box .middle:hover .hub { fill: var(--accent-soft); }
+  .stage.live .gr-box .face.on:hover .top { fill: #E3A0F0; }
+  .stage.live .gr-box .middle { cursor: pointer; }
+  .gr-key { position: absolute; display: flex; gap: 2px; translate: -50% 0; animation: gr-pop 380ms var(--bouncy) 100ms backwards; }
+  .gr-key button { height: 32px; background: var(--card); box-shadow: 0 4px 0 var(--edge); border-radius: 5px; font-size: 14px; font-weight: 800; transition: transform 180ms var(--bouncy), box-shadow 180ms var(--bouncy), background 140ms ease; }
+  .gr-key button:first-child { width: 34px; border-radius: 14px 5px 5px 14px; } .gr-key button:last-child { width: 34px; border-radius: 5px 14px 14px 5px; }
+  .gr-key button:not(.take) { font-size: 22px; line-height: 26px; padding-bottom: 4px; }
+  .gr-key .take { width: 92px; color: var(--ink-2); }
+  .gr-key button:disabled { color: var(--edge); cursor: default; }
+  .gr-key .take.ready { background: var(--accent); box-shadow: 0 4px 0 var(--accent-lip); color: var(--ink); }
+  .gr-key button.down, .gr-key button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+  .stage .cursor.bare .arrow { opacity: 0; transition: none; }
+  .gr-pile { position: absolute; left: 14px; top: 16px; width: 40px; height: 42px; animation: gr-pop 320ms var(--bouncy); }
+  .gr-pile i { position: absolute; left: 4px; top: 3px; width: 27px; height: 34px; border-radius: 5px; box-shadow: 0 2px 5px rgba(46, 27, 51, 0.3); rotate: 7deg; }
+  .gr-pile i + i { rotate: -5deg; }
+  .gr-pile b { position: absolute; right: -4px; top: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #E5484D; color: #FFF; font-size: 11.5px; line-height: 18px; text-align: center; }
+  @media (max-width: 600px) { .stage[data-grab] { aspect-ratio: 1; } .stage .gr-zone { width: 40%; font-size: 13px; } .stage .sq-win p, .stage .sq-win b { font-size: 13px; } .stage .sq-file { left: 8%; } }
+  /* The toy: a claw machine. Click to drop the claw on a file. */
+  .claw-toy { width: 180px; height: 190px; border-radius: 26px; }
+  .claw-toy svg { display: block; width: 180px; height: 190px; overflow: visible; }
+
   /* ---------- Debug's demo: a pretend Mac with a busy app and a full disk. Fix it, watch the score climb. ---------- */
   .ddemo { margin-top: 18px; background: var(--card); border-radius: 26px; box-shadow: 0 7px 0 var(--card-lip); padding: 16px 16px 18px; }
   .dstage { position: relative; min-height: 530px; border-radius: 20px; overflow: hidden; isolation: isolate; box-shadow: 0 5px 0 var(--card-lip); background: var(--stage-bg); }
@@ -1168,6 +1322,7 @@
 <main>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <filter id="boardPaint" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feFlood flood-color="#6F93AC"/><feComposite in2="SourceAlpha" operator="in"/></filter>
     <linearGradient id="folderFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD3FF"/><stop offset="1" stop-color="#5DB6F3"/></linearGradient>
     <g id="appsGlyph" fill="currentColor" stroke="none">
       <path d="M62.6 50.2 l4.6 1.8 -15.4 38.6 -4.6 -1.8 z"/>
@@ -1199,7 +1354,7 @@
         <span class="spark" style="--a:0deg"></span><span class="spark" style="--a:60deg"></span><span class="spark" style="--a:120deg"></span><span class="spark" style="--a:180deg"></span><span class="spark" style="--a:240deg"></span><span class="spark" style="--a:300deg"></span>
       </button>
     </span></span></p>
-    <p class="lede rise" style="--d:200ms">Seven small tools for your Mac, each a shortcut away. Change any shortcut to keys you like.</p>
+    <p class="lede rise" style="--d:200ms">Nine small tools for your Mac, each a shortcut away. Change any shortcut to keys you like.</p>
 
     <div class="quick pop" style="--d:300ms">
       <p class="label">Install with one command <span class="badge">Recommended</span></p>
@@ -1416,7 +1571,7 @@
         </button>
         <p class="toy-cap" aria-live="polite"><span>Drag a corner, or click to turn</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Crop, turn and resize pictures, trim or mute a video, trim songs, and find and replace in text. Rename anything or change its type, then save over it or as a copy, with the old version going to the Trash. Point at a folder to look inside it as icons, a list, columns or a gallery. Tweak any file right from there.</p>
+      <p class="switch-note" style="margin-top:16px">Crop, turn and resize pictures, trim or mute a video, trim songs, and find and replace in text. Rename anything or change its type, then save over it or as a copy, with the old version going to the Trash. Drag around several files, or ⌘-click them, to convert, compress, resize or rename them all at once. Point at a folder to look inside it as icons, a list, columns or a gallery. Tweak any file right from there.</p>
     </article>
     <article class="tool" data-theme="debug">
       <div class="tool-head">
@@ -1455,10 +1610,34 @@
       </div>
       <p class="switch-note" style="margin-top:16px">A small panel opens over whatever you’re doing and scores how your Mac is holding up. See how hard the processor, memory, battery and storage are working, and which apps are behind it. Click a fix to quit an app, close duplicate tabs, empty the Trash, or restart Finder or the Dock. Fold it into a little pill that keeps watching.</p>
     </article>
+    <article class="tool" data-theme="more" id="more">
+      <div class="tool-head">
+        <svg viewBox="0 0 60 44" aria-hidden="true"><g transform="translate(0 2)" stroke="#10171D"><path class="grip-bar" d="M21 14 V9.5 Q21 5 25.5 5 H34.5 Q39 5 39 9.5 V14" fill="none" stroke-width="4.6" stroke-linecap="round"/></g><g stroke="#25303A"><path class="grip-bar" d="M21 14 V9.5 Q21 5 25.5 5 H34.5 Q39 5 39 9.5 V14" fill="none" stroke-width="4.6" stroke-linecap="round"/></g><rect x="7" y="16" width="46" height="26" rx="7" fill="#D96C17"/><rect x="7" y="13" width="46" height="26" rx="7" fill="#FF8F3A"/><path d="M7 24.5 H53" stroke="#D96C17" stroke-width="2.6" fill="none"/><rect x="25" y="22" width="10" height="9" rx="3" fill="#8FAABD"/><rect x="25" y="20" width="10" height="9" rx="3" fill="#DCE7EF"/></svg>
+        <h3>More</h3>
+        <p>Keep what you use. Put back the rest.</p>
+      </div>
+      <div class="morebox">
+        <div class="board" id="mboard">
+          <h4>Not in Pane</h4>
+          <div class="hooks" data-group="out"></div>
+          <p class="board-empty">Every tool is in Pane.</p>
+          <h4>In Pane</h4>
+          <div class="hooks" data-group="in"></div>
+          <p class="board-empty">Nothing yet. Click a tool above to add it.</p>
+        </div>
+        <div class="mcard" id="mcard" data-theme="plugin">
+          <div class="mhead"><span class="mglyph"></span><div><h4></h4><p></p></div></div>
+          <p class="mtext"></p>
+          <dl><dt>Opens with</dt><dd data-f="keys"></dd><dt>Needs</dt><dd data-f="needs"></dd><dt>Where from</dt><dd data-f="from"></dd></dl>
+          <div class="macts" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="switch-note" style="margin-top:22px">Six tools come with Pane. Plugin, Squeak and Grab are extras you download from More, the last thing in Pane’s tool menu. Take out any tool you don’t use, the first six included: it stops running and gives its keys back, and your settings are kept in case you want it again. Or just turn one off for now. Try it on the board: nothing on this page changes your Mac.</p>
+    </article>
     <article class="tool" data-theme="plugin">
       <div class="tool-head">
         <svg viewBox="0 0 60 44" aria-hidden="true"><path d="M19 29 Q5 29 7 37.5 Q9 44 19 41.5" fill="none" stroke="#CC4069" stroke-width="4.6" stroke-linecap="round"/><path d="M19 27 Q5 27 7 35.5 Q9 42 19 39.5" fill="none" stroke="#F2668B" stroke-width="4.6" stroke-linecap="round"/><g class="prongs"><rect x="41" y="15.6" width="13" height="4.6" rx="2.3" fill="#110E17"/><rect x="41" y="27" width="13" height="4.6" rx="2.3" fill="#110E17"/><rect x="41" y="14" width="13" height="4.6" rx="2.3" fill="#241F2E"/><rect x="41" y="25.4" width="13" height="4.6" rx="2.3" fill="#241F2E"/></g><rect x="36" y="13.5" width="6.5" height="21" rx="2.6" fill="#110E17"/><rect x="36" y="11.5" width="6.5" height="21" rx="2.6" fill="#241F2E"/><rect x="16" y="10" width="23" height="30" rx="9" fill="#1FA295"/><rect x="16" y="7" width="23" height="30" rx="9" fill="#3FCDBF"/><circle cx="24" cy="15" r="2.8" fill="#FFFFFF" fill-opacity="0.85"/></svg>
-        <h3>Plugin</h3>
+        <h3>Plugin <span class="badge">Extra</span></h3>
         <p>Give an app more of your Mac, or less.</p>
       </div>
       <div class="pldemo">
@@ -1491,7 +1670,55 @@
         </button>
         <p class="toy-cap" aria-live="polite"><span>Drag the plug into the socket</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Press the keys and click any app. A small pod lands on its corner; click it to share out your processor, memory, network and sound, ten cells at a time. Each app gets a volume of its own, up to twice as loud, without touching your Mac’s. Fewer is a limit, the raspberry cells are boosts, and all the way left is off. Give a Chrome-based app its own network, or let one app take over in Focus mode while your other screens blur. Unplug it and everything goes back. Plugin is an extra: open Pane, pick More from the tool menu, and press Download.</p>
+      <p class="switch-note" style="margin-top:16px">Press the keys and click any app. A small pod lands on its corner; click it to share out your processor, memory, network and sound, ten cells at a time. Each app gets a volume of its own, up to twice as loud, without touching your Mac’s. Fewer is a limit, the raspberry cells are boosts, and all the way left is off. Give a Chrome-based app its own network, or let one app take over in Focus mode while your other screens blur. Unplug it and everything goes back.</p>
+    </article>
+    <article class="tool" data-theme="mouse">
+      <div class="tool-head">
+        <svg viewBox="0 0 60 44" aria-hidden="true"><g fill="none" stroke-width="4.2" stroke-linecap="round"><g transform="translate(0 2)" stroke="#AE5FB6"><path class="tail" d="M36 36 Q50 42 53 31 Q55 23 48 20"/></g><path class="tail" stroke="#D58BDB" d="M36 36 Q50 42 53 31 Q55 23 48 20"/></g><g fill="#4B9A2D"><circle cx="13" cy="15" r="9"/><circle cx="37" cy="15" r="9"/></g><g fill="#6CC04A"><circle cx="13" cy="12.5" r="9"/><circle cx="37" cy="12.5" r="9"/></g><g fill="#D58BDB"><circle cx="12.5" cy="11.5" r="4.8"/><circle cx="37.5" cy="11.5" r="4.8"/></g><path d="M25 11 C35 11 41 17 41 24 C41 31 32 40 25 40 C18 40 9 31 9 24 C9 17 15 11 25 11 Z" fill="#4B9A2D" transform="translate(0 3)"/><path d="M25 11 C35 11 41 17 41 24 C41 31 32 40 25 40 C18 40 9 31 9 24 C9 17 15 11 25 11 Z" fill="#6CC04A"/><g class="eyes" fill="#28291B"><circle cx="18.5" cy="24" r="2.5"/><circle cx="31.5" cy="24" r="2.5"/></g><ellipse cx="25" cy="33.5" rx="3.6" ry="2.8" fill="#D58BDB"/></svg>
+        <h3>Squeak <span class="badge">Extra</span></h3>
+        <p>Change your pointer and mouse.</p>
+      </div>
+      <div class="demo" data-demo="mouse">
+        <div class="stage" aria-hidden="true">
+          <div class="bg"></div>
+          <div class="sq-file"></div>
+          <div class="sq-win"><p>Dear Pip,</p><b>OK</b></div>
+          <div class="cursor"><svg class="arrow" width="20" height="28" viewBox="0 0 20 28"><path d="M3 3.1C3 2.2 4 1.8 4.6 2.4L17 14.1C17.6 14.7 17.2 15.7 16.4 15.7H11.6L14.2 21.8C14.4 22.4 14.2 23 13.6 23.2L11.9 23.9C11.3 24.1 10.7 23.9 10.5 23.3L7.9 17.2L4.6 20.4C4 21 3 20.6 3 19.7Z" fill="#0E0F12" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg><span class="sq-face"></span></div>
+        </div>
+        <div class="sq-rack" role="radiogroup" aria-label="Pointer"></div>
+        <div class="keys"></div>
+        <p class="step" aria-live="polite"></p>
+        <div class="demo-foot"><div class="dots"></div><button class="replay" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+      </div>
+      <div class="toy r toy-squeak" style="top: 120px">
+        <button class="squeak-toy" type="button" aria-label="Pet the mouse"></button>
+        <p class="toy-cap" aria-live="polite"><span>Say hello</span></p>
+      </div>
+      <p class="switch-note" style="margin-top:16px">Swap the Mac’s pointer for a picture. Three come with it (Pip, Comet and Arcade), or drop in your own. Pointing, clicking, typing, dragging and resizing each get their own picture, and you can change every one. Shake the mouse to find your pointer, or hide it while you type. Squeak also changes how the mouse behaves, like its speed, scrolling and double-click, and can put it all back. It needs no extra permissions.</p>
+    </article>
+    <article class="tool" data-theme="grab">
+      <div class="tool-head">
+        <svg viewBox="0 0 60 44" aria-hidden="true"><path d="M30 1 V8" stroke="#2E1B33" stroke-width="4" stroke-linecap="round"/><rect x="21" y="20" width="18" height="22" rx="4.5" fill="#DDB548"/><rect x="21" y="17" width="18" height="22" rx="4.5" fill="#FFE08A"/><g stroke="#2E1B33" stroke-width="2.6" stroke-linecap="round" opacity="0.8"><path d="M26 25h8"/><path d="M26 31h5"/></g><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 2.6)" stroke="#AE58C2"><path class="arm l" d="M24 12 Q9 15 12 28 L20 34"/><path class="arm r" d="M36 12 Q51 15 48 28 L40 34"/></g><g stroke="#D98BE8"><path class="arm l" d="M24 12 Q9 15 12 28 L20 34"/><path class="arm r" d="M36 12 Q51 15 48 28 L40 34"/></g></g><rect x="20" y="8.2" width="20" height="9" rx="4.5" fill="#180B1C"/><rect x="20" y="6" width="20" height="9" rx="4.5" fill="#2E1B33"/></svg>
+        <h3>Grab <span class="badge">Extra</span></h3>
+        <p>Your latest files, on your pointer.</p>
+      </div>
+      <div class="demo" data-demo="grab">
+        <div class="stage" data-grab aria-hidden="true">
+          <div class="bg"></div>
+          <div class="gr-zone">Drop files here</div>
+          <div class="gr-folder"><svg viewBox="0 0 62 50"><path d="M4 12 Q4 5 11 5 H22 Q25 5 27 7.5 L30 11 H51 Q58 11 58 18 V39 Q58 46 51 46 H11 Q4 46 4 39 Z" fill="#AE58C2" transform="translate(0 3)"/><path d="M4 12 Q4 5 11 5 H22 Q25 5 27 7.5 L30 11 H51 Q58 11 58 18 V39 Q58 46 51 46 H11 Q4 46 4 39 Z" fill="#C673D8"/><path d="M4 22 Q4 17 9 17 H53 Q58 17 58 22 V39 Q58 46 51 46 H11 Q4 46 4 39 Z" fill="#E3A0F0"/></svg><span>Trip</span></div>
+          <div class="gr-box"></div>
+          <div class="cursor"><svg class="arrow" width="20" height="28" viewBox="0 0 20 28"><path d="M3 3.1C3 2.2 4 1.8 4.6 2.4L17 14.1C17.6 14.7 17.2 15.7 16.4 15.7H11.6L14.2 21.8C14.4 22.4 14.2 23 13.6 23.2L11.9 23.9C11.3 24.1 10.7 23.9 10.5 23.3L7.9 17.2L4.6 20.4C4 21 3 20.6 3 19.7Z" fill="#0E0F12" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg></div>
+        </div>
+        <div class="keys"></div>
+        <p class="step" aria-live="polite"></p>
+        <div class="demo-foot"><div class="dots"></div><button class="replay" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+      </div>
+      <div class="toy l toy-claw" style="top: 110px">
+        <button class="claw-toy" type="button" aria-label="Drop the claw"></button>
+        <p class="toy-cap" aria-live="polite"><span>Click to drop the claw</span></p>
+      </div>
+      <p class="switch-note" style="margin-top:16px">Press the keys for a wheel of the files you last edited or downloaded. Scroll through them, click the ones you want, and they ride on your pointer. Your next click drops them in a folder, a message, an upload box, or anywhere else you could drag a file. Esc puts them back. Choose which folders Grab looks in, and whether the latest, the biggest or A to Z comes first.</p>
     </article>
     <p class="switch-note">Every shortcut can be changed, in Pane and right here: click a key under any demo and hold new ones. Switch tools from the button in the corner of Pane’s window.</p>
   </section>
@@ -1564,7 +1791,7 @@
 
     <div class="route">
       <h3>Then: allow Accessibility</h3>
-      <p>Scrawl, Spin, Debug and Plugin need this to notice their shortcuts, Jot and Tweak to notice a double-tap, Plugin to pick an app with a click, and Tweak to see which file is under your pointer. Away works without it.</p>
+      <p>Scrawl, Spin, Debug and Plugin need this to notice their shortcuts, Jot and Tweak to notice a double-tap, Plugin to pick an app with a click, Tweak to see which file is under your pointer, and Grab to carry files on it. Away and Squeak work without it.</p>
       <ol class="steps">
         <li><span>Go to <span class="path"><span>System Settings</span>›<span>Privacy &amp; Security</span>›<span>Accessibility</span></span> and turn on <em>Pane</em>.</span></li>
         <li><span>Already on but Scrawl doesn’t react? Remove Pane with the <em>–</em> button and add it again. macOS treats each new version as a new app.</span></li>
@@ -1580,6 +1807,7 @@
 
 <script src="wheel.js"></script>
 <script src="spin.js"></script>
+<script src="pointers.js"></script>
 <script>
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // hucklberi's card: a mouse opens it on hover; touch and keyboard open it with a tap or Enter.
@@ -2754,11 +2982,293 @@
     };
   }
 
+  // ---------- Squeak ----------
+  // The app's own pointers (pointers.js), worn by the demo's pointer. Which picture shows depends on what's under it.
+  const shortcutRule = AWAY_BINDS.away.rule;
+  const SQUEAK_BINDS = { mouse: { label: 'Squeak keys', keys: [{ code: 'ControlLeft', sym: '⌃' }, { code: 'MetaLeft', sym: '⌘' }, { code: 'KeyM', sym: 'M' }], rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘M.' : null) } };
+  const picture = (p) => `data:image/svg+xml,${encodeURIComponent(p.svg)}`;
+  const squeak = { set: Pointers.SETS[0], state: null }; // state: which job's picture is on, or null for the Mac's arrow
+
+  function squeakWear(d, state, bounce = true) {
+    const face = d.cursor.querySelector('.sq-face'), change = state !== squeak.state;
+    squeak.state = state;
+    d.cursor.classList.toggle('squeak', !!state);
+    if (!state) return;
+    const p = squeak.set.states[state], k = p.size / p.box;
+    face.innerHTML = `<img alt="" src="${picture(p)}" style="width:${p.size}px;height:${p.size}px;left:${-p.hot[0] * k}px;top:${-p.hot[1] * k}px">`;
+    if (change && bounce && !reduce) face.animate([{ scale: 0.7 }, { scale: 1 }], { duration: 360, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+  }
+  function squeakParts(d) {
+    const { stage } = d;
+    const win = stage.querySelector('.sq-win'), file = stage.querySelector('.sq-file');
+    const rel = (el) => { const r = el.getBoundingClientRect(), b = stage.getBoundingClientRect(); return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }; };
+    const reset = () => {
+      win.classList.remove('glide'); file.classList.remove('glide', 'held');
+      win.style.width = ''; file.style.translate = ''; win.querySelector('b').classList.remove('down');
+    };
+    return { win, file, ok: win.querySelector('b'), text: win.querySelector('p'), rel, reset };
+  }
+  function squeakScript(d) {
+    const { W, H } = d.size();
+    const p = squeakParts(d), total = 4;
+    const spot = (el, fx, fy) => { const r = p.rel(el); return { x: r.x + r.w * fx, y: r.y + r.h * fy }; };
+    const go = (q, ms) => d.move(q.x, q.y, ms);
+    p.reset(); d.stage.classList.remove('squeaky'); squeakWear(d, null);
+    d.keys(['mouse']);
+    const k = d.combo('mouse');
+    d.start(W * 0.2, H * 0.8);
+    d.say(0, total, 'Squeak swaps the Mac’s pointer for a picture.');
+    d.later(900, () => squeakWear(d, 'normal'));
+    d.later(2000, () => { d.say(1, total, 'Each job has its own picture. You can change every one.'); go(spot(p.ok, 0.5, 0.5), 700); });
+    d.later(2500, () => squeakWear(d, 'select'));
+    d.later(3700, () => go(spot(p.text, 0.6, 0.5), 600));
+    d.later(4100, () => squeakWear(d, 'text'));
+    d.later(5200, () => go(spot(p.win, 1, 0.6), 600));
+    d.later(5700, () => squeakWear(d, 'resize'));
+    d.later(6400, () => { const r = p.rel(p.win); p.win.classList.add('glide'); p.win.style.width = '56%'; d.move(r.x + W * 0.56, r.y + r.h * 0.6, 700); });
+    d.later(7500, () => { d.say(2, total, 'Dragging has one too.'); squeakWear(d, 'normal'); go(spot(p.file, 0.5, 0.5), 850); });
+    d.later(8500, () => { squeakWear(d, 'drag'); const q = spot(p.file, 0.5, 0.5); p.file.classList.add('glide', 'held'); p.file.style.translate = `0 ${H * 0.4}px`; d.move(q.x, q.y + H * 0.4, 800); });
+    d.later(9600, () => { p.file.classList.remove('held'); squeakWear(d, 'normal'); });
+    d.later(10400, () => d.say(3, total, `Press ${k} to swap back, any time.`));
+    d.later(11200, () => d.press(['mouse'], true));
+    d.later(11300, () => squeakWear(d, null));
+    d.later(11600, () => d.press(['mouse'], false));
+    d.later(13600, () => d.play());
+  }
+  // Your turn: your pointer over the little screen is the picture. Drag the file, or the window's right edge.
+  function squeakTry(d) {
+    const { stage, cursor, ptr } = d;
+    const p = squeakParts(d);
+    p.reset();
+    d.keys(['mouse']);
+    const k = () => d.combo('mouse');
+    let on = true, drag = null, moved = { x: 0, y: 0 };
+    const guide = () => d.tell(!on ? `That’s the Mac’s own pointer. Press ${k()} for yours.`
+      : touchOnly ? 'Touch the button, the text, the file and the window’s edge.' : `Point at things, and drag the file or the window’s edge. ${k()} swaps back.`);
+    const job = () => {
+      if (drag) return drag.kind === 'file' ? 'drag' : 'resize';
+      const inside = (el, pad = 0) => { const r = p.rel(el); return ptr.x >= r.x - pad && ptr.x <= r.x + r.w + pad && ptr.y >= r.y - pad && ptr.y <= r.y + r.h + pad; };
+      const w = p.rel(p.win);
+      if (Math.abs(ptr.x - (w.x + w.w)) < 10 && ptr.y > w.y && ptr.y < w.y + w.h) return 'resize';
+      return inside(p.ok) ? 'select' : inside(p.text) ? 'text' : 'normal';
+    };
+    const paint = () => {
+      cursor.classList.toggle('on', ptr.in);
+      if (!ptr.in) return;
+      d.place(ptr.x, ptr.y);
+      const s = on ? job() : null;
+      if (s !== squeak.state) squeakWear(d, s);
+    };
+    stage.classList.add('squeaky');
+    squeakWear(d, 'normal', false); paint();
+    return {
+      refresh: guide,
+      edge(id, down) { if (id === 'mouse' && down) { on = !on; squeakWear(d, on ? job() : null); guide(); } },
+      move() {
+        const { W, H } = d.size();
+        if (drag?.kind === 'file') {
+          const w = p.file.offsetWidth, h = p.file.offsetHeight;
+          moved = { x: Math.max(-p.file.offsetLeft, Math.min(W - w - p.file.offsetLeft, ptr.x - drag.x)), y: Math.max(-p.file.offsetTop, Math.min(H - h - p.file.offsetTop, ptr.y - drag.y)) };
+          p.file.style.translate = `${moved.x}px ${moved.y}px`;
+        } else if (drag) p.win.style.width = `${Math.max(120, Math.min(W - p.win.offsetLeft - 12, ptr.x - p.win.offsetLeft))}px`;
+        paint();
+      },
+      leave: paint,
+      down(e) {
+        if (e.button !== 0) return;
+        const f = p.rel(p.file), s = job();
+        if (s === 'resize') drag = { kind: 'edge' };
+        else if (s === 'select') p.ok.classList.add('down');
+        else if (ptr.x >= f.x && ptr.x <= f.x + f.w && ptr.y >= f.y && ptr.y <= f.y + f.h) { drag = { kind: 'file', x: ptr.x - moved.x, y: ptr.y - moved.y }; p.file.classList.add('held'); }
+        if (drag) try { stage.setPointerCapture(e.pointerId); } catch {}
+        paint();
+      },
+      up() { drag = null; p.file.classList.remove('held'); p.ok.classList.remove('down'); paint(); },
+      escape() {},
+      end() { p.reset(); stage.classList.remove('squeaky'); squeakWear(d, null); },
+    };
+  }
+
+  // ---------- Grab ----------
+  // The files sit around the ring, newest at the top and on clockwise. `pos` is how far along the list it has turned.
+  const GRAB_BINDS = { grab: { label: 'Grab keys', keys: [{ code: 'ControlLeft', sym: '⌃' }, { code: 'MetaLeft', sym: '⌘' }, { code: 'KeyG', sym: 'G' }], rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘G.' : null) } };
+  const GRAB_FILES = [
+    ['beach', 'png', '#8FB7F2', 'edited just now'], ['ticket', 'pdf', '#F2A58F', 'downloaded 4 min ago'], ['budget', 'csv', '#9AD0A6', 'edited 20 min ago'], ['logo', 'svg', '#FFD25E', 'edited 1 hr ago'],
+    ['clip', 'mov', '#C7B3F0', 'downloaded 2 hr ago'], ['letter', 'txt', '#F2B8CF', 'edited 3 hr ago'], ['voice memo', 'm4a', '#A9D7DC', 'downloaded yesterday'], ['poster', 'jpg', '#E9B872', 'edited yesterday'],
+    ['notes', 'md', '#B9C88A', 'edited 2 days ago'], ['song', 'mp3', '#F49CB0', 'downloaded 3 days ago'], ['recipe', 'pdf', '#F2A58F', 'downloaded 4 days ago'], ['map', 'png', '#8FB7F2', 'edited 5 days ago'],
+  ].map(([name, ext, color, when]) => ({ name: `${name}.${ext}`, ext, color, when }));
+
+  function grabKit(d) {
+    const { stage, cursor } = d;
+    const box = stage.querySelector('.gr-box'), zone = stage.querySelector('.gr-zone'), folder = stage.querySelector('.gr-folder');
+    const COUNT = 8, step = (Math.PI * 2) / COUNT, LAST = GRAB_FILES.length - COUNT;
+    const { W, H } = d.size();
+    const R = Math.round(Math.max(60, Math.min(112, (H - 66) / 2))), r = R * 0.4, mid = (R + r) / 2 + 1;
+    const k = { R, c: null, pos: 0, goal: 0, picked: new Set(), LAST };
+    let frame = 0, outT = 0;
+    const wedge = (() => {
+      const gap = Math.max(2.2, R * 0.03), a = step / 2 - gap / R, b = step / 2 - gap / r;
+      const at = (rad, t) => `${(rad * Math.sin(t)).toFixed(2)} ${(-rad * Math.cos(t)).toFixed(2)}`;
+      return `M${at(R, -a)} A${R} ${R} 0 0 1 ${at(R, a)} L${at(r, b)} A${r} ${r} 0 0 0 ${at(r, -b)} Z`;
+    })();
+    k.spot = (i) => ({ x: k.c.x + mid * Math.sin((i - k.goal) * step), y: k.c.y - mid * Math.cos((i - k.goal) * step) });
+    k.keySpot = () => ({ x: k.c.x, y: k.c.y + R + 28 });
+    function draw() {
+      for (const g of box.querySelectorAll('[data-i]')) {
+        const i = +g.dataset.i, at = i - k.pos, show = Math.max(0, Math.min(1, at < 0 ? 1 + at : at > COUNT - 1 ? COUNT - at : 1));
+        g.style.display = show ? '' : 'none'; g.style.opacity = show;
+        g.querySelector('.turn').setAttribute('transform', `rotate(${(at * 360) / COUNT})`);
+        g.querySelector('.chip')?.setAttribute('transform', `translate(${(mid * Math.sin(at * step)).toFixed(1)} ${(-mid * Math.cos(at * step)).toFixed(1)})`);
+        g.classList.toggle('on', k.picked.has(i));
+      }
+      const take = box.querySelector('.take'), n = k.picked.size;
+      if (!take) return;
+      take.textContent = n ? `Grab ${n}` : 'Grab'; take.classList.toggle('ready', !!n);
+      take.previousElementSibling.disabled = k.goal <= 0; take.nextElementSibling.disabled = k.goal >= LAST;
+    }
+    k.draw = draw;
+    k.open = (x, y) => {
+      clearTimeout(outT); cancelAnimationFrame(frame);
+      k.c = { x: Math.round(Math.max(R + 8, Math.min(W - R - 8, x))), y: Math.round(Math.max(R + 8, Math.min(H - R - 54, y))) };
+      k.pos = k.goal = 0; k.picked.clear();
+      const t = Math.round(R * 0.2), x1 = r * 0.22;
+      const lips = GRAB_FILES.map((f, i) => `<g class="lip" data-i="${i}"><g class="pop" style="--k:${i}"><path class="turn" d="${wedge}"/></g></g>`).join('');
+      const faces = GRAB_FILES.map((f, i) => `<g class="face" data-i="${i}"><g class="pop" style="--k:${i}"><g class="push"><path class="top turn" d="${wedge}"/><g class="chip"><rect x="${-t / 2}" y="${-t * 0.95}" width="${t}" height="${t * 1.2}" rx="3.5" fill="${f.color}"/><text y="${t * 0.25 + 12}">.${f.ext}</text></g></g></g></g>`).join('');
+      box.className = 'gr-box';
+      box.innerHTML = `<svg class="ring" style="left:${k.c.x - R}px;top:${k.c.y - R}px" width="${R * 2}" height="${R * 2}" viewBox="${-R} ${-R} ${R * 2} ${R * 2}"><g transform="translate(0 6)">${lips}</g>${faces}<g class="middle"><circle class="hub-lip" r="${r - 7}" cy="4"/><circle class="hub" r="${r - 7}"/><path d="M${-x1} ${-x1}L${x1} ${x1}M${x1} ${-x1}L${-x1} ${x1}" stroke="var(--ink)" stroke-width="3.4" stroke-linecap="round"/></g></svg>` +
+        `<div class="gr-key" style="left:${k.c.x}px;top:${k.c.y + R + 13}px"><button type="button" aria-label="Newer files" tabindex="-1">‹</button><button type="button" class="take" tabindex="-1">Grab</button><button type="button" aria-label="Older files" tabindex="-1">›</button></div>`;
+      draw();
+    };
+    k.close = () => { cancelAnimationFrame(frame); if (!box.innerHTML) return; box.style.transformOrigin = k.c ? `${k.c.x}px ${k.c.y}px` : ''; box.classList.add('out'); clearTimeout(outT); outT = setTimeout(() => { box.innerHTML = ''; }, 180); };
+    k.turn = (to) => {
+      k.goal = Math.max(0, Math.min(LAST, to));
+      cancelAnimationFrame(frame);
+      if (reduce) { k.pos = k.goal; return draw(); }
+      let before = performance.now();
+      const move = (now) => {
+        k.pos += (k.goal - k.pos) * (1 - Math.exp(-Math.min(50, now - before) / 75)); before = now;
+        const there = Math.abs(k.goal - k.pos) < 0.002;
+        if (there) k.pos = k.goal;
+        draw();
+        if (!there) frame = requestAnimationFrame(move);
+      };
+      frame = requestAnimationFrame(move);
+    };
+    k.pick = (i) => { if (k.picked.has(i)) k.picked.delete(i); else k.picked.add(i); draw(); };
+    k.carry = () => {
+      const pile = document.createElement('span'), list = [...k.picked].slice(-2);
+      pile.className = 'gr-pile';
+      pile.innerHTML = list.map((i) => `<i style="background:${GRAB_FILES[i].color}"></i>`).join('') + `<b>${k.picked.size}</b>`;
+      cursor.append(pile);
+      k.close();
+    };
+    k.letGo = () => cursor.querySelector('.gr-pile')?.remove();
+    k.over = (el) => { zone.classList.toggle('over', el === zone); folder.classList.toggle('over', el === folder); };
+    k.dropped = (el, n) => {
+      k.over(null);
+      if (el === zone) { zone.classList.add('got'); zone.textContent = `${n} file${n === 1 ? '' : 's'} added`; } else folder.querySelector('span').textContent = `Trip (${n})`;
+    };
+    k.reset = () => {
+      clearTimeout(outT); cancelAnimationFrame(frame); box.innerHTML = ''; box.className = 'gr-box'; k.letGo(); k.over(null);
+      cursor.classList.remove('bare');
+      zone.classList.remove('got'); zone.textContent = 'Drop files here'; folder.querySelector('span').textContent = 'Trip';
+    };
+    k.targets = { zone, folder };
+    return k;
+  }
+  function grabScript(d) {
+    const { W, H } = d.size(), k = grabKit(d), total = 4;
+    k.reset();
+    d.keys(['grab']);
+    const c = { x: Math.max(k.R + 8, W * 0.3), y: H * 0.42 }, go = (q, ms) => d.move(q.x, q.y, ms);
+    d.start(W * 0.84, H * 0.86);
+    d.say(0, total, `Press ${d.combo('grab')} for a wheel of your latest files.`);
+    d.later(200, () => d.move(c.x, c.y, 750));
+    d.later(1200, () => d.press(['grab'], true));
+    d.later(1300, () => k.open(c.x, c.y));
+    d.later(1550, () => d.press(['grab'], false));
+    d.later(2700, () => { d.say(1, total, 'Scroll to turn it to older files.'); k.turn(2); });
+    d.later(3900, () => { d.say(2, total, 'Click the ones you want, then Grab.'); go(k.spot(3), 480); });
+    d.later(4500, () => k.pick(3));
+    d.later(4900, () => go(k.spot(5), 450));
+    d.later(5450, () => k.pick(5));
+    d.later(5900, () => go(k.keySpot(), 480));
+    d.later(6500, () => d.stage.querySelector('.gr-key .take')?.classList.add('down'));
+    d.later(6650, () => k.carry());
+    d.later(7200, () => { d.say(3, total, 'They ride on your pointer. Click to drop them.'); const z = k.targets.zone; d.move(z.offsetLeft + z.offsetWidth * 0.45, z.offsetTop + z.offsetHeight * 0.5, 950); });
+    d.later(7900, () => k.over(k.targets.zone));
+    d.later(9000, () => { k.letGo(); k.dropped(k.targets.zone, 2); });
+    d.later(11800, () => d.play());
+  }
+  // Your turn: open the wheel, pick, and click the box or the folder to drop them.
+  function grabTry(d) {
+    const { stage, cursor, ptr } = d, k = grabKit(d);
+    const box = stage.querySelector('.gr-box');
+    let state = 'idle', hot = null, settle = 0;
+    k.reset(); d.keys(['grab']);
+    const key = () => d.combo('grab');
+    const guide = () => d.tell(state === 'wheel' ? (touchOnly ? 'Tap the files you want, then Grab.' : 'Scroll to turn it. Click the files you want, then Grab.')
+      : state === 'carry' ? 'Click the box or the folder to drop them. Esc puts them back.'.replace(touchOnly ? / Esc.*/ : /$^/, '')
+        : touchOnly ? 'Tap the screen for your latest files.' : `Press ${key()}, or click the screen, for your latest files.`);
+    const set = (s) => { state = s; hot = null; guide(); };
+    const under = () => {
+      const hit = (el) => { const r = el.getBoundingClientRect(), b = stage.getBoundingClientRect(); const x = ptr.x + b.left, y = ptr.y + b.top; return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+      return Object.values(k.targets).find(hit) || null;
+    };
+    const open = () => { k.reset(); k.open(ptr.in ? ptr.x : d.size().W * 0.3, ptr.in ? ptr.y : d.size().H * 0.42); set('wheel'); };
+    const take = () => {
+      if (!k.picked.size) { box.querySelector('.take').animate([{ translate: '0' }, { translate: '-5px' }, { translate: '4px' }, { translate: '0' }], { duration: 300 }); d.note('Click a file first.'); return; }
+      k.carry(); cursor.classList.add('on', 'bare'); d.place(ptr.x, ptr.y); set('carry');
+    };
+    const back = () => { k.letGo(); k.over(null); cursor.classList.remove('on', 'bare'); k.close(); set('idle'); };
+    const on = (el, ev, fn, o = {}) => el.addEventListener(ev, fn, { signal: d.signal, ...o });
+    on(box, 'click', (e) => {
+      if (state !== 'wheel') return;
+      const face = e.target.closest('.face'), b = e.target.closest('.gr-key button');
+      if (face) k.pick(+face.dataset.i);
+      else if (e.target.closest('.middle')) back();
+      else if (b?.classList.contains('take')) take();
+      else if (b) k.turn(Math.round(k.goal) + (b.matches(':first-child') ? -8 : 8));
+    });
+    on(stage, 'wheel', (e) => {
+      if (state !== 'wheel') return;
+      e.preventDefault();
+      k.turn(k.goal + (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) / 70);
+      clearTimeout(settle); settle = setTimeout(() => k.turn(Math.round(k.goal)), 110);
+    }, { passive: false });
+    return {
+      refresh() { hot = null; guide(); },
+      edge(id, down) { if (id === 'grab' && down) { if (state === 'idle') open(); else back(); } },
+      move(e) {
+        if (state === 'carry') { d.place(ptr.x, ptr.y); k.over(under()); return; }
+        if (state !== 'wheel' || e.pointerType !== 'mouse') return;
+        const i = e.target.closest?.('.face')?.dataset.i ?? null;
+        if (i === hot) return;
+        hot = i;
+        if (i === null) guide(); else d.tell(`${GRAB_FILES[i].name}, ${GRAB_FILES[i].when}`);
+      },
+      down(e) {
+        if (e.button !== 0) return;
+        if (state === 'idle') { open(); return; }
+        if (state !== 'carry') return;
+        const to = under(), n = k.picked.size;
+        if (!to) { d.place(ptr.x, ptr.y); d.note('Nothing here takes files. Try the box or the folder.'); return; }
+        back(); k.dropped(to, n);
+        d.note(to === k.targets.folder ? 'Moved into Trip. In Pane, hold ⌥ to copy instead.' : 'Dropped, as if you’d dragged them from Finder.', 2800);
+      },
+      context() { if (state !== 'idle') back(); },
+      escape() { if (state !== 'idle') back(); },
+      end() { clearTimeout(settle); k.reset(); },
+    };
+  }
+
   const DEFS = {
     scrawl: { binds: SCRAWL_BINDS, ids: ['wheel', 'draw', 'esc'], watch: scrawlScript, try: scrawlTry },
     away: { binds: AWAY_BINDS, ids: ['away'], watch: awayScript, try: awayTry },
     spin: { binds: SPIN_BINDS, ids: ['spin'], watch: spinScript, try: spinTry },
     jot: { binds: JOT_BINDS, ids: ['jot'], watch: jotScript, try: jotTry },
+    mouse: { binds: SQUEAK_BINDS, ids: ['mouse'], watch: squeakScript, try: squeakTry },
+    grab: { binds: GRAB_BINDS, ids: ['grab'], watch: grabScript, try: grabTry },
   };
   document.querySelectorAll('.demo').forEach((root) => {
     const demo = makeDemo(root, DEFS[root.dataset.demo]);
@@ -4018,6 +4528,167 @@
     btn.addEventListener('pointercancel', drop);
     btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (plugged) unplug(); else glide(IN, 420, seat); } });
     draw();
+  })();
+
+  // Squeak's pointers: pick one under the demo, and the demo's pointer wears it, in Watch and in Try it.
+  (function () {
+    const rack = document.querySelector('.sq-rack'); if (!rack) return;
+    const d = DEMOS.find((x) => rack.parentElement.contains(x.stage));
+    rack.innerHTML = Pointers.SETS.map((s) => `<button type="button" role="radio" aria-checked="${s === squeak.set}"><img alt="" src="${picture(s.states.normal)}">${s.name}</button>`).join('');
+    const all = [...rack.children];
+    const choose = (i) => {
+      squeak.set = Pointers.SETS[i];
+      all.forEach((b, n) => { b.setAttribute('aria-checked', n === i); b.tabIndex = n === i ? 0 : -1; });
+      if (squeak.state) { const s = squeak.state; squeak.state = null; squeakWear(d, s); }
+    };
+    all.forEach((b, i) => {
+      b.addEventListener('click', () => choose(i));
+      b.addEventListener('keydown', (e) => {
+        const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (!by) return;
+        e.preventDefault(); const n = (i + by + all.length) % all.length; choose(n); all[n].focus();
+      });
+    });
+    choose(0);
+  })();
+
+  // ---------- More's board: add a tool, take one out, or turn one off ----------
+  // Its icons are the ones from each tool's heading on this page. Nothing here changes Pane.
+  (function () {
+    const board = document.getElementById('mboard'); if (!board) return;
+    const card = document.getElementById('mcard'), acts = card.querySelector('.macts');
+    const list = (id, name, blurb, keys, needs, text, extra = false) => ({ id, name, blurb, keys, needs, text, extra, state: extra ? 'out' : 'in', on: true, p: 0 });
+    const TOOLS = [
+      list('scrawl', 'Scrawl', 'Draw on anything.', 'Hold ⌥', 'Accessibility', 'A wheel opens at your pointer. Slide to the pencil, an eraser or a color, let go, and draw over anything on your screen.'),
+      list('away', 'Away', 'Blur your screen while you’re gone.', 'Press ⌃⌘A', 'Nothing', 'Blurs every screen and hides the pointer, with a note of your own for anyone who walks by.'),
+      list('spin', 'Spin', 'Run your music from a wheel.', 'Hold right ⌘', 'Accessibility', 'Play, pause, skip, set the volume and see what’s coming up, without leaving what you’re doing.'),
+      list('jot', 'Jot', 'Quick notes that remind you later.', 'Tap left ⌃ twice', 'Accessibility', 'Write a note, pick a timer, and it comes back when it’s time.'),
+      list('tweak', 'Tweak', 'Point at a file and edit it.', 'Tap right ⌥ twice', 'Accessibility', 'Crop, trim, rewrite, rename or convert a file right where it is. Drag around several to change them all at once.'),
+      list('debug', 'Debug', 'See what’s slowing your Mac down.', 'Press ⌃⌘B', 'Accessibility', 'A small panel scores how your Mac is holding up, and offers fixes you can click.'),
+      list('plugin', 'Plugin', 'Give an app more of your Mac, or less.', 'Press ⌃⌘P', 'Accessibility', 'Click any app and plug into it. Share out your processor, memory, network and sound, or focus on it alone.', true),
+      list('mouse', 'Squeak', 'Change your pointer and mouse.', 'Press ⌃⌘M', 'Nothing', 'A picture for a pointer, with a different one for each job. It changes your mouse’s speed and scrolling too.', true),
+      list('grab', 'Grab', 'Your latest files, on your pointer.', 'Press ⌃⌘G', 'Accessibility, and the folders it looks in', 'Pick from a wheel of your latest files, and carry them on your pointer to wherever they’re going.', true),
+    ];
+    const glyph = (id) => document.querySelector(`.tool[data-theme="${id}"] .tool-head svg`).outerHTML;
+    const groups = { out: board.querySelector('[data-group="out"]'), in: board.querySelector('[data-group="in"]') };
+    let picked = TOOLS.find((t) => t.extra);
+    for (const t of TOOLS) {
+      const b = t.el = document.createElement('button');
+      b.type = 'button'; b.className = 'hook';
+      b.innerHTML = `<span class="hang"><span class="shadow">${glyph(t.id)}</span><span class="real">${glyph(t.id)}</span><i class="off-tag" aria-hidden="true">Off</i></span><b>${t.name}</b>`;
+      b.addEventListener('click', () => { picked = t; render(); });
+    }
+    const swing = (b) => { if (!reduce) b.querySelector('.hang').animate([0, 9, -6, 3, -1, 0].map((g) => ({ transform: `rotate(${g}deg)` })), { duration: 900, easing: 'ease-in-out' }); };
+    const add = (t) => {
+      const there = () => { t.state = 'in'; t.on = true; t.p = 0; render(); swing(t.el); };
+      if (!t.extra || reduce) return there();
+      t.state = 'getting'; render();
+      const t0 = performance.now();
+      const f = (now) => { t.p = Math.min(1, (now - t0) / 1300); if (t.p === 1) there(); else { render(); requestAnimationFrame(f); } };
+      requestAnimationFrame(f);
+    };
+    let actsKey = '';
+    function render() {
+      const was = new Map(TOOLS.filter((t) => t.el.isConnected).map((t) => [t, t.el.getBoundingClientRect()]));
+      const had = document.activeElement;
+      for (const g of ['out', 'in']) {
+        const want = TOOLS.filter((t) => (t.state === 'in') === (g === 'in')).map((t) => t.el);
+        if (want.length !== groups[g].children.length || want.some((b, i) => groups[g].children[i] !== b)) groups[g].replaceChildren(...want);
+      }
+      if (had !== document.activeElement && board.contains(had)) had.focus({ preventScroll: true });
+      for (const t of TOOLS) {
+        const here = t.state === 'in', b = t.el;
+        b.style.setProperty('--p', t.p);
+        b.classList.toggle('in', here); b.classList.toggle('off', here && !t.on);
+        b.setAttribute('aria-pressed', t === picked);
+        b.setAttribute('aria-label', `${t.name}, ${here ? `in Pane, turned ${t.on ? 'on' : 'off'}` : t.state === 'getting' ? 'downloading' : 'not in Pane'}`);
+        // Moved to the other group: it travels there.
+        const a = was.get(t), z = b.getBoundingClientRect();
+        if (a && !reduce && (Math.abs(a.x - z.x) > 1 || Math.abs(a.y - z.y) > 1)) b.animate([{ transform: `translate(${a.x - z.x}px, ${a.y - z.y}px)` }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.22,1,.36,1)' });
+      }
+      const t = picked;
+      if (card.dataset.tool !== t.id) {
+        card.dataset.tool = card.dataset.theme = t.id;
+        card.querySelector('.mglyph').innerHTML = glyph(t.id);
+        card.querySelector('h4').textContent = t.name; card.querySelector('.mhead p').textContent = t.blurb; card.querySelector('.mtext').textContent = t.text;
+        card.querySelector('[data-f="keys"]').textContent = t.keys; card.querySelector('[data-f="needs"]').textContent = t.needs;
+        card.querySelector('[data-f="from"]').textContent = t.extra ? 'Downloaded from Pane’s GitHub' : 'Comes with Pane';
+      }
+      card.classList.toggle('off', t.state === 'in' && !t.on);
+      const key = `${t.id} ${t.state} ${t.on}`;
+      if (key !== actsKey) {
+        const inCard = acts.contains(document.activeElement);
+        actsKey = key;
+        const act = (label, run, main) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (main) b.className = 'main'; if (run) b.addEventListener('click', run); else b.disabled = true; return b; };
+        const see = act('See it work', () => document.querySelector(`.tool[data-theme="${t.id}"]`).scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }));
+        acts.replaceChildren(...(t.state === 'getting' ? [act('Downloading…', null, true)]
+          : t.state === 'out' ? [act(t.extra ? 'Download' : 'Add to Pane', () => add(t), true), see]
+            : [act(t.on ? 'Turn off' : 'Turn on', () => { t.on = !t.on; render(); if (t.on) swing(t.el); }, true), act('Remove', () => { t.state = 'out'; t.p = 0; render(); }), see]));
+        if (inCard) acts.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      }
+      if (t.state === 'getting') acts.firstChild.textContent = `Downloading… ${Math.round(t.p * 100)}%`;
+    }
+    render();
+  })();
+
+  // Squeak's mouse. It watches your pointer, and squeaks when you click it.
+  (function () {
+    const toy = document.querySelector('.toy-squeak'); if (!toy) return;
+    const btn = toy.querySelector('.squeak-toy'), cap = toy.querySelector('.toy-cap');
+    btn.innerHTML = document.querySelector('.tool[data-theme="mouse"] .tool-head svg').outerHTML;
+    const svg = btn.firstChild, eyes = svg.querySelector('.eyes');
+    const WORDS = ['Squeak!', 'Eek!', 'Squeak squeak!', 'Pip pip!'], SAYS = ['Nice to meet you', 'That tickles', 'Got any cheese?', 'Again!'];
+    let n = 0;
+    addEventListener('pointermove', (e) => {
+      const r = svg.getBoundingClientRect();
+      if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+      const dx = e.clientX - (r.left + r.width * 0.42), dy = e.clientY - (r.top + r.height * 0.55), m = Math.hypot(dx, dy) || 1, k = Math.min(1, m / 120);
+      eyes.setAttribute('transform', `translate(${((dx / m) * 2.2 * k).toFixed(2)} ${((dy / m) * 2 * k).toFixed(2)})`);
+    }, { passive: true });
+    btn.addEventListener('click', () => {
+      btn.querySelector('.says')?.remove();
+      const s = document.createElement('span'); s.className = 'says'; s.textContent = WORDS[n % WORDS.length]; btn.append(s);
+      s.animate([{ opacity: 0, transform: 'translateY(8px) scale(0.5)' }, { opacity: 1, transform: 'none', offset: 0.2 }, { opacity: 1, transform: 'none', offset: 0.8 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 1300, easing: 'ease-out' }).onfinish = () => s.remove();
+      if (!reduce) svg.animate([{ transform: 'none' }, { transform: 'scale(1.12, 0.82)' }, { transform: 'translateY(-16px) scale(0.95, 1.08)' }, { transform: 'scale(1.06, 0.93)' }, { transform: 'none' }], { duration: 560, easing: 'ease-out' });
+      sayTo(cap, SAYS[n++ % SAYS.length]);
+    });
+  })();
+
+  // Grab's claw machine. The claw slides back and forth; click to drop it. It comes up with a file if it was over one.
+  (function () {
+    const toy = document.querySelector('.toy-claw'); if (!toy) return;
+    const btn = toy.querySelector('.claw-toy'), cap = toy.querySelector('.toy-cap');
+    const SPOTS = [42, 90, 138], COLORS = ['#FFE08A', '#8FC7E8', '#9AD0A6', '#F2B8CF', '#FFB38A'], NAMES = ['a photo', 'a ticket', 'a song', 'a letter', 'a map'];
+    const page = (c) => `<rect x="-12" y="-15" width="24" height="30" rx="5" fill="${c}"/><g stroke="#2E1B33" stroke-width="2.6" stroke-linecap="round" opacity="0.6"><path d="M-6 -5h12M-6 3h7"/></g>`;
+    btn.innerHTML = `<svg viewBox="0 0 180 190" aria-hidden="true"><defs><clipPath id="clawGlass"><rect x="10" y="10" width="160" height="150" rx="16"/></clipPath></defs>
+      <rect y="6" width="180" height="184" rx="26" fill="#AE58C2"/><rect width="180" height="184" rx="26" fill="#D98BE8"/><rect x="10" y="10" width="160" height="150" rx="16" fill="#FDFAFD"/>
+      <g clip-path="url(#clawGlass)"><rect x="10" y="20" width="160" height="5" fill="#E5D9E8"/><g class="prizes"></g><g class="claw"><path class="rope" stroke="#2E1B33" stroke-width="4"/><g class="hand"><g class="held"></g><g fill="none" stroke="#AE58C2" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><path class="al" d="M-6 4 Q-21 7 -18 20 L-10 26"/><path class="ar" d="M6 4 Q21 7 18 20 L10 26"/></g><rect x="-11" y="-4" width="22" height="10" rx="5" fill="#2E1B33"/></g></g></g>
+      <rect x="66" y="167" width="48" height="9" rx="4.5" fill="#2E1B33"/></svg>`;
+    const $c = (s) => btn.querySelector(s), prizes = $c('.prizes'), TOP = 36, DOWN = 112;
+    let x = 90, y = TOP, t = 0, busy = false, raf = 0, last = 0, got = 0, next = 3;
+    const stock = SPOTS.map((sx, i) => ({ x: sx, k: i, there: true }));
+    const paintStock = () => { prizes.innerHTML = stock.filter((s) => s.there).map((s) => `<g transform="translate(${s.x} 145)">${page(COLORS[s.k])}</g>`).join(''); };
+    const place = () => { $c('.claw').setAttribute('transform', `translate(${x.toFixed(1)} 0)`); $c('.rope').setAttribute('d', `M0 22 V${y.toFixed(1)}`); $c('.hand').setAttribute('transform', `translate(0 ${y.toFixed(1)})`); };
+    const grip = (a) => { $c('.al').setAttribute('transform', `rotate(${a} -6 4)`); $c('.ar').setAttribute('transform', `rotate(${-a} 6 4)`); };
+    const slide = (now) => { raf = requestAnimationFrame(slide); const dt = Math.min(50, now - last); last = now; if (busy) return; t += dt / 1000; x = 90 + 56 * Math.sin(t * 1.15); place(); };
+    const lower = (to, ms) => new Promise((done) => {
+      const from = y, t0 = performance.now();
+      const f = (now) => { const k = reduce ? 1 : Math.min(1, (now - t0) / ms); y = from + (to - from) * (k * k * (3 - 2 * k)); place(); if (k < 1) requestAnimationFrame(f); else done(); };
+      requestAnimationFrame(f);
+    });
+    btn.addEventListener('click', async () => {
+      if (busy) return; busy = true;
+      grip(16);
+      await lower(DOWN, 520);
+      const hit = stock.find((s) => s.there && Math.abs(s.x - x) < 15);
+      grip(0);
+      if (hit) { hit.there = false; paintStock(); $c('.held').innerHTML = `<g transform="translate(0 30)">${page(COLORS[hit.k])}</g>`; got++; }
+      await lower(TOP, 700);
+      sayTo(cap, hit ? `Got ${NAMES[hit.k]}. ${got} so far` : ['Nothing. Try again', 'So close!', 'It slipped'][Math.floor(Math.random() * 3)]);
+      setTimeout(() => { $c('.held').innerHTML = ''; if (hit) { hit.k = next++ % COLORS.length; hit.there = true; paintStock(); } busy = false; }, hit ? 650 : 100);
+    });
+    paintStock(); grip(0); place();
+    if (reduce) return;
+    new IntersectionObserver(([e]) => { cancelAnimationFrame(raf); if (e.isIntersecting) { last = performance.now(); raf = requestAnimationFrame(slide); } }).observe(btn);
   })();
 
 </script>

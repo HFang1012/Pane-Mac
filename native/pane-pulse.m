@@ -229,9 +229,13 @@ static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
 }
 - (BOOL)sleepMs:(double)ms { return ms > 0 ? [self sleepUntil:clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + (uint64_t)(ms * 1e6)] : [self halted]; }
 
+- (BOOL)atSpots {
+  NSArray *spots = self.p[@"spots"];
+  return [str(self.p[@"where"], @"pointer") isEqual:@"spots"] && [spots isKindOfClass:NSArray.class] && spots.count;
+}
 - (CGPoint)spot:(long)i {
   NSArray *spots = self.p[@"spots"];
-  if (![str(self.p[@"where"], @"pointer") isEqual:@"spots"] || ![spots isKindOfClass:NSArray.class] || !spots.count) return pointer();
+  if (![self atSpots]) return pointer();
   NSDictionary *s = dict(spots[i % spots.count]);
   CGPoint at = CGPointMake(num(s[@"x"], 0), num(s[@"y"], 0));
   double w = num(self.p[@"wiggle"], 0);
@@ -242,19 +246,24 @@ static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
   return at;
 }
 // One beat: a click (or double, triple), a key, some scrolling, or a run of text.
+// Every built-in pause inside a beat (a key held down, the gap in a double-click, between typed letters) shrinks to
+// fit the rate, so a fast profile really runs at its rate, up to a thousand a second.
 - (void)act:(long)i {
   NSDictionary *a = dict(self.p[@"action"]) ?: @{};
   NSString *kind = str(a[@"kind"], @"click");
-  double press = num(self.p[@"press"], 0);
+  double press = num(self.p[@"press"], 0), every = MAX(1, num(self.p[@"every"], 100));
   if ([kind isEqual:@"click"] || [kind isEqual:@"scroll"]) {
+    // At the pointer, each event reads where the pointer is right now. A posted mouse event moves the real
+    // pointer to its spot, so one that carried a spot from a moment ago would drag your pointer back to it.
+    BOOL follow = ![self atSpots];
     CGPoint at = [self spot:i];
-    if ([str(self.p[@"where"], @"pointer") isEqual:@"spots"]) postMouse(kCGEventMouseMoved, at, kCGMouseButtonLeft, 0); // so the spot sees the pointer arrive
+    if (!follow) postMouse(kCGEventMouseMoved, at, kCGMouseButtonLeft, 0); // so the spot sees the pointer arrive
     if ([kind isEqual:@"scroll"]) {
       int amt = (int)MAX(1, MIN(50, num(a[@"amount"], 3)));
       NSString *dir = str(a[@"dir"], @"down");
       int dy = [dir isEqual:@"up"] ? amt : [dir isEqual:@"down"] ? -amt : 0, dx = [dir isEqual:@"left"] ? amt : [dir isEqual:@"right"] ? -amt : 0;
       CGEventRef e = CGEventCreateScrollWheelEvent(source, kCGScrollEventUnitLine, 2, dy, dx);
-      if (e) { CGEventSetLocation(e, at); CGEventSetFlags(e, 0); postEvent(e); }
+      if (e) { CGEventSetLocation(e, follow ? pointer() : at); CGEventSetFlags(e, 0); postEvent(e); }
       return;
     }
     NSString *b = str(a[@"button"], @"left");
@@ -262,11 +271,12 @@ static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
     CGEventType down = button == kCGMouseButtonRight ? kCGEventRightMouseDown : button == kCGMouseButtonCenter ? kCGEventOtherMouseDown : kCGEventLeftMouseDown;
     CGEventType up = button == kCGMouseButtonRight ? kCGEventRightMouseUp : button == kCGMouseButtonCenter ? kCGEventOtherMouseUp : kCGEventLeftMouseUp;
     int times = (int)MAX(1, MIN(3, num(a[@"times"], 1)));
+    double gap = MIN(25, every * 0.4 / times); // between the clicks of a double or triple
     for (int t = 1; t <= times; t++) {
-      postMouse(down, at, button, t);
+      postMouse(down, follow ? pointer() : at, button, t);
       if (press > 0) [self sleepMs:press]; // cut short by a stop, but the release still comes
-      postMouse(up, at, button, t);
-      if (t < times && [self sleepMs:25]) break;
+      postMouse(up, follow ? pointer() : at, button, t);
+      if (t < times && [self sleepMs:gap]) break;
     }
     return;
   }
@@ -275,7 +285,8 @@ static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
     if (code < 0) return;
     postMods(mods, YES);
     postKey(code, YES, mods);
-    if (press > 0) [self sleepMs:press]; else usleep(8000); // some apps miss a key that's up the instant it's down
+    // Some apps miss a key that's up the instant it's down: hold it a moment, less when the rate is fast.
+    if (press > 0) [self sleepMs:press]; else usleep((useconds_t)(MIN(8, every * 0.4) * 1000));
     postKey(code, NO, mods);
     postMods(mods, NO);
     return;
@@ -288,7 +299,7 @@ static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
       if ([ch isEqual:@"\n"] || [ch isEqual:@"\r"]) { postKey(36, YES, 0); postKey(36, NO, 0); }
       else if ([ch isEqual:@"\t"]) { postKey(48, YES, 0); postKey(48, NO, 0); }
       else postText(ch);
-      usleep(6000); // fast, but slow enough for every app to keep up
+      usleep((useconds_t)(MIN(6, every * 0.5) * 1000)); // slow enough for every app to keep up, unless the rate asks for more
     }];
   }
 }

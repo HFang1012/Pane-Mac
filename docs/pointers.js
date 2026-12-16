@@ -1,6 +1,6 @@
-// Squeak’s own pointers, for its demo: a copy of tools/mouse/art.js, wrapped for the page. Copy it again if that changes.
+// Pointer’s own pictures, for its demo: a copy of tools/mouse/art.js, wrapped for the page. Copy it again if that changes.
 (function () {
-// The three pointers Squeak comes with. Each has a picture for every state, drawn here as SVG so they stay sharp
+// The three pointer sets Pointer comes with. Each has a picture for every state, drawn here as SVG so they stay sharp
 // at any size. `hot` is the spot that clicks, in the picture's own units; `box` is how many units wide and tall the
 // picture is, and `size` how many points that is on screen.
 //

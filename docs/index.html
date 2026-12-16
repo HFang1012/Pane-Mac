@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta property="og:title" content="Pane">
-<meta property="og:description" content="Draw on your screen. Blur it while you're away. Spin your music from a wheel. Jot a note for later. Point at a file and edit it. See what's slowing your Mac down. Give an app more of your Mac, or less. Change your pointer. Carry your latest files on it.">
+<meta property="og:description" content="Draw on your screen. Blur it while you're away. Spin your music from a wheel. Jot a note for later. Point at a file and edit it. See what's slowing your Mac down. Give an app more of your Mac, or less. Change your pointer. Carry your latest files on it. Click and press keys for you, on repeat.">
 <meta property="og:image" content="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -676,7 +676,7 @@
   @media (max-width: 700px) { .morebox { grid-template-columns: 1fr; } .board { padding: 12px 8px 10px; } }
   @media (prefers-reduced-motion: reduce) { .hook.in:not(.off):hover .hang { animation: none; } .off-tag { transition: none; } }
 
-  /* ---------- Squeak: hay paper, meadow green, an orchid tail ---------- */
+  /* ---------- Pointer: hay paper, a meadow-green mouse, an orchid scroll wheel ---------- */
   [data-theme="mouse"] {
     --paper: #ECEBD6; --paper-deep: #DDDCC0; --card: #FBFBF3; --card-lip: #DFDEC6; --well: #F3F2E3; --edge: #CDCCAF;
     --ink: #28291B; --ink-2: #68694F;
@@ -685,14 +685,14 @@
   }
   .tool[data-theme="mouse"] { border-radius: 36px; }
   [data-theme="mouse"] .tool-head svg { overflow: visible; }
-  [data-theme="mouse"] .tool-head svg .tail { transform-box: fill-box; transform-origin: 0 100%; transition: transform 420ms var(--bouncy); }
-  [data-theme="mouse"]:hover .tool-head svg .tail { transform: rotate(10deg); }
+  [data-theme="mouse"] .tool-head svg .tail { transition: transform 420ms var(--bouncy); }
+  [data-theme="mouse"]:hover .tool-head svg .tail { transform: translateY(3px); }
   /* Its demo: the pointer is a picture, over a window and a file with something for every job. */
-  .stage .cursor.squeak .arrow { opacity: 0; transition: none; }
+  .stage .cursor.pointing .arrow { opacity: 0; transition: none; }
   .stage .sq-face { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; }
-  .stage .cursor.squeak .sq-face { display: block; }
+  .stage .cursor.pointing .sq-face { display: block; }
   .stage .sq-face img { position: absolute; max-width: none; }
-  .stage.live.squeaky { cursor: none !important; }
+  .stage.live.wearing { cursor: none !important; }
   .stage .sq-win { position: absolute; left: 34%; top: 13%; width: 42%; height: 66%; border-radius: 14px; background: var(--card); box-shadow: 0 6px 0 var(--card-lip), 0 14px 26px -8px rgba(40, 41, 27, 0.35); }
   .stage .sq-win::before { content: ""; position: absolute; inset: 0 0 auto; height: 20px; border-radius: 14px 14px 0 0; background: var(--bar); }
   .stage .sq-win.glide { transition: width 700ms cubic-bezier(.45,.05,.25,1); }
@@ -707,12 +707,11 @@
   .sq-rack button img { display: block; height: 36px; width: 36px; }
   .sq-rack button:hover { transform: translateY(-2px); color: var(--ink); }
   .sq-rack button[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 2.5px var(--accent-lip); color: var(--ink); }
-  /* The toy: a mouse that watches your pointer. */
-  .squeak-toy { width: 160px; height: 124px; }
-  .squeak-toy svg { display: block; width: 160px; height: 118px; overflow: visible; transform-origin: 42% 90%; }
-  .squeak-toy .says { position: absolute; left: 50%; top: -14px; translate: -50% 0; padding: 2px 11px; border-radius: 12px; background: var(--card); box-shadow: 0 3px 0 var(--card-lip); font-size: 14px; font-weight: 800; pointer-events: none; white-space: nowrap; }
-  .squeak-toy .tail { transform-box: fill-box; transform-origin: 0 100%; animation: wag 1.9s ease-in-out infinite; }
-  @keyframes wag { 50% { transform: rotate(9deg); } }
+  /* The toy: a computer mouse. Click either button, or scroll its wheel. */
+  .mouse-toy { width: 120px; height: 152px; touch-action: none; }
+  .mouse-toy svg { display: block; width: 120px; height: 152px; overflow: visible; }
+  .mouse-toy .bl, .mouse-toy .br { opacity: 0; transition: opacity 160ms ease; }
+  .mouse-toy .down { opacity: 1; transition: none; }
 
   /* ---------- Grab: a claw machine. Pale orchid paper, aubergine ink, an orchid claw, butter yellow ---------- */
   [data-theme="grab"] {
@@ -768,6 +767,41 @@
   /* The toy: a claw machine. Click to drop the claw on a file. */
   .claw-toy { width: 180px; height: 190px; border-radius: 26px; }
   .claw-toy svg { display: block; width: 180px; height: 190px; overflow: visible; }
+
+  /* ---------- Pulse: warm clay paper, graphite, a crimson pointer and amber sparks ---------- */
+  [data-theme="pulse"] {
+    --paper: #F3E4D4; --paper-deep: #E8D2BD; --card: #FFFAF4; --card-lip: #EBD7C3; --well: #F8EDE1; --edge: #DEC5AE;
+    --ink: #2B2422; --ink-2: #77665C;
+    --accent: #E2405F; --accent-lip: #B5253F; --accent-soft: #FBDCE1; --accent-ink: #A11C36; --amber: #F4C04E; --amber-lip: #D39B1E;
+    --stage-bg: linear-gradient(135deg, #F0CDBF, #F3E4D4 55%, #F5E2B5); --win: #FFFFFF; --bar: #F6ECE2; --line: #EBD7C3; --dark: #3A2E2A;
+  }
+  .tool[data-theme="pulse"] { border-radius: 30px; }
+  [data-theme="pulse"] .tool-head svg { overflow: visible; }
+  [data-theme="pulse"] .tool-head svg .sparks { transform-box: fill-box; transform-origin: 100% 100%; }
+  [data-theme="pulse"]:hover .tool-head svg .sparks { animation: pu-spark 520ms var(--bouncy) both; }
+  @keyframes pu-spark { from { transform: scale(0.3); opacity: 0; } }
+  /* Its demo: a pretend game with one big button, the clicker's label up top, and a ring wherever it clicks. */
+  .stage .pu-win { position: absolute; left: 10%; top: 17%; width: 50%; height: 68%; border-radius: 14px; background: var(--card); box-shadow: 0 6px 0 var(--card-lip), 0 14px 26px -8px rgba(43, 36, 34, 0.35); display: grid; justify-items: center; align-content: center; gap: 12px; padding-top: 20px; }
+  .stage .pu-win::before { content: ""; position: absolute; inset: 0 0 auto; height: 20px; border-radius: 14px 14px 0 0; background: var(--bar); }
+  .stage .pu-score { margin: 0; color: var(--ink-2); font-size: 15px; font-weight: 800; }
+  .stage .pu-score b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .stage .pu-target { display: grid; place-items: center; width: clamp(76px, 34%, 124px); aspect-ratio: 1; border-radius: 50%; background: var(--accent); box-shadow: 0 7px 0 var(--accent-lip); color: #FFF; font-size: 17px; font-weight: 800; }
+  .stage .pu-target.hit { animation: pu-hit 90ms ease-out; }
+  @keyframes pu-hit { 50% { translate: 0 4px; box-shadow: 0 3px 0 var(--accent-lip); } }
+  .stage .pu-tag { position: absolute; z-index: 3; left: 50%; top: 12px; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 10px; border-radius: 14px; background: var(--ink); color: var(--card); font-size: 13px; font-weight: 800; opacity: 0; translate: -50% -8px; transition: opacity 200ms ease, translate 300ms var(--bouncy); pointer-events: none; }
+  .stage .pu-tag.on { opacity: 1; translate: -50% 0; }
+  .stage .pu-tag .led { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .stage .pu-tag.on .led { animation: pu-blink 100ms steps(1) infinite; }
+  @keyframes pu-blink { 50% { opacity: 0.35; } }
+  .stage .pu-tag span { min-width: 2ch; color: var(--amber); font-variant-numeric: tabular-nums; }
+  .stage .pu-fx { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .stage .pu-fx i { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 3px solid var(--amber); animation: pu-ring 420ms ease-out forwards; }
+  @keyframes pu-ring { from { scale: 0.3; opacity: 1; } to { scale: 1.3; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .stage .pu-tag.on .led, .stage .pu-target.hit, [data-theme="pulse"]:hover .tool-head svg .sparks { animation: none; } .stage .pu-fx i { animation-duration: 1ms; } }
+  /* The toy: a big button that presses itself. */
+  .pulse-toy { width: 160px; height: 132px; }
+  .pulse-toy svg { display: block; width: 160px; height: 132px; overflow: visible; }
+  .pulse-toy .n { font-size: 15px; font-weight: 800; fill: #F4C04E; text-anchor: middle; font-variant-numeric: tabular-nums; }
 
   /* ---------- Debug's demo: a pretend Mac with a busy app and a full disk. Fix it, watch the score climb. ---------- */
   .ddemo { margin-top: 18px; background: var(--card); border-radius: 26px; box-shadow: 0 7px 0 var(--card-lip); padding: 16px 16px 18px; }
@@ -1354,7 +1388,7 @@
         <span class="spark" style="--a:0deg"></span><span class="spark" style="--a:60deg"></span><span class="spark" style="--a:120deg"></span><span class="spark" style="--a:180deg"></span><span class="spark" style="--a:240deg"></span><span class="spark" style="--a:300deg"></span>
       </button>
     </span></span></p>
-    <p class="lede rise" style="--d:200ms">Nine small tools for your Mac, each a shortcut away. Change any shortcut to keys you like.</p>
+    <p class="lede rise" style="--d:200ms">Ten small tools for your Mac, each a shortcut away. Change any shortcut to keys you like.</p>
 
     <div class="quick pop" style="--d:300ms">
       <p class="label">Install with one command <span class="badge">Recommended</span></p>
@@ -1632,11 +1666,11 @@
           <div class="macts" aria-live="polite"></div>
         </div>
       </div>
-      <p class="switch-note" style="margin-top:22px">Six tools come with Pane. Plugin, Squeak and Grab are extras you download from More, the last thing in Pane’s tool menu. Take out any tool you don’t use, the first six included: it stops running and gives its keys back, and your settings are kept in case you want it again. Or just turn one off for now. Try it on the board: nothing on this page changes your Mac.</p>
+      <p class="switch-note" style="margin-top:22px">Six tools come with Pane. Plugin, Pointer, Grab and Pulse are extras you download from More, the last thing in Pane’s tool menu. Take out any tool you don’t use, the first six included: it stops running and gives its keys back, and your settings are kept in case you want it again. Or just turn one off for now. Try it on the board: nothing on this page changes your Mac.</p>
     </article>
     <article class="tool" data-theme="plugin">
       <div class="tool-head">
-        <svg viewBox="0 0 60 44" aria-hidden="true"><path d="M19 29 Q5 29 7 37.5 Q9 44 19 41.5" fill="none" stroke="#CC4069" stroke-width="4.6" stroke-linecap="round"/><path d="M19 27 Q5 27 7 35.5 Q9 42 19 39.5" fill="none" stroke="#F2668B" stroke-width="4.6" stroke-linecap="round"/><g class="prongs"><rect x="41" y="15.6" width="13" height="4.6" rx="2.3" fill="#110E17"/><rect x="41" y="27" width="13" height="4.6" rx="2.3" fill="#110E17"/><rect x="41" y="14" width="13" height="4.6" rx="2.3" fill="#241F2E"/><rect x="41" y="25.4" width="13" height="4.6" rx="2.3" fill="#241F2E"/></g><rect x="36" y="13.5" width="6.5" height="21" rx="2.6" fill="#110E17"/><rect x="36" y="11.5" width="6.5" height="21" rx="2.6" fill="#241F2E"/><rect x="16" y="10" width="23" height="30" rx="9" fill="#1FA295"/><rect x="16" y="7" width="23" height="30" rx="9" fill="#3FCDBF"/><circle cx="24" cy="15" r="2.8" fill="#FFFFFF" fill-opacity="0.85"/></svg>
+        <svg viewBox="0 0 60 44" aria-hidden="true"><g transform="translate(0 1.8)" fill="#110E17" stroke="#110E17"><g class="prongs"><rect x="36" y="13" width="16" height="5" rx="2.5" stroke="none"/><rect x="36" y="26" width="16" height="5" rx="2.5" stroke="none"/></g></g><g fill="#241F2E" stroke="#241F2E"><g class="prongs"><rect x="36" y="13" width="16" height="5" rx="2.5" stroke="none"/><rect x="36" y="26" width="16" height="5" rx="2.5" stroke="none"/></g></g><g transform="translate(0 3)" fill="#1FA295" stroke="#1FA295"><rect x="9" y="7" width="30" height="30" rx="10" stroke="none"/></g><g fill="#3FCDBF" stroke="#3FCDBF"><rect x="9" y="7" width="30" height="30" rx="10" stroke="none"/></g></svg>
         <h3>Plugin <span class="badge">Extra</span></h3>
         <p>Give an app more of your Mac, or less.</p>
       </div>
@@ -1674,8 +1708,8 @@
     </article>
     <article class="tool" data-theme="mouse">
       <div class="tool-head">
-        <svg viewBox="0 0 60 44" aria-hidden="true"><g fill="none" stroke-width="4.2" stroke-linecap="round"><g transform="translate(0 2)" stroke="#AE5FB6"><path class="tail" d="M36 36 Q50 42 53 31 Q55 23 48 20"/></g><path class="tail" stroke="#D58BDB" d="M36 36 Q50 42 53 31 Q55 23 48 20"/></g><g fill="#4B9A2D"><circle cx="13" cy="15" r="9"/><circle cx="37" cy="15" r="9"/></g><g fill="#6CC04A"><circle cx="13" cy="12.5" r="9"/><circle cx="37" cy="12.5" r="9"/></g><g fill="#D58BDB"><circle cx="12.5" cy="11.5" r="4.8"/><circle cx="37.5" cy="11.5" r="4.8"/></g><path d="M25 11 C35 11 41 17 41 24 C41 31 32 40 25 40 C18 40 9 31 9 24 C9 17 15 11 25 11 Z" fill="#4B9A2D" transform="translate(0 3)"/><path d="M25 11 C35 11 41 17 41 24 C41 31 32 40 25 40 C18 40 9 31 9 24 C9 17 15 11 25 11 Z" fill="#6CC04A"/><g class="eyes" fill="#28291B"><circle cx="18.5" cy="24" r="2.5"/><circle cx="31.5" cy="24" r="2.5"/></g><ellipse cx="25" cy="33.5" rx="3.6" ry="2.8" fill="#D58BDB"/></svg>
-        <h3>Squeak <span class="badge">Extra</span></h3>
+        <svg viewBox="0 0 60 44" aria-hidden="true"><g transform="translate(0 3)" fill="#4B9A2D" stroke="#4B9A2D"><rect x="17" y="4" width="26" height="36" rx="13" stroke="none"/></g><g fill="#6CC04A" stroke="#6CC04A"><rect x="17" y="4" width="26" height="36" rx="13" stroke="none"/></g><g transform="translate(0 1.4)" fill="#AE5FB6" stroke="#AE5FB6"><rect class="tail" x="27.25" y="10" width="5.5" height="10" rx="2.75" stroke="none"/></g><g fill="#D58BDB" stroke="#D58BDB"><rect class="tail" x="27.25" y="10" width="5.5" height="10" rx="2.75" stroke="none"/></g></svg>
+        <h3>Pointer <span class="badge">Extra</span></h3>
         <p>Change your pointer and mouse.</p>
       </div>
       <div class="demo" data-demo="mouse">
@@ -1690,15 +1724,15 @@
         <p class="step" aria-live="polite"></p>
         <div class="demo-foot"><div class="dots"></div><button class="replay" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
       </div>
-      <div class="toy r toy-squeak" style="top: 120px">
-        <button class="squeak-toy" type="button" aria-label="Pet the mouse"></button>
-        <p class="toy-cap" aria-live="polite"><span>Say hello</span></p>
+      <div class="toy r toy-mouse" style="top: 120px">
+        <button class="mouse-toy" type="button" aria-label="A mouse to click and scroll"></button>
+        <p class="toy-cap" aria-live="polite"><span>Click it, or scroll on it</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Swap the Mac’s pointer for a picture. Three come with it (Pip, Comet and Arcade), or drop in your own. Pointing, clicking, typing, dragging and resizing each get their own picture, and you can change every one. Shake the mouse to find your pointer, or hide it while you type. Squeak also changes how the mouse behaves, like its speed, scrolling and double-click, and can put it all back. It needs no extra permissions.</p>
+      <p class="switch-note" style="margin-top:16px">Swap the Mac’s pointer for a picture. Three come with it (Pip, Comet and Arcade), or drop in your own. Pointing, clicking, typing, dragging and resizing each get their own picture, and you can change every one. Shake the mouse to find your pointer, or hide it while you type. Pointer also changes how the mouse behaves, like its speed, scrolling and double-click, and can put it all back. It needs no extra permissions.</p>
     </article>
     <article class="tool" data-theme="grab">
       <div class="tool-head">
-        <svg viewBox="0 0 60 44" aria-hidden="true"><path d="M30 1 V8" stroke="#2E1B33" stroke-width="4" stroke-linecap="round"/><rect x="21" y="20" width="18" height="22" rx="4.5" fill="#DDB548"/><rect x="21" y="17" width="18" height="22" rx="4.5" fill="#FFE08A"/><g stroke="#2E1B33" stroke-width="2.6" stroke-linecap="round" opacity="0.8"><path d="M26 25h8"/><path d="M26 31h5"/></g><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0 2.6)" stroke="#AE58C2"><path class="arm l" d="M24 12 Q9 15 12 28 L20 34"/><path class="arm r" d="M36 12 Q51 15 48 28 L40 34"/></g><g stroke="#D98BE8"><path class="arm l" d="M24 12 Q9 15 12 28 L20 34"/><path class="arm r" d="M36 12 Q51 15 48 28 L40 34"/></g></g><rect x="20" y="8.2" width="20" height="9" rx="4.5" fill="#180B1C"/><rect x="20" y="6" width="20" height="9" rx="4.5" fill="#2E1B33"/></svg>
+        <svg viewBox="0 0 60 44" aria-hidden="true"><g transform="translate(0 3)" fill="#DDB548" stroke="#DDB548"><rect class="prize" x="21" y="18" width="18" height="22" rx="4.5" stroke="none"/></g><g fill="#FFE08A" stroke="#FFE08A"><rect class="prize" x="21" y="18" width="18" height="22" rx="4.5" stroke="none"/></g><g transform="translate(0 2.6)" fill="#AE58C2" stroke="#AE58C2"><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="arm l" d="M25 7 Q9 10 12 25 L20 33"/><path class="arm r" d="M35 7 Q51 10 48 25 L40 33"/></g></g><g fill="#D98BE8" stroke="#D98BE8"><g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="arm l" d="M25 7 Q9 10 12 25 L20 33"/><path class="arm r" d="M35 7 Q51 10 48 25 L40 33"/></g></g><g transform="translate(0 2.2)" fill="#180B1C" stroke="#180B1C"><rect x="23" y="1" width="14" height="9" rx="4.5" stroke="none"/></g><g fill="#2E1B33" stroke="#2E1B33"><rect x="23" y="1" width="14" height="9" rx="4.5" stroke="none"/></g></svg>
         <h3>Grab <span class="badge">Extra</span></h3>
         <p>Your latest files, on your pointer.</p>
       </div>
@@ -1719,6 +1753,30 @@
         <p class="toy-cap" aria-live="polite"><span>Click to drop the claw</span></p>
       </div>
       <p class="switch-note" style="margin-top:16px">Press the keys for a wheel of the files you last edited or downloaded. Scroll through them, click the ones you want, and they ride on your pointer. Your next click drops them in a folder, a message, an upload box, or anywhere else you could drag a file. Esc puts them back. Choose which folders Grab looks in, and whether the latest, the biggest or A to Z comes first.</p>
+    </article>
+    <article class="tool" data-theme="pulse">
+      <div class="tool-head">
+        <svg viewBox="0 0 60 44" aria-hidden="true"><g transform="translate(0 1.4)" fill="#D39B1E" stroke="#D39B1E"><g class="sparks" fill="none" stroke-width="3.4" stroke-linecap="round"><path d="M19 13 L13.5 14"/><path d="M20.5 7 L16.5 3"/><path d="M27 5 L27.5 0.5"/></g></g><g fill="#F4C04E" stroke="#F4C04E"><g class="sparks" fill="none" stroke-width="3.4" stroke-linecap="round"><path d="M19 13 L13.5 14"/><path d="M20.5 7 L16.5 3"/><path d="M27 5 L27.5 0.5"/></g></g><g transform="translate(0 2.6)" fill="#B5253F" stroke="#B5253F"><path d="M26 10 L26 40 L32.6 33.8 L37.2 43 L42.6 40.6 L38 31.6 L47 31.2 Z" stroke-width="2" stroke-linejoin="round"/></g><g fill="#E2405F" stroke="#E2405F"><path d="M26 10 L26 40 L32.6 33.8 L37.2 43 L42.6 40.6 L38 31.6 L47 31.2 Z" stroke-width="2" stroke-linejoin="round"/></g></svg>
+        <h3>Pulse <span class="badge">Extra</span></h3>
+        <p>Clicks and keys, on repeat.</p>
+      </div>
+      <div class="demo" data-demo="pulse">
+        <div class="stage" data-pulse aria-hidden="true">
+          <div class="bg"></div>
+          <div class="pu-win"><p class="pu-score"><b class="pu-n">0</b> taps</p><span class="pu-target">Tap</span></div>
+          <div class="pu-tag"><i class="led"></i><b>Clicker</b><span class="pu-c">0</span></div>
+          <div class="pu-fx"></div>
+          <div class="cursor"><svg class="arrow" width="20" height="28" viewBox="0 0 20 28"><path d="M3 3.1C3 2.2 4 1.8 4.6 2.4L17 14.1C17.6 14.7 17.2 15.7 16.4 15.7H11.6L14.2 21.8C14.4 22.4 14.2 23 13.6 23.2L11.9 23.9C11.3 24.1 10.7 23.9 10.5 23.3L7.9 17.2L4.6 20.4C4 21 3 20.6 3 19.7Z" fill="#0E0F12" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg></div>
+        </div>
+        <div class="keys"></div>
+        <p class="step" aria-live="polite"></p>
+        <div class="demo-foot"><div class="dots"></div><button class="replay" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+      </div>
+      <div class="toy r toy-pulse" style="top: 120px">
+        <button class="pulse-toy" type="button" aria-label="Start the clicker"></button>
+        <p class="toy-cap" aria-live="polite"><span>Press it once</span></p>
+      </div>
+      <p class="switch-note" style="margin-top:16px">Make a profile for each job. One clicks (left, right or middle, once, twice or three times), one presses a key, one scrolls, one types a line of text, as fast or as slow as you like, at the pointer or at spots you pick. Give each a key of its own, a plain one like Q or F6 is fine, and choose whether it starts and stops or runs only while you hold it. Add a little randomness, stop after a number or a time, and a label at the top of the screen counts as it goes. Esc stops everything, and the Pulse key turns the whole tool off and gives your keys back.</p>
     </article>
     <p class="switch-note">Every shortcut can be changed, in Pane and right here: click a key under any demo and hold new ones. Switch tools from the button in the corner of Pane’s window.</p>
   </section>
@@ -1791,7 +1849,7 @@
 
     <div class="route">
       <h3>Then: allow Accessibility</h3>
-      <p>Scrawl, Spin, Debug and Plugin need this to notice their shortcuts, Jot and Tweak to notice a double-tap, Plugin to pick an app with a click, Tweak to see which file is under your pointer, and Grab to carry files on it. Away and Squeak work without it.</p>
+      <p>Scrawl, Spin, Debug and Plugin need this to notice their shortcuts, Jot and Tweak to notice a double-tap, Plugin to pick an app with a click, Tweak to see which file is under your pointer, Grab to carry files on it, and Pulse to click and press keys for you. Away and Pointer work without it.</p>
       <ol class="steps">
         <li><span>Go to <span class="path"><span>System Settings</span>›<span>Privacy &amp; Security</span>›<span>Accessibility</span></span> and turn on <em>Pane</em>.</span></li>
         <li><span>Already on but Scrawl doesn’t react? Remove Pane with the <em>–</em> button and add it again. macOS treats each new version as a new app.</span></li>
@@ -2982,23 +3040,23 @@
     };
   }
 
-  // ---------- Squeak ----------
+  // ---------- Pointer ----------
   // The app's own pointers (pointers.js), worn by the demo's pointer. Which picture shows depends on what's under it.
   const shortcutRule = AWAY_BINDS.away.rule;
-  const SQUEAK_BINDS = { mouse: { label: 'Squeak keys', keys: [{ code: 'ControlLeft', sym: '⌃' }, { code: 'MetaLeft', sym: '⌘' }, { code: 'KeyM', sym: 'M' }], rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘M.' : null) } };
+  const POINTER_BINDS = { mouse: { label: 'Pointer keys', keys: [{ code: 'ControlLeft', sym: '⌃' }, { code: 'MetaLeft', sym: '⌘' }, { code: 'KeyM', sym: 'M' }], rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘M.' : null) } };
   const picture = (p) => `data:image/svg+xml,${encodeURIComponent(p.svg)}`;
-  const squeak = { set: Pointers.SETS[0], state: null }; // state: which job's picture is on, or null for the Mac's arrow
+  const looks = { set: Pointers.SETS[0], state: null }; // state: which job's picture is on, or null for the Mac's arrow
 
-  function squeakWear(d, state, bounce = true) {
-    const face = d.cursor.querySelector('.sq-face'), change = state !== squeak.state;
-    squeak.state = state;
-    d.cursor.classList.toggle('squeak', !!state);
+  function wearPicture(d, state, bounce = true) {
+    const face = d.cursor.querySelector('.sq-face'), change = state !== looks.state;
+    looks.state = state;
+    d.cursor.classList.toggle('pointing', !!state);
     if (!state) return;
-    const p = squeak.set.states[state], k = p.size / p.box;
+    const p = looks.set.states[state], k = p.size / p.box;
     face.innerHTML = `<img alt="" src="${picture(p)}" style="width:${p.size}px;height:${p.size}px;left:${-p.hot[0] * k}px;top:${-p.hot[1] * k}px">`;
     if (change && bounce && !reduce) face.animate([{ scale: 0.7 }, { scale: 1 }], { duration: 360, easing: 'cubic-bezier(.3,1.6,.5,1)' });
   }
-  function squeakParts(d) {
+  function pointerParts(d) {
     const { stage } = d;
     const win = stage.querySelector('.sq-win'), file = stage.querySelector('.sq-file');
     const rel = (el) => { const r = el.getBoundingClientRect(), b = stage.getBoundingClientRect(); return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height }; };
@@ -3008,37 +3066,37 @@
     };
     return { win, file, ok: win.querySelector('b'), text: win.querySelector('p'), rel, reset };
   }
-  function squeakScript(d) {
+  function pointerScript(d) {
     const { W, H } = d.size();
-    const p = squeakParts(d), total = 4;
+    const p = pointerParts(d), total = 4;
     const spot = (el, fx, fy) => { const r = p.rel(el); return { x: r.x + r.w * fx, y: r.y + r.h * fy }; };
     const go = (q, ms) => d.move(q.x, q.y, ms);
-    p.reset(); d.stage.classList.remove('squeaky'); squeakWear(d, null);
+    p.reset(); d.stage.classList.remove('wearing'); wearPicture(d, null);
     d.keys(['mouse']);
     const k = d.combo('mouse');
     d.start(W * 0.2, H * 0.8);
-    d.say(0, total, 'Squeak swaps the Mac’s pointer for a picture.');
-    d.later(900, () => squeakWear(d, 'normal'));
+    d.say(0, total, 'Pointer swaps the Mac’s arrow for a picture.');
+    d.later(900, () => wearPicture(d, 'normal'));
     d.later(2000, () => { d.say(1, total, 'Each job has its own picture. You can change every one.'); go(spot(p.ok, 0.5, 0.5), 700); });
-    d.later(2500, () => squeakWear(d, 'select'));
+    d.later(2500, () => wearPicture(d, 'select'));
     d.later(3700, () => go(spot(p.text, 0.6, 0.5), 600));
-    d.later(4100, () => squeakWear(d, 'text'));
+    d.later(4100, () => wearPicture(d, 'text'));
     d.later(5200, () => go(spot(p.win, 1, 0.6), 600));
-    d.later(5700, () => squeakWear(d, 'resize'));
+    d.later(5700, () => wearPicture(d, 'resize'));
     d.later(6400, () => { const r = p.rel(p.win); p.win.classList.add('glide'); p.win.style.width = '56%'; d.move(r.x + W * 0.56, r.y + r.h * 0.6, 700); });
-    d.later(7500, () => { d.say(2, total, 'Dragging has one too.'); squeakWear(d, 'normal'); go(spot(p.file, 0.5, 0.5), 850); });
-    d.later(8500, () => { squeakWear(d, 'drag'); const q = spot(p.file, 0.5, 0.5); p.file.classList.add('glide', 'held'); p.file.style.translate = `0 ${H * 0.4}px`; d.move(q.x, q.y + H * 0.4, 800); });
-    d.later(9600, () => { p.file.classList.remove('held'); squeakWear(d, 'normal'); });
+    d.later(7500, () => { d.say(2, total, 'Dragging has one too.'); wearPicture(d, 'normal'); go(spot(p.file, 0.5, 0.5), 850); });
+    d.later(8500, () => { wearPicture(d, 'drag'); const q = spot(p.file, 0.5, 0.5); p.file.classList.add('glide', 'held'); p.file.style.translate = `0 ${H * 0.4}px`; d.move(q.x, q.y + H * 0.4, 800); });
+    d.later(9600, () => { p.file.classList.remove('held'); wearPicture(d, 'normal'); });
     d.later(10400, () => d.say(3, total, `Press ${k} to swap back, any time.`));
     d.later(11200, () => d.press(['mouse'], true));
-    d.later(11300, () => squeakWear(d, null));
+    d.later(11300, () => wearPicture(d, null));
     d.later(11600, () => d.press(['mouse'], false));
     d.later(13600, () => d.play());
   }
   // Your turn: your pointer over the little screen is the picture. Drag the file, or the window's right edge.
-  function squeakTry(d) {
+  function pointerTry(d) {
     const { stage, cursor, ptr } = d;
-    const p = squeakParts(d);
+    const p = pointerParts(d);
     p.reset();
     d.keys(['mouse']);
     const k = () => d.combo('mouse');
@@ -3057,13 +3115,13 @@
       if (!ptr.in) return;
       d.place(ptr.x, ptr.y);
       const s = on ? job() : null;
-      if (s !== squeak.state) squeakWear(d, s);
+      if (s !== looks.state) wearPicture(d, s);
     };
-    stage.classList.add('squeaky');
-    squeakWear(d, 'normal', false); paint();
+    stage.classList.add('wearing');
+    wearPicture(d, 'normal', false); paint();
     return {
       refresh: guide,
-      edge(id, down) { if (id === 'mouse' && down) { on = !on; squeakWear(d, on ? job() : null); guide(); } },
+      edge(id, down) { if (id === 'mouse' && down) { on = !on; wearPicture(d, on ? job() : null); guide(); } },
       move() {
         const { W, H } = d.size();
         if (drag?.kind === 'file') {
@@ -3085,7 +3143,7 @@
       },
       up() { drag = null; p.file.classList.remove('held'); p.ok.classList.remove('down'); paint(); },
       escape() {},
-      end() { p.reset(); stage.classList.remove('squeaky'); squeakWear(d, null); },
+      end() { p.reset(); stage.classList.remove('wearing'); wearPicture(d, null); },
     };
   }
 
@@ -3262,13 +3320,87 @@
     };
   }
 
+  // ---------- Pulse ----------
+  // A pretend game with one big button. The profile's key starts and stops a clicker at the pointer. Each click
+  // lands on whatever is under it, so the button only counts while the pointer is on it, as on a real Mac.
+  const PULSE_BINDS = { pulse: { label: 'Clicker key', keys: [{ code: 'F6', sym: 'F6' }] } };
+  function pulseKit(d) {
+    const { stage, cursor } = d;
+    const target = stage.querySelector('.pu-target'), score = stage.querySelector('.pu-n'), tag = stage.querySelector('.pu-tag'), count = tag.querySelector('.pu-c'), fx = stage.querySelector('.pu-fx');
+    const k = { n: 0, taps: 0, timer: 0, rate: 10 };
+    const on = (x, y) => {
+      const r = target.getBoundingClientRect(), b = stage.getBoundingClientRect();
+      return Math.hypot(x + b.left - (r.left + r.width / 2), y + b.top - (r.top + r.height / 2)) <= r.width / 2;
+    };
+    // Where the arrow is drawn right now (it may be on its way somewhere).
+    k.here = () => { const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(cursor.style.transform); return m ? { x: +m[1], y: +m[2] } : d.at; };
+    k.spot = () => { const r = target.getBoundingClientRect(), b = stage.getBoundingClientRect(); return { x: r.left - b.left + r.width * 0.56, y: r.top - b.top + r.height * 0.56 }; };
+    k.click = (x, y, auto = true) => {
+      if (auto) { k.n++; count.textContent = k.n; }
+      const ring = document.createElement('i'); ring.style.left = `${x}px`; ring.style.top = `${y}px`;
+      fx.append(ring); setTimeout(() => ring.remove(), 450);
+      if (!on(x, y)) return;
+      k.taps++; score.textContent = k.taps;
+      target.classList.remove('hit'); void target.offsetWidth; target.classList.add('hit');
+    };
+    // `where` says where each click lands; `alive` stops it once the demo has moved on.
+    k.start = (where, alive) => {
+      k.stop(); k.n = 0; count.textContent = '0'; tag.classList.add('on');
+      k.timer = setInterval(() => { if (!alive()) { k.stop(); return; } const p = where(); k.click(p.x, p.y); }, 1000 / k.rate);
+    };
+    k.stop = () => { clearInterval(k.timer); k.timer = 0; tag.classList.remove('on'); };
+    k.reset = () => { k.stop(); k.taps = 0; score.textContent = '0'; fx.innerHTML = ''; };
+    return k;
+  }
+  function pulseScript(d) {
+    const { W, H } = d.size(), k = pulseKit(d), total = 4, run = d.run;
+    k.reset();
+    d.keys(['pulse']);
+    const key = d.combo('pulse'), alive = () => d.run === run && d.mode === 'watch';
+    d.start(W * 0.84, H * 0.8);
+    d.say(0, total, 'Point where it should click.');
+    d.later(300, () => { const s = k.spot(); d.move(s.x, s.y, 900); });
+    d.later(1700, () => d.say(1, total, `Press ${key} and it clicks for you, 10 a second.`));
+    d.later(2300, () => { d.press(['pulse'], true); k.start(k.here, alive); });
+    d.later(2500, () => d.press(['pulse'], false));
+    d.later(5000, () => { d.say(2, total, 'Move the pointer and the clicks go with it.'); d.move(W * 0.8, H * 0.5, 900); });
+    d.later(6600, () => { const s = k.spot(); d.move(s.x, s.y, 800); });
+    d.later(8300, () => d.say(3, total, `Press ${key} again to stop. Esc stops every profile.`));
+    d.later(9100, () => { d.press(['pulse'], true); k.stop(); });
+    d.later(9300, () => d.press(['pulse'], false));
+    d.later(11800, () => d.play());
+  }
+  // Your turn: point anywhere on the screen and press the key. Your own clicks count too.
+  function pulseTry(d) {
+    const { ptr } = d, k = pulseKit(d);
+    let going = false;
+    k.reset(); d.keys(['pulse']);
+    const key = () => d.combo('pulse');
+    const fn = () => (/^F\d+$/.test(key()) ? ' (with fn on most Mac keyboards)' : '');
+    const guide = () => d.tell(going ? `Clicking at your pointer, 10 a second. ${touchOnly ? 'Tap to stop.' : `${key()} or Esc stops it.`}`
+      : touchOnly ? 'Tap the screen to start clicking there. Tap again to stop.' : `Point anywhere on the screen and press ${key()}${fn()}.`);
+    const set = (v) => { going = v; if (going) k.start(() => ({ x: ptr.x, y: ptr.y }), () => going); else k.stop(); guide(); };
+    return {
+      refresh: guide,
+      edge(id, down) { if (id === 'pulse' && down) set(!going); },
+      down(e) {
+        if (e.button !== 0) return;
+        if (touchOnly) set(!going);
+        else if (!going) k.click(ptr.x, ptr.y, false);
+      },
+      escape() { if (going) set(false); },
+      end() { going = false; k.reset(); },
+    };
+  }
+
   const DEFS = {
     scrawl: { binds: SCRAWL_BINDS, ids: ['wheel', 'draw', 'esc'], watch: scrawlScript, try: scrawlTry },
     away: { binds: AWAY_BINDS, ids: ['away'], watch: awayScript, try: awayTry },
     spin: { binds: SPIN_BINDS, ids: ['spin'], watch: spinScript, try: spinTry },
     jot: { binds: JOT_BINDS, ids: ['jot'], watch: jotScript, try: jotTry },
-    mouse: { binds: SQUEAK_BINDS, ids: ['mouse'], watch: squeakScript, try: squeakTry },
+    mouse: { binds: POINTER_BINDS, ids: ['mouse'], watch: pointerScript, try: pointerTry },
     grab: { binds: GRAB_BINDS, ids: ['grab'], watch: grabScript, try: grabTry },
+    pulse: { binds: PULSE_BINDS, ids: ['pulse'], watch: pulseScript, try: pulseTry },
   };
   document.querySelectorAll('.demo').forEach((root) => {
     const demo = makeDemo(root, DEFS[root.dataset.demo]);
@@ -4530,16 +4662,16 @@
     draw();
   })();
 
-  // Squeak's pointers: pick one under the demo, and the demo's pointer wears it, in Watch and in Try it.
+  // Pointer's pictures: pick one under the demo, and the demo's pointer wears it, in Watch and in Try it.
   (function () {
     const rack = document.querySelector('.sq-rack'); if (!rack) return;
     const d = DEMOS.find((x) => rack.parentElement.contains(x.stage));
-    rack.innerHTML = Pointers.SETS.map((s) => `<button type="button" role="radio" aria-checked="${s === squeak.set}"><img alt="" src="${picture(s.states.normal)}">${s.name}</button>`).join('');
+    rack.innerHTML = Pointers.SETS.map((s) => `<button type="button" role="radio" aria-checked="${s === looks.set}"><img alt="" src="${picture(s.states.normal)}">${s.name}</button>`).join('');
     const all = [...rack.children];
     const choose = (i) => {
-      squeak.set = Pointers.SETS[i];
+      looks.set = Pointers.SETS[i];
       all.forEach((b, n) => { b.setAttribute('aria-checked', n === i); b.tabIndex = n === i ? 0 : -1; });
-      if (squeak.state) { const s = squeak.state; squeak.state = null; squeakWear(d, s); }
+      if (looks.state) { const s = looks.state; looks.state = null; wearPicture(d, s); }
     };
     all.forEach((b, i) => {
       b.addEventListener('click', () => choose(i));
@@ -4565,8 +4697,9 @@
       list('tweak', 'Tweak', 'Point at a file and edit it.', 'Tap right ⌥ twice', 'Accessibility', 'Crop, trim, rewrite, rename or convert a file right where it is. Drag around several to change them all at once.'),
       list('debug', 'Debug', 'See what’s slowing your Mac down.', 'Press ⌃⌘B', 'Accessibility', 'A small panel scores how your Mac is holding up, and offers fixes you can click.'),
       list('plugin', 'Plugin', 'Give an app more of your Mac, or less.', 'Press ⌃⌘P', 'Accessibility', 'Click any app and plug into it. Share out your processor, memory, network and sound, or focus on it alone.', true),
-      list('mouse', 'Squeak', 'Change your pointer and mouse.', 'Press ⌃⌘M', 'Nothing', 'A picture for a pointer, with a different one for each job. It changes your mouse’s speed and scrolling too.', true),
+      list('mouse', 'Pointer', 'Change your pointer and mouse.', 'Press ⌃⌘M', 'Nothing', 'A picture for a pointer, with a different one for each job. It changes your mouse’s speed and scrolling too.', true),
       list('grab', 'Grab', 'Your latest files, on your pointer.', 'Press ⌃⌘G', 'Accessibility, and the folders it looks in', 'Pick from a wheel of your latest files, and carry them on your pointer to wherever they’re going.', true),
+      list('pulse', 'Pulse', 'Clicks and keys, on repeat.', 'Press F6, or each profile’s own key', 'Accessibility', 'Profiles that click, press a key, scroll or type for you, each on a key of its own, as fast or as slow as you like.', true),
     ];
     const glyph = (id) => document.querySelector(`.tool[data-theme="${id}"] .tool-head svg`).outerHTML;
     const groups = { out: board.querySelector('[data-group="out"]'), in: board.querySelector('[data-group="in"]') };
@@ -4630,27 +4763,44 @@
     render();
   })();
 
-  // Squeak's mouse. It watches your pointer, and squeaks when you click it.
+  // Pointer's mouse: a computer mouse to click and scroll. Each button dips under a press, and the wheel's ridges roll.
   (function () {
-    const toy = document.querySelector('.toy-squeak'); if (!toy) return;
-    const btn = toy.querySelector('.squeak-toy'), cap = toy.querySelector('.toy-cap');
-    btn.innerHTML = document.querySelector('.tool[data-theme="mouse"] .tool-head svg').outerHTML;
-    const svg = btn.firstChild, eyes = svg.querySelector('.eyes');
-    const WORDS = ['Squeak!', 'Eek!', 'Squeak squeak!', 'Pip pip!'], SAYS = ['Nice to meet you', 'That tickles', 'Got any cheese?', 'Again!'];
-    let n = 0;
-    addEventListener('pointermove', (e) => {
-      const r = svg.getBoundingClientRect();
-      if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
-      const dx = e.clientX - (r.left + r.width * 0.42), dy = e.clientY - (r.top + r.height * 0.55), m = Math.hypot(dx, dy) || 1, k = Math.min(1, m / 120);
-      eyes.setAttribute('transform', `translate(${((dx / m) * 2.2 * k).toFixed(2)} ${((dy / m) * 2 * k).toFixed(2)})`);
-    }, { passive: true });
-    btn.addEventListener('click', () => {
-      btn.querySelector('.says')?.remove();
-      const s = document.createElement('span'); s.className = 'says'; s.textContent = WORDS[n % WORDS.length]; btn.append(s);
-      s.animate([{ opacity: 0, transform: 'translateY(8px) scale(0.5)' }, { opacity: 1, transform: 'none', offset: 0.2 }, { opacity: 1, transform: 'none', offset: 0.8 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 1300, easing: 'ease-out' }).onfinish = () => s.remove();
-      if (!reduce) svg.animate([{ transform: 'none' }, { transform: 'scale(1.12, 0.82)' }, { transform: 'translateY(-16px) scale(0.95, 1.08)' }, { transform: 'scale(1.06, 0.93)' }, { transform: 'none' }], { duration: 560, easing: 'ease-out' });
-      sayTo(cap, SAYS[n++ % SAYS.length]);
+    const toy = document.querySelector('.toy-mouse'); if (!toy) return;
+    const btn = toy.querySelector('.mouse-toy'), cap = toy.querySelector('.toy-cap');
+    btn.innerHTML = `<svg viewBox="0 0 120 152" aria-hidden="true"><defs><clipPath id="mouseWheel"><rect x="52" y="20" width="16" height="30" rx="8"/></clipPath></defs>
+      <rect x="10" y="16" width="100" height="130" rx="50" fill="#4B9A2D"/><rect x="10" y="10" width="100" height="130" rx="50" fill="#6CC04A"/>
+      <path class="bl" d="M58.5 10.5 V62 H10.5 V60 A49.5 49.5 0 0 1 58.5 10.5 Z" fill="#4B9A2D" fill-opacity="0.55"/>
+      <path class="br" d="M61.5 10.5 A49.5 49.5 0 0 1 109.5 60 V62 H61.5 Z" fill="#4B9A2D" fill-opacity="0.55"/>
+      <path d="M60 12 V62 M11 63 H109" stroke="#4B9A2D" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <rect x="52" y="23" width="16" height="30" rx="8" fill="#AE5FB6"/><rect x="52" y="20" width="16" height="30" rx="8" fill="#D58BDB"/>
+      <g clip-path="url(#mouseWheel)"><g class="ridges" stroke="#AE5FB6" stroke-width="2.4" stroke-linecap="round">${[14, 21, 28, 35, 42, 49, 56].map((y) => `<path d="M55.5 ${y} H64.5"/>`).join('')}</g></g>
+      <path d="M24 82 C24 100 30 114 40 122" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="5" stroke-linecap="round" fill="none"/></svg>`;
+    const bl = btn.querySelector('.bl'), br = btn.querySelector('.br'), ridges = btn.querySelector('.ridges');
+    let roll = 0, scrolled = 0, lastLeft = 0, quiet = 0;
+    const press = (right) => {
+      const side = right ? br : bl, now = performance.now();
+      side.classList.add('down'); setTimeout(() => side.classList.remove('down'), 140);
+      const twice = !right && now - lastLeft < 380;
+      lastLeft = right || twice ? 0 : now;
+      sayTo(cap, right ? 'Right click' : twice ? 'Double-click' : 'Click');
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button > 2) return;
+      // A right click, ⌃-click, or a press on the right-hand button (above the seam) is a right click.
+      const r = btn.getBoundingClientRect();
+      const onRight = e.clientX > r.left + r.width / 2 && e.clientY < r.top + r.height * 0.42;
+      press(e.button === 2 || e.ctrlKey || onRight);
     });
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    btn.addEventListener('click', (e) => { if (e.detail === 0) press(false); }); // from the keyboard
+    btn.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      roll = (roll - dy / 6) % 7; scrolled += Math.abs(dy);
+      ridges.setAttribute('transform', `translate(0 ${roll.toFixed(2)})`);
+      sayTo(cap, `Scrolling ${dy > 0 ? 'down' : 'up'}`);
+      clearTimeout(quiet); quiet = setTimeout(() => { sayTo(cap, 'Click it, or scroll on it'); scrolled = 0; }, 1400);
+    }, { passive: false });
   })();
 
   // Grab's claw machine. The claw slides back and forth; click to drop it. It comes up with a file if it was over one.
@@ -4689,6 +4839,35 @@
     paintStock(); grip(0); place();
     if (reduce) return;
     new IntersectionObserver(([e]) => { cancelAnimationFrame(raf); if (e.isIntersecting) { last = performance.now(); raf = requestAnimationFrame(slide); } }).observe(btn);
+  })();
+
+  // Pulse's button. Press it once and it presses itself, 12 times a second, for three seconds.
+  (function () {
+    const toy = document.querySelector('.toy-pulse'); if (!toy) return;
+    const btn = toy.querySelector('.pulse-toy'), cap = toy.querySelector('.toy-cap');
+    btn.innerHTML = `<svg viewBox="0 0 160 132" aria-hidden="true">
+      <rect x="16" y="66" width="128" height="58" rx="18" fill="#140F0E"/><rect x="16" y="60" width="128" height="58" rx="18" fill="#2B2422"/>
+      <g class="cap"><rect x="36" y="44" width="88" height="22" fill="#B5253F"/><ellipse cx="80" cy="66" rx="44" ry="16" fill="#B5253F"/><ellipse cx="80" cy="44" rx="44" ry="16" fill="#E2405F"/><ellipse cx="65" cy="39" rx="14" ry="4.5" fill="#FFFFFF" fill-opacity="0.32"/></g>
+      <rect x="50" y="88" width="60" height="21" rx="7" fill="#140F0E"/><text class="n" x="80" y="104">0</text></svg>`;
+    const n = btn.querySelector('.n'), top = btn.querySelector('.cap');
+    let timer = 0, count = 0;
+    const halt = (done) => {
+      clearInterval(timer); timer = 0;
+      btn.setAttribute('aria-label', 'Start the clicker');
+      sayTo(cap, done ? `${count} clicks in 3 seconds. Again?` : `Stopped at ${count}`);
+    };
+    btn.addEventListener('click', () => {
+      if (timer) { halt(false); return; }
+      count = 0; n.textContent = '0';
+      btn.setAttribute('aria-label', 'Stop the clicker');
+      sayTo(cap, 'Clicking, 12 a second');
+      const t0 = performance.now();
+      timer = setInterval(() => {
+        count++; n.textContent = count;
+        if (!reduce) top.animate([{ transform: 'none' }, { transform: 'translateY(9px)' }, { transform: 'none' }], { duration: 70 });
+        if (performance.now() - t0 >= 3000) halt(true);
+      }, 1000 / 12);
+    });
   })();
 
 </script>

@@ -2691,6 +2691,8 @@ function paneFor(id, clean) {
       canDebug: () => hasTool('debug') && settings.debug.enabled,
       openDebug,
       quitting: () => quitting,
+      // Turns the tool itself on or off, the way its page's button does (Pulse's own key does this).
+      setOn: (on) => { if (hasTool(id)) { setToolOn(id, !!on); settingsWin?.webContents.send('tools:changed', toolList()); } },
     },
     drop: () => {
       for (const ch of handles) ipcMain.removeHandler(ch);
@@ -3092,7 +3094,7 @@ app.whenReady().then(() => {
   settings.tools = [...known, ...TOOL_IDS.filter((id) => !known.some((t) => t.id === id)).map((id) => ({ id, on: true }))];
   writeJSON('settings.json', settings); // save the migrated list (e.g. show/hide moved to the middle, undo/redo added)
   drawings = readJSON('drawings.json', {});
-  // Specks from a click or a draw-key tap that never moved. They used to be saved and sit on the overlay.
+  // Spulses from a click or a draw-key tap that never moved. They used to be saved and sit on the overlay.
   {
     let changed = false;
     const kept = {};

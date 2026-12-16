@@ -1,0 +1,71 @@
+<div class="page" id="pulsePage" data-tool="pulse" hidden>
+  <section>
+    <div class="brand rise" style="--d:0ms">
+      <span class="mark" data-glyph="pulse"></span>
+      Pulse
+      <span class="version"></span>
+    </div>
+    <h1 class="rise" style="--d:60ms">Clicks and keys,<br>on repeat.</h1>
+    <p class="lede rise" style="--d:120ms">Each profile clicks, presses a key, scrolls or types, as fast or as slow as you like. Press its key to start and stop it, or hold the key to run it.</p>
+    <button class="demo-btn rise" style="--d:150ms" id="pulseDemo"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.2v7.6L9.8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Show me how</button>
+
+    <div class="keyrow rise" style="--d:160ms">
+      <div class="keyslot">
+        <button class="keywell" id="pulseMaster" aria-describedby="pulseCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel">Pulse key</span>
+      </div>
+    </div>
+    <p class="caption rise" style="--d:200ms" id="pulseCaption">Turns Pulse on and off. Click to choose a key.</p>
+
+    <div class="collapse access"><div>
+      <div class="callout chunky">
+        <h3>Allow Pane to click for you</h3>
+        <p>Pulse needs it to click, press keys and hear its own keys. Turn on Pane in Privacy &amp; Security › Accessibility. Already on? Remove it and add it again.</p>
+        <button class="pill access-btn">Open Accessibility settings</button>
+      </div>
+    </div></div>
+
+    <div class="power rise" style="--d:240ms">
+      <button class="power-btn" id="pulsePower" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg>
+        <span class="swap" id="pulsePowerText">Turn off</span>
+      </button>
+      <div class="status" id="pulseStatus">
+        <span class="dot"></span><span class="swap" id="pulseStatusText">Checking…</span>
+      </div>
+    </div>
+    <label class="login-line rise" style="--d:280ms"><button class="switch login small" role="switch" aria-checked="false" aria-label="Open at login"></button>Open Pane at login</label>
+    <div class="tips chunky rise" style="--d:330ms" aria-label="Good to know">
+      <span class="tips-tag">Good to know</span>
+      <ul>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></span><span><b>Esc</b> stops everything that’s clicking.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="11" rx="3"/><path d="M9 12.5h6"/></svg></span><span>While Pulse is on, its keys are its own: a profile on <b>Q</b> won’t type q. The Pulse key gives them back.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.6M10 3h4"/></svg></span><span>Started from here or the menu bar, a profile waits <b>3 seconds</b> so you can point where it should click.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card chunky rise" style="--d:90ms" aria-label="Pulse profiles">
+    <div class="head solo">
+      <div>
+        <h2>Profiles</h2>
+        <p>Each one is a clicker of its own, with its own key.</p>
+      </div>
+      <button class="pill pu-new" id="pulseNew">New profile</button>
+    </div>
+    <div class="pu-list" id="pulseList"></div>
+    <div class="rows pu-global">
+      <div class="row">
+        <div><h3>Esc stops clicking</h3><p>Every profile, wherever you are.</p></div>
+        <button class="switch" role="switch" data-flag="esc" aria-label="Esc stops clicking"></button>
+      </div>
+      <div class="row">
+        <div><h3>Show what’s running</h3><p>A label at the top of the screen, with the count.</p></div>
+        <button class="switch" role="switch" data-flag="badge" aria-label="Show what’s running"></button>
+      </div>
+    </div>
+  </section>
+</div>

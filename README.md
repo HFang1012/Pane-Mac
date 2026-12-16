@@ -24,10 +24,11 @@ Pane is a menu-bar app with six tools, and more you can add. Each one opens from
 | **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, ⇧-click) to convert, compress, resize or rename them all at once. | Double-tap right `⌥` |
 | **Debug** | A small panel that scores how your Mac is holding up and offers one-click fixes. | `⌃⌘B` |
 | **Plugin** | Click any app to plug into it, then give it more of your Mac or less: processor, memory and network shares, its own volume up to 200%, boosts, a network of its own, Focus mode, and Keep running for windows that should carry on in the background. | `⌃⌘P` |
-| **Squeak** | Swap the Mac's pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes the Mac's mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` |
+| **Pointer** | Swap the Mac's pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes the Mac's mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` |
 | **Grab** | Opens a wheel of your latest edited and downloaded files. Scroll, click the ones you want, and they ride on your pointer until your next click drops them anywhere you could drag a file. Choose where it looks and in what order. | `⌃⌘G` |
+| **Pulse** | An auto clicker with as many profiles as you like. Each clicks (single, double or triple, any button), presses a key, scrolls or types, at a rate from a thousand a second to once a day, at the pointer or at spots you pick in turn. Add randomness, hold each press, wait before starting, stop after a count or a time. A profile's key can be any key, a combo or a mouse side button; press it to start and stop, or hold it to run. The Pulse key turns the whole tool on and off, and Esc stops everything. | `F6` (per profile) |
 
-Plugin, Squeak and Grab aren't in the app to start with: choose **More** in Pane's tool menu to see how they work and download them.
+Plugin, Pointer, Grab and Pulse aren't in the app to start with: choose **More** in Pane's tool menu to see how they work and download them.
 
 Every key and shortcut can be changed in Pane's settings, and each tool can be turned off on its own. Any tool, including the first six, can also be removed. It unloads, gives its keys back, and waits under **More** until you want it again. Your settings are kept.
 
@@ -77,8 +78,9 @@ npm start
 | `debug*` | Debug's panel and the stats behind it |
 | `tools/` | Tools that are downloaded, one flat folder each (see [Downloadable tools](#downloadable-tools)) |
 | `tools/plugin/` | Plugin's picker, pods and menu; `engine.js` applies each plugin's shares, `proxy.js` gives an app its own network |
-| `tools/mouse/` | Squeak's pointers and page. `state.js` decides which picture shows, `overlay.*` and `player.js` draw it, `library.js` keeps the pictures (`art.js` has the built-in ones), `system.js` is the Mac's mouse settings |
+| `tools/mouse/` | Pointer's pictures and page. `state.js` decides which picture shows, `overlay.*` and `player.js` draw it, `library.js` keeps the pictures (`art.js` has the built-in ones), `system.js` is the Mac's mouse settings |
 | `tools/grab/` | Grab's wheel and page; `native/pane-grab.m` finds the files and carries them |
+| `tools/pulse/` | Pulse's profiles page and its badge; `native/pane-pulse.m` does the clicking and owns its keys |
 | `toolbox.js` | Downloads, checks, runs and unloads those tools |
 | `settings.*`, `switcher.js`, `more.js` | The settings window, the tool switcher, and the More page |
 | `updater.js`, `update.js`, `app-patch.js` | Self-updates and small binary patches |
@@ -90,7 +92,8 @@ npm start
 
 - **Key hook.** `scripts/uiohook.js` patches [`uiohook-napi`](https://github.com/SnosMe/uiohook-napi) so macOS never wakes Pane for mouse movement or scrolling, only keys and clicks. It runs after every install.
 - **Tweak's helper.** `scripts/native.js` builds `native/pane-files` from Swift. It uses Accessibility to find the file under the pointer and AVFoundation to edit video and audio. Plugin uses it too (`pane-files windows`), to see where every window is and to hide apps for Focus mode.
-- **Squeak's pointer.** `native/pane-pointer` hides the Mac's pointer, says where it is, and works out which kind it would be (arrow, hand, text, resize…) from the window server's current cursor, with no permission needed. It puts the pointer back if Pane stops answering. `pane-pointer get` and `set` read and change the Mac's mouse settings. It uses private calls, so check it after a big macOS update.
+- **Pointer's helper.** `native/pane-pointer` hides the Mac's pointer, says where it is, and works out which kind it would be (arrow, hand, text, resize…) from the window server's current cursor, with no permission needed. It puts the pointer back if Pane stops answering. `pane-pointer get` and `set` read and change the Mac's mouse settings. It uses private calls, so check it after a big macOS update.
+- **Pulse's clicker.** `native/pane-pulse` runs each profile on a thread of its own, sleeping to a deadline between beats, and posts the clicks, keys, scrolls and text. An event tap ahead of every app takes the keys bound to profiles (and the Pulse key), so a plain key never types while Pulse is on; everything it posts is marked so it never sets itself off. When Pane goes, every run lets go of what it's holding and stops.
 - **Grab's drag.** `native/pane-grab` starts an ordinary macOS drag and holds the button for you: an event tap turns plain pointer moves into drag moves until your next click lets go. Apps can't tell it from a drag out of Finder.
 
 ### Downloadable tools

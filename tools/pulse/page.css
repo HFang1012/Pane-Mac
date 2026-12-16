@@ -1,0 +1,155 @@
+/* The Pulse page of the settings window. */
+[data-theme="pulse"] .tips .ic { color: var(--accent-ink); }
+/* Point at its name and the pointer sparks. */
+[data-theme="pulse"] .brand .mark svg .sparks { transform-box: fill-box; transform-origin: 100% 100%; }
+[data-theme="pulse"] .brand:hover .mark svg .sparks { animation: pu-spark 520ms var(--bouncy) 360ms both; }
+@keyframes pu-spark { from { transform: scale(0.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { [data-theme="pulse"] .brand:hover .mark svg .sparks { animation: none; } }
+.pu-new { margin-top: 0; }
+
+/* ---------- the list ---------- */
+/* A fixed height that scrolls inside: opening a profile, or adding one, never makes the page (and so the window)
+   taller. The bottom edge fades while there's more below. */
+.pu-list {
+  position: relative; display: grid; align-content: start; gap: 8px; height: 372px; margin: 14px -8px 0; padding: 0 8px 12px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; -webkit-app-region: no-drag;
+}
+.pu-list.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.pu-empty { margin: 4px 0; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.pu-prof { border-radius: 20px; background: var(--well); padding: 9px 12px 10px 9px; transition: background 200ms ease; }
+.pu-prof.open { background: var(--paper); }
+.pu-top { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
+
+/* Start: a crimson button, a dark one with a square while it runs, gold while it counts down. */
+.pu-run {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 3px;
+  background: var(--accent); color: var(--ink); box-shadow: 0 3px 0 var(--accent-lip);
+  transition: transform 200ms var(--bouncy), box-shadow 200ms var(--bouncy), background 200ms ease;
+}
+.pu-run svg { translate: 0.5px 0; }
+.pu-run:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 0 var(--accent-lip); }
+.pu-run:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--accent-lip); }
+.pu-run:disabled { background: var(--edge); box-shadow: 0 3px 0 var(--card-lip); cursor: default; color: var(--ink-2); }
+.pu-run:focus-visible { border-radius: 50%; box-shadow: 0 3px 0 var(--accent-lip), 0 0 0 3px var(--accent-soft); }
+[data-run="run"] .pu-run { background: var(--ink); color: var(--card); box-shadow: 0 3px 0 #140F0E; }
+[data-run="run"] .pu-run svg { translate: 0 0; }
+[data-run="wait"] .pu-run { background: var(--peach); box-shadow: 0 3px 0 var(--peach-lip); }
+.pu-count { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.pu-main { display: grid; min-width: 0; text-align: left; padding: 2px 0; border-radius: 10px; }
+.pu-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pu-sum { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+[data-run="run"] .pu-sum { color: var(--accent-ink); }
+.pu-prof.off .pu-name, .pu-prof.off .pu-trig { opacity: 0.5; }
+
+/* Keycaps, small: the profile's key on its row, and in the key wells. */
+.pu-prof kbd {
+  font: inherit; font-size: 12px; font-weight: 800; color: var(--ink); min-width: 24px; height: 22px; padding: 0 6px;
+  display: inline-grid; place-items: center; border-radius: 7px; background: var(--card); box-shadow: 0 2px 0 var(--accent); margin-bottom: 2px;
+}
+.pu-prof kbd.word { font-size: 11px; }
+.pu-prof kbd + kbd { margin-left: 3px; }
+.pu-prof kbd.pop { animation: pop 520ms var(--bouncy) both; animation-delay: var(--d, 0ms); }
+.pu-trig { display: flex; align-items: center; }
+.pu-trig em { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.pu-top .switch { background: var(--edge); }
+.pu-top .switch[aria-checked="true"] { background: var(--accent); }
+
+/* ---------- the pulse line: a second of the rhythm, a mark per beat ---------- */
+.pu-beat { display: flex; align-items: center; gap: 10px; height: 14px; margin: 7px 2px 0 42px; }
+.pu-beat .ticks { position: relative; flex: 1; height: 100%; }
+.pu-beat .ticks::before { content: ""; position: absolute; left: 0; right: 0; bottom: 1px; height: 2px; border-radius: 1px; background: var(--paper-deep); }
+.pu-prof.open .pu-beat .ticks::before { background: var(--edge); }
+.pu-beat i { position: absolute; bottom: 1px; width: 3px; height: 10px; margin-left: -1.5px; border-radius: 2px; background: var(--edge); transform-origin: 50% 100%; }
+.pu-prof.open .pu-beat i { background: var(--card-lip); }
+.pu-beat.dense i { width: 2px; margin-left: -1px; }
+.pu-beat small { flex: none; font-size: 10.5px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.pu-prof.off .pu-beat { opacity: 0.45; }
+/* Running, each mark lights as its moment comes round: the profile's own rhythm, a second at a time. */
+.pu-beat.going i { animation: pu-lit var(--win) linear infinite; animation-delay: var(--t); }
+@keyframes pu-lit {
+  0% { background: var(--accent); transform: scaleY(1.4); }
+  10% { background: var(--accent); transform: scaleY(1); }
+  45%, 100% { background: var(--edge); transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pu-beat.going i { animation: none; background: var(--accent); }
+}
+[data-run="run"] .pu-beat:not(.going) i { background: var(--accent); }
+
+/* ---------- a profile's settings ---------- */
+.pu-edit { margin: 0 -3px 0 0; }
+.pu-form { display: grid; gap: 7px; padding: 12px 0 2px 42px; }
+.pu-form h4 { margin: 8px 0 -1px; font-size: 12px; font-weight: 800; color: var(--ink-2); }
+.pu-form h4:first-of-type { margin-top: 4px; }
+.pu-form [hidden] { display: none !important; }
+.pu-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 30px; }
+.pu-row h3 { margin: 0; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.pu-row p { margin: 1px 0 0; font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+.pu-row.stack { flex-direction: column; align-items: stretch; gap: 6px; }
+.pu-row > .picks:only-child { flex: 1; }
+.pu-row > .picks:only-child button { flex: 1; padding: 0 6px; }
+.pu-form .picks { background: var(--card); }
+.pu-form .picks button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 2px 0 var(--accent); }
+
+.pu-text, .pu-num, .pu-area, .pu-sel select {
+  border: 0; outline: none; font: inherit; color: var(--ink); background: var(--card); -webkit-app-region: no-drag; user-select: text;
+  transition: box-shadow 180ms ease, background 160ms ease;
+}
+.pu-text { width: 190px; height: 30px; padding: 0 12px; border-radius: 12px; font-size: 13px; font-weight: 700; }
+.pu-num { width: 84px; height: 30px; padding: 0 10px; border-radius: 12px; font-size: 13px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.pu-num::-webkit-inner-spin-button { display: none; }
+.pu-area { width: 100%; resize: none; padding: 9px 12px; border-radius: 14px; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.pu-area::placeholder { color: var(--ink-2); opacity: 0.6; }
+.pu-text:focus, .pu-num:focus, .pu-area:focus, .pu-sel select:focus-visible { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.pu-rate { display: inline-flex; align-items: center; gap: 6px; }
+.pu-sel { position: relative; display: inline-flex; }
+.pu-sel select { appearance: none; height: 30px; padding: 0 28px 0 12px; border-radius: 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.pu-sel svg { position: absolute; right: 10px; top: 10px; pointer-events: none; color: var(--ink-2); }
+.pu-unit { font-size: 12.5px; font-weight: 700; color: var(--ink-2); min-width: 54px; }
+
+.pu-step { display: flex; align-items: center; flex: none; padding: 3px; border-radius: 999px; background: var(--card); }
+.pu-step button { width: 26px; height: 24px; display: grid; place-items: center; border-radius: 999px; transition: transform 220ms var(--bouncy), background 140ms ease; }
+.pu-step button:hover:not(:disabled) { background: var(--well); }
+.pu-step button:active:not(:disabled) { transform: scale(0.8); }
+.pu-step button:disabled { color: var(--edge); cursor: default; }
+.pu-step .val { min-width: 74px; text-align: center; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* A key well, small: shows its keycaps, or asks for a key. */
+.pu-well {
+  min-width: 70px; height: 34px; padding: 0 10px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--card); transition: background 160ms ease, box-shadow 200ms ease, transform 260ms var(--bouncy);
+}
+.pu-well:hover { background: var(--paper-deep); }
+.pu-well:active { transform: scale(0.96); }
+.pu-well .prompt { font-size: 12px; font-weight: 800; color: var(--ink-2); white-space: nowrap; }
+.pu-well kbd { margin-bottom: 0; }
+.pu-well .prompt:not(:only-child) { margin-left: 6px; }
+.pu-well.listening { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.pu-well.listening .prompt { color: var(--accent-ink); animation: pu-breathe 1.2s ease-in-out infinite; }
+@keyframes pu-breathe { 50% { opacity: 0.55; } }
+.pu-keyset { display: inline-flex; align-items: center; gap: 10px; }
+.pu-clear, .pu-del { font-size: 12px; font-weight: 700; color: var(--ink-2); padding: 4px 6px; border-radius: 9px; }
+.pu-clear:hover, .pu-del:hover { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.pu-del.armed { background: var(--accent-soft); color: var(--accent-ink); text-decoration: none; }
+.pu-hint { margin: 0; font-size: 11.5px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
+.pu-hint.warn { color: var(--accent-ink); }
+.pu-note { margin-top: -3px; text-align: right; }
+
+/* Spots, numbered: they're clicked in this order. */
+.pu-spots { display: grid; gap: 8px; }
+.pu-spots > .pill { justify-self: start; margin: 0 0 3px; }
+.pu-spotlist { display: flex; flex-wrap: wrap; gap: 6px; }
+.pu-spot { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 3px 0 5px; border-radius: 10px; background: var(--card); }
+.pu-spot i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 10.5px; font-weight: 800; background: var(--accent-soft); color: var(--accent-ink); }
+.pu-spot b { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pu-spot button { width: 20px; height: 20px; border-radius: 7px; display: grid; place-items: center; color: var(--ink-2); }
+.pu-spot button:hover { background: var(--well); color: var(--ink); }
+
+.pu-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.pu-foot .pill { margin: 0 0 3px; }
+
+/* Settings for all of Pulse, under the list. */
+.pu-global { margin-top: 16px; }
+.pu-global .switch { background: var(--well); }
+.pu-global .switch[aria-checked="true"] { background: var(--accent); }

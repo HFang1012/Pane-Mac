@@ -39,6 +39,10 @@ const ABOUT = {
     text: 'A wheel of the files you last edited or downloaded opens at your pointer. Scroll through them, click the ones you want, and they come along on your pointer. Your next click drops them: in a folder, a message, an upload box, anywhere you could drag a file.',
     needs: 'Accessibility, to carry files on your pointer. Access to the folders you want it to look in.',
   },
+  pulse: {
+    text: 'An auto clicker with as many profiles as you need. Each one clicks, presses a key, scrolls or types, at a rate you set: at the pointer or at spots you pick, a little random if you like, stopping after a count or a time. Press a profile’s key to start and stop it, or hold the key to run it. Esc stops everything, and the Pulse key turns the whole tool on and off.',
+    needs: 'Accessibility, to click and press keys for you, and to hear its own keys.',
+  },
 };
 const board = document.getElementById('board');
 const mcard = document.getElementById('moreCard');
@@ -55,6 +59,10 @@ const isOn = (id) => (id === 'scrawl' ? S.enabled : S[id]?.enabled) !== false;
 const kb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 function opensWith(id) {
   if (id === 'scrawl') return `${S.wheelMode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(S.hotkey)}`;
+  if (id === 'pulse') { // no one key: each profile has its own
+    const k = S.pulse?.profiles.find((p) => p.on && p.trigger)?.trigger;
+    return S.pulse ? (k ? `Press ${k.symbols.join('')}` : 'Start a profile on its page') : 'Press F6';
+  }
   const t = S[id] || Tools.find(id);
   if (id === 'spin') return `${t.mode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(t.key)}`;
   if (t.mode === 'double') return `Tap ${keyText(t.key)} twice`;

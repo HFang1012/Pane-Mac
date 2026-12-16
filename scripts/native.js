@@ -1,7 +1,8 @@
 // Builds Pane's native helpers:
 //   native/pane-files    Tweak's (and Plugin's), from native/pane-files.swift
-//   native/pane-pointer  Squeak's, from native/pane-pointer.m
+//   native/pane-pointer  Pointer's, from native/pane-pointer.m
 //   native/pane-grab     Grab's, from native/pane-grab.m
+//   native/pane-pulse     Pulse's, from native/pane-pulse.m
 //
 //   node scripts/native.js          builds the ones whose source is newer than the binary
 //   node scripts/native.js --force  always builds
@@ -19,6 +20,7 @@ const HELPERS = {
   'pane-files': { src: at('pane-files.swift'), make: (src, out) => ['swiftc', ['-O', '-suppress-warnings', '-target', `${ARCH}-apple-macosx${OLDEST}`, src, '-o', out]] },
   'pane-pointer': { src: at('pane-pointer.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'IOKit', src, '-o', out]] },
   'pane-grab': { src: at('pane-grab.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'ImageIO', '-framework', 'UniformTypeIdentifiers', src, '-o', out]] },
+  'pane-pulse': { src: at('pane-pulse.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'Carbon', src, '-o', out]] },
 };
 
 function buildOne(name, { force = false, quiet = false } = {}) {

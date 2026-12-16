@@ -22,8 +22,8 @@ const later = (ms, fn) => {
 };
 function stopDemo() {
   demoRun++;
-  cursorEl.querySelector('.sq-face')?.remove(); // Squeak's picture, the same way
-  cursorEl.classList.remove('squeak');
+  cursorEl.querySelector('.sq-face')?.remove(); // Pointer's picture, the same way
+  cursorEl.classList.remove('pointing');
   cursorEl.querySelector('.gr-pile')?.remove(); // Grab's files, if it was stopped while carrying them
   demoTimers.forEach(clearTimeout);
   demoTimers = [];
@@ -510,29 +510,31 @@ function playGrab() {
   later(9600, () => play());
 }
 
-// ---------- Squeak: one pointer, five jobs. It changes as it crosses a button, some text, a file and an edge ----------
-const SQUEAKS = (() => {
-  const C = Tools.SQUEAK_COLORS, edge = `stroke="#FFF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke"`;
-  const mouse = (eyes) => `<g transform="rotate(-32)"><path d="M0 26 Q2 35 9 31" fill="none" stroke="#FFF" stroke-width="6" stroke-linecap="round"/><path d="M0 26 Q2 35 9 31" fill="none" stroke="${C.orchid}" stroke-width="3" stroke-linecap="round"/><g fill="${C.green}" ${edge}><circle cx="-7.5" cy="11" r="4.6"/><circle cx="7.5" cy="11" r="4.6"/><path d="M0 0 C5 4 10 11 10 18 C10 25 5 28 0 28 C-5 28 -10 25 -10 18 C-10 11 -5 4 0 0Z"/></g><g fill="${C.orchid}"><circle cx="-7.8" cy="11" r="2.4"/><circle cx="7.8" cy="11" r="2.4"/></g>${eyes}</g>`;
-  const dots = `<g fill="${C.ink}"><circle cx="-3" cy="10" r="1.4"/><circle cx="3" cy="10" r="1.4"/></g>`;
-  const happy = `<path d="M-4.8 10.5q1.7-2.4 3.4 0M1.4 10.5q1.7-2.4 3.4 0" fill="none" stroke="${C.ink}" stroke-width="1.5" stroke-linecap="round"/>`;
+// ---------- Pointer: one picture per job. It changes as it crosses a button, some text, a file and an edge ----------
+const POINTER_ART = (() => {
+  // A chunky green arrow with a white edge, the way a picture of your own would sit over the Mac's: tipped with an
+  // orchid ring when it's over something to click, and carrying a file when it drags.
+  const C = Tools.POINTER_COLORS, edge = `stroke="#FFF" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke"`;
+  const arrow = (extra = '') => `<path d="M0 0 L0 25 L6.6 19 L11 28.6 L15.6 26.6 L11.4 17.4 L19.6 17 Z" fill="${C.green}" ${edge}/><path d="M3 7 L3 15" stroke="#FFF" stroke-opacity="0.5" stroke-width="2" stroke-linecap="round"/>${extra}`;
   return {
-    normal: mouse(dots), select: mouse(happy), drag: mouse(happy),
+    normal: arrow(),
+    select: arrow(`<circle r="7" fill="none" stroke="${C.orchid}" stroke-width="2.6"/>`),
+    drag: arrow(`<rect x="12" y="22" width="13" height="16" rx="3" fill="${C.orchid}" ${edge}/>`),
     text: `<g fill="none" stroke-linecap="round"><path d="M-5-13Q0-13 0-9V9Q0 13-5 13M5-13Q0-13 0-9V9Q0 13 5 13" stroke="#FFF" stroke-width="7"/><path d="M-5-13Q0-13 0-9V9Q0 13-5 13M5-13Q0-13 0-9V9Q0 13 5 13" stroke="${C.greenLip}" stroke-width="3.6"/></g><circle r="3.6" fill="${C.orchid}" stroke="#FFF" stroke-width="1.4"/>`,
     resize: `<path d="M-17 0l9-8v5H8v-5l9 8-9 8V3H-8v5z" fill="${C.green}" ${edge}/><circle r="3" fill="${C.orchid}"/>`,
   };
 })();
 function playMouse() {
   const { W, H } = resetStage();
-  const o = openKeys({ mode: 'shortcut', keys: (S.mouse || Tools.find('mouse')).keys }, 'Squeak keys');
+  const o = openKeys({ mode: 'shortcut', keys: (S.mouse || Tools.find('mouse')).keys }, 'Pointer keys');
   setKeys(o.keys);
   const total = 4;
-  cursorEl.classList.add('squeak');
+  cursorEl.classList.add('pointing');
   let face = cursorEl.querySelector('.sq-face');
   if (!face) { face = document.createElement('span'); face.className = 'sq-face'; cursorEl.append(face); }
   const wear = (st) => {
-    face.innerHTML = st ? `<svg width="1" height="1" overflow="visible">${SQUEAKS[st]}</svg>` : '';
-    cursorEl.classList.toggle('squeak', !!st);
+    face.innerHTML = st ? `<svg width="1" height="1" overflow="visible">${POINTER_ART[st]}</svg>` : '';
+    cursorEl.classList.toggle('pointing', !!st);
     if (st) face.animate([{ scale: 0.7 }, { scale: 1 }], { duration: 360, easing: BOUNCY });
   };
   wear(null);
@@ -542,7 +544,7 @@ function playMouse() {
   const go = (p, ms) => moveCursor(p.x, p.y, ms);
   const ok = spot(win.querySelector('b'), 0.5, 0.5), text = spot(win.querySelector('p'), 0.6, 0.5);
   placeCursor(W * 0.2, H * 0.78);
-  say(0, total, 'Squeak swaps the Mac’s pointer for a picture.');
+  say(0, total, 'Pointer swaps the Mac’s arrow for a picture of your own.');
   later(900, () => wear('normal'));
   later(1900, () => { say(1, total, 'Each job has its own picture. You can change every one.'); go(ok, 700); });
   later(2450, () => wear('select'));
@@ -560,7 +562,46 @@ function playMouse() {
   later(12600, () => play());
 }
 
-const PLAYERS = { mouse: playMouse, grab: playGrab, plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
+// ---------- Pulse: point, press the profile's key, it clicks away; press again to stop ----------
+function playPulse() {
+  const { W, H } = resetStage();
+  const p = S.pulse?.profiles.find((x) => x.on && x.trigger) || null;
+  const sym = p ? p.trigger.symbols : ['F6'], name = p?.name || 'Clicker';
+  setKeys(sym.map((s, i) => ({ id: `k${i}`, sym: s, label: i === sym.length - 1 ? `${name} key` : '' })));
+  const ids = sym.map((_, i) => `k${i}`);
+  const total = 3;
+  const win = add('<div class="pu-dwin"><b>Clicks</b><button class="pu-dtarget"><span>0</span></button></div>', W * 0.3, H * 0.1);
+  const tgt = win.querySelector('.pu-dtarget'), num = tgt.querySelector('span');
+  const c = () => ({ x: win.offsetLeft + tgt.offsetLeft + tgt.offsetWidth / 2, y: win.offsetTop + tgt.offsetTop + tgt.offsetHeight / 2 });
+  let tag = null, n = 0;
+  placeCursor(W * 0.12, H * 0.8);
+  say(0, total, `Point at what to click, and press ${sym.join('')}.`);
+  later(300, () => { const q = c(); moveCursor(q.x - 4, q.y + 2, 800); });
+  later(1500, () => press(ids, true));
+  later(1720, () => press(ids, false));
+  // A click: the button dips, the count goes up, and a ring spreads from the pointer.
+  const tap = () => {
+    n++;
+    num.textContent = n;
+    tgt.animate([{ transform: 'translateY(3px)' }, { transform: 'none' }], { duration: 110, easing: 'ease-out' });
+    const q = c();
+    const ring = add('<i class="pu-dring"></i>', q.x - 4, q.y + 2);
+    setTimeout(() => ring.remove(), 420);
+    if (tag) tag.querySelector('em').textContent = `${n}`;
+  };
+  later(1750, () => {
+    say(1, total, 'Pulse clicks for you, at the rate you set.');
+    tag = add(`<div class="pu-dtag"><i></i><b></b><em>0</em></div>`, W / 2 - 80, 8);
+    tag.querySelector('b').textContent = name;
+  });
+  for (let i = 0; i < 34; i++) later(1800 + i * 110, tap);
+  later(5400, () => say(2, total, `Press ${sym.join('')} again to stop. Esc stops everything.`));
+  later(5600, () => press(ids, true));
+  later(5820, () => { press(ids, false); out(tag); tag = null; });
+  later(8800, () => play());
+}
+
+const PLAYERS = { mouse: playMouse, grab: playGrab, pulse: playPulse, plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
 function play() {
   stopDemo();
   layer.innerHTML = '';

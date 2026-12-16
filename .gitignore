@@ -16,3 +16,4 @@ build/
 native/pane-files
 native/pane-pointer
 native/pane-grab
+native/pane-pulse

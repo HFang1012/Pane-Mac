@@ -152,7 +152,7 @@
   --peach-lip: #DDB548;
 }
 
-/* Squeak's theme: hay paper, meadow green, and an orchid tail. */
+/* Pointer's theme: hay paper, a meadow-green mouse (the device), and an orchid scroll wheel and cord. */
 [data-theme="mouse"] {
   --paper: #ECEBD6;
   --paper-deep: #DDDCC0;
@@ -168,6 +168,25 @@
   --accent-ink: #35751B;
   --peach: #D58BDB;     /* the tail */
   --peach-lip: #AE5FB6;
+}
+
+/* Pulse's theme: a signal on a warm device. Sand paper, graphite ink, a crimson pulse, and amber for the sparks
+   where it clicks. */
+[data-theme="pulse"] {
+  --paper: #F3E4D4;
+  --paper-deep: #E8D2BD;
+  --card: #FFFAF4;
+  --card-lip: #EBD7C3;
+  --well: #F8EDE1;
+  --edge: #DEC5AE;
+  --ink: #2B2422;
+  --ink-2: #77665C;
+  --accent: #E2405F;
+  --accent-lip: #B5253F;
+  --accent-soft: #FBDCE1;
+  --accent-ink: #A11C36;
+  --peach: #F4C04E;     /* amber: sparks */
+  --peach-lip: #D39B1E;
 }
 
 /* More's theme: a workshop. Concrete-grey paper, gunmetal ink, tool-handle orange, and the board's enamel blue. */

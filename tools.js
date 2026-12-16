@@ -12,14 +12,16 @@
   const TW = { ink: '#1B1D3A', inkLip: '#0C0D1F', cobalt: '#8192FF', cobaltLip: '#5567E3', lime: '#CDEB5A', limeLip: '#9CBD27' };
   // Debug: an outline bug in tomato red with near-black legs, and leaf green for "all good".
   const DB = { ink: '#2A1F24', inkLip: '#140E11', red: '#F25C54', redLip: '#C93A36', leaf: '#8CCB7E', leafLip: '#5FA552' };
-  // Plugin: a power plug. A turquoise body (the current is on), aubergine prongs, and a raspberry cord: the
-  // raspberry is boost and overdrive everywhere in Plugin.
+  // Plugin: a power plug. A turquoise body (the current is on) and aubergine prongs; raspberry is boost and
+  // overdrive everywhere in Plugin.
   const PL = { ink: '#241F2E', inkLip: '#110E17', teal: '#3FCDBF', tealLip: '#1FA295', rasp: '#F2668B', raspLip: '#CC4069' };
-  // Grab: a claw machine. An orchid claw, aubergine metal, and a butter-yellow file in its grip.
+  // Grab: a claw. An orchid claw, an aubergine cap, and a butter-yellow file in its grip.
   const GR = { ink: '#2E1B33', inkLip: '#180B1C', orchid: '#D98BE8', orchidLip: '#AE58C2', butter: '#FFE08A', butterLip: '#DDB548' };
   // More: a workshop. Tool-handle orange, and the enamel blue of the board the tools hang on.
-  // Squeak: a computer mouse that's also a mouse. A pebble of meadow green, two ears for buttons, an orchid tail.
+  // Pointer: a computer mouse. A meadow-green body and an orchid scroll wheel.
   const SQ = { ink: '#28291B', green: '#6CC04A', greenLip: '#4B9A2D', orchid: '#D58BDB', orchidLip: '#AE5FB6' };
+  // Pulse: a crimson pointer clicking on its own, amber sparks off its tip.
+  const PU = { ink: '#2B2422', inkLip: '#140F0E', red: '#E2405F', redLip: '#B5253F', amber: '#F4C04E', amberLip: '#D39B1E' };
   const MO = { ink: '#25303A', inkLip: '#10171D', orange: '#FF8F3A', orangeLip: '#D96C17', steel: '#DCE7EF', steelLip: '#8FAABD' };
 
   // Chunky glyphs: a flat shape over a darker copy of itself, nudged down (the "lip").
@@ -87,39 +89,41 @@
       },
     },
   };
-  // Plugin: a plug lying on its side, prongs out to the right, its cord curling away behind it.
+  // Plugin: a plug on its side, prongs out to the right.
   GLYPHS.plugin = {
     viewBox: '0 0 60 44',
     body: () => {
-      const cord = '<path class="cord" d="M19 27 Q5 27 7 35.5 Q9 42 19 39.5" fill="none" stroke-width="4.6" stroke-linecap="round"/>';
-      const prongs = '<g class="prongs"><rect x="41" y="14" width="13" height="4.6" rx="2.3" stroke="none"/><rect x="41" y="25.4" width="13" height="4.6" rx="2.3" stroke="none"/></g>';
-      const collar = '<rect x="36" y="11.5" width="6.5" height="21" rx="2.6" stroke="none"/>';
-      const body = '<rect x="16" y="7" width="23" height="30" rx="9" stroke="none"/>';
-      return lip(cord, PL.rasp, PL.raspLip, 2) + lip(prongs, PL.ink, PL.inkLip, 1.6) + lip(collar, PL.ink, PL.inkLip, 2) + lip(body, PL.teal, PL.tealLip, 3) +
-        `<circle class="led" cx="24" cy="15" r="2.8" fill="#FFFFFF" fill-opacity="0.85"/>`;
+      const prongs = '<g class="prongs"><rect x="36" y="13" width="16" height="5" rx="2.5" stroke="none"/><rect x="36" y="26" width="16" height="5" rx="2.5" stroke="none"/></g>';
+      const body = '<rect x="9" y="7" width="30" height="30" rx="10" stroke="none"/>';
+      return lip(prongs, PL.ink, PL.inkLip, 1.8) + lip(body, PL.teal, PL.tealLip, 3);
     },
   };
-  // Grab: a claw on its cable, closed around a file.
+  // Grab: a claw closed around a file.
   GLYPHS.grab = {
     viewBox: '0 0 60 44',
     body: () => {
-      const cable = '<path d="M30 1 V8" fill="none" stroke-width="4" stroke-linecap="round"/>';
-      const page = '<rect class="prize" x="21" y="17" width="18" height="22" rx="4.5" stroke="none"/>';
-      const lines = `<g class="prize" stroke="${GR.ink}" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.8"><path d="M26 25h8"/><path d="M26 31h5"/></g>`;
-      const arms = '<g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="arm l" d="M24 12 Q9 15 12 28 L20 34"/><path class="arm r" d="M36 12 Q51 15 48 28 L40 34"/></g>';
-      const cap = '<rect x="20" y="6" width="20" height="9" rx="4.5" stroke="none"/>';
-      return lip(cable, GR.ink, GR.inkLip, 1.5) + lip(page, GR.butter, GR.butterLip, 3) + lines + lip(arms, GR.orchid, GR.orchidLip, 2.6) + lip(cap, GR.ink, GR.inkLip, 2.2);
+      const page = '<rect class="prize" x="21" y="18" width="18" height="22" rx="4.5" stroke="none"/>';
+      const arms = '<g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path class="arm l" d="M25 7 Q9 10 12 25 L20 33"/><path class="arm r" d="M35 7 Q51 10 48 25 L40 33"/></g>';
+      const cap = '<rect x="23" y="1" width="14" height="9" rx="4.5" stroke="none"/>';
+      return lip(page, GR.butter, GR.butterLip, 3) + lip(arms, GR.orchid, GR.orchidLip, 2.6) + lip(cap, GR.ink, GR.inkLip, 2.2);
     },
   };
-  // Squeak: a mouse's face, round ears up, and a tail curling off beside it like a cord.
+  // Pointer: a computer mouse from above, and its scroll wheel.
   GLYPHS.mouse = {
     viewBox: '0 0 60 44',
     body: () => {
-      const tail = '<path class="tail" d="M36 36 Q50 42 53 31 Q55 23 48 20" fill="none" stroke-width="4.2" stroke-linecap="round"/>';
-      const ears = '<circle cx="13" cy="12.5" r="9" stroke="none"/><circle cx="37" cy="12.5" r="9" stroke="none"/>';
-      const face = '<path d="M25 11 C35 11 41 17 41 24 C41 31 32 40 25 40 C18 40 9 31 9 24 C9 17 15 11 25 11 Z" stroke="none"/>';
-      return lip(tail, SQ.orchid, SQ.orchidLip, 2) + lip(ears, SQ.green, SQ.greenLip, 2.5) + `<g fill="${SQ.orchid}"><circle cx="12.5" cy="11.5" r="4.8"/><circle cx="37.5" cy="11.5" r="4.8"/></g>` + lip(face, SQ.green, SQ.greenLip, 3) +
-        `<g fill="${SQ.ink}"><circle cx="18.5" cy="24" r="2.5"/><circle cx="31.5" cy="24" r="2.5"/></g><ellipse cx="25" cy="33.5" rx="3.6" ry="2.8" fill="${SQ.orchid}"/>`;
+      const body = '<rect x="17" y="4" width="26" height="36" rx="13" stroke="none"/>';
+      const wheel = '<rect class="tail" x="27.25" y="10" width="5.5" height="10" rx="2.75" stroke="none"/>';
+      return lip(body, SQ.green, SQ.greenLip, 3) + lip(wheel, SQ.orchid, SQ.orchidLip, 1.4);
+    },
+  };
+  // Pulse: a pointer clicking, sparks off its tip.
+  GLYPHS.pulse = {
+    viewBox: '0 0 60 44',
+    body: () => {
+      const sparks = '<g class="sparks" fill="none" stroke-width="3.4" stroke-linecap="round"><path d="M19 13 L13.5 14"/><path d="M20.5 7 L16.5 3"/><path d="M27 5 L27.5 0.5"/></g>';
+      const arrow = '<path d="M26 10 L26 40 L32.6 33.8 L37.2 43 L42.6 40.6 L38 31.6 L47 31.2 Z" stroke-width="2" stroke-linejoin="round"/>';
+      return lip(sparks, PU.amber, PU.amberLip, 1.4) + lip(arrow, PU.red, PU.redLip, 2.6);
     },
   };
   // More: a toolbox, shut, with its latch.
@@ -150,8 +154,9 @@
     // Not `builtin`: these are downloaded from GitHub on the More page (toolbox.js). Their code is in tools/<id>/.
     // `keys` is what they open with to start, for the demo you see before you have one.
     { id: 'plugin', name: 'Plugin', blurb: 'Give an app more of your Mac, or less.', theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: { symbols: ['⌃', '⌘', 'P'], name: 'Control Command P' } },
-    { id: 'mouse', name: 'Squeak', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: { symbols: ['⌃', '⌘', 'M'], name: 'Control Command M' } },
+    { id: 'mouse', name: 'Pointer', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: { symbols: ['⌃', '⌘', 'M'], name: 'Control Command M' } },
     { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: { symbols: ['⌃', '⌘', 'G'], name: 'Control Command G' } },
+    { id: 'pulse', name: 'Pulse', blurb: 'Clicks and keys, on repeat.', theme: 'pulse', bg: '#F3E4D4', source: 'tools/pulse/', keys: { symbols: ['F6'], name: 'F6' } },
   ];
   // The last thing in the tool menu: where tools are added and taken out.
   const MORE = { id: 'more', name: 'More', blurb: 'Add or remove tools.', theme: 'more', bg: '#E7E5E0' };
@@ -217,7 +222,7 @@
 
   const DEFAULT_MESSAGE = 'I’m away from my computer right now.';
 
-  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL, GRAB_COLORS: GR, SQUEAK_COLORS: SQ };
+  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL, GRAB_COLORS: GR, POINTER_COLORS: SQ, PULSE_COLORS: PU };
   if (typeof window !== 'undefined') window.Tools = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

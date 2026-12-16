@@ -980,9 +980,9 @@
   .pl-rail s.on { background: var(--accent); }
   .pl-rail s.b { margin-left: 1px; }
   .pl-rail s.b.on { background: var(--peach); }
-  /* Squeak's demo: its pointer stands in for the Mac's, over a window with something for every job. */
+  /* Pointer's demo: its pointer stands in for the Mac's, over a window with something for every job. */
   [data-theme="mouse"] .stage { --stage-bg: linear-gradient(135deg, #C9DDBB, #ECEBD6 55%, #E9D3EC); --win: #FFFFFF; --bar: #EEEEDF; --line: #DFDEC6; --dark: #34402E; }
-  .stage .cursor.squeak .arrow { opacity: 0; transition: none; }
+  .stage .cursor.pointing .arrow { opacity: 0; transition: none; }
   .sq-face { position: absolute; left: 0; top: 0; line-height: 0; transform-origin: 0 0; }
   .sq-win { position: absolute; width: 42%; height: 66%; border-radius: 12px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip), 0 12px 24px -8px rgba(40, 41, 27, 0.35); transition: width 700ms cubic-bezier(.45,.05,.25,1); }
   .sq-win::before { content: ""; position: absolute; inset: 0 0 auto; height: 15px; border-radius: 12px 12px 0 0; background: var(--bar); }
@@ -1012,6 +1012,18 @@
   .gr-zone { position: absolute; right: 7%; top: 30%; width: 34%; height: 38%; display: grid; place-items: center; border-radius: 12px; border: 2px dashed var(--edge); background: var(--card); color: var(--ink-2); font-size: 11px; font-weight: 800; transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
   .gr-zone.over { background: var(--accent-soft); border-color: var(--accent-lip); color: var(--accent-ink); }
   .gr-zone.got { border-style: solid; }
+  /* Pulse's demo: a window with a button that counts its clicks, and the badge at the top while it runs. */
+  [data-theme="pulse"] .stage { --stage-bg: linear-gradient(135deg, #EFD3C4, #F3E4D4 55%, #F6E7BE); --win: #FFFFFF; --bar: #F6ECE2; --line: #E8D2BD; --dark: #3A2E2A; }
+  .pu-dwin { position: absolute; width: 40%; height: 62%; border-radius: 12px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip), 0 12px 24px -8px rgba(43, 36, 34, 0.35); display: grid; place-items: center; align-content: center; gap: 8px; }
+  .pu-dwin::before { content: ""; position: absolute; inset: 0 0 auto; height: 15px; border-radius: 12px 12px 0 0; background: var(--bar); }
+  .pu-dwin b { font-size: 11px; font-weight: 800; color: var(--ink-2); }
+  .pu-dtarget { width: 64px; height: 64px; border-radius: 50%; background: var(--peach); box-shadow: 0 4px 0 var(--peach-lip); display: grid; place-items: center; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .pu-dring { position: absolute; width: 0; height: 0; pointer-events: none; }
+  .pu-dring::after { content: ""; position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--accent); animation: pu-dring 400ms ease-out forwards; }
+  @keyframes pu-dring { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+  .pu-dtag { position: absolute; width: 160px; height: 28px; padding: 0 12px; border-radius: 14px; display: flex; align-items: center; gap: 7px; background: var(--card); box-shadow: 0 3px 0 var(--card-lip); font-size: 11px; font-weight: 800; animation: dl-pop 380ms var(--bouncy) both; }
+  .pu-dtag i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); }
+  .pu-dtag em { margin-left: auto; font-style: normal; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
   /* ---------- More: the board the tools hang on ---------- */
   /* A workshop's shadow board: enamelled steel with peg holes. What's missing leaves its shape painted there. */

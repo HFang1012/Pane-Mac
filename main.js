@@ -2856,40 +2856,7 @@ function createSettings() {
     binding = false;
     settingsWin.hide();
   });
-  // Every other Pane window is a panel on every Space; this is the one that stays on a single Space. macOS
-  // ("When switching to an application, switch to a Space with open windows for the application") swipes you
-  // over to it whenever Pane comes forward, even by accident: landing on an empty desktop, Spotify handing
-  // the front back after Spin, an editor closing. So once you've left Pane for another app, it steps out of
-  // the way. The Dock icon, the Pane menu or ⌘-Tab bring it back, on the Space you're on.
-  settingsWin.on('blur', () => {
-    setTimeout(() => {
-      if (!settingsWin || settingsWin.isDestroyed() || !settingsWin.isVisible() || settingsWin.isFocused()) return;
-      if (BrowserWindow.getFocusedWindow()) return; // another Pane window (an editor, a note) has it
-      frontApp().then((id) => {
-        // Still Pane in front (a file dialog, say): stay. Only park once another app really has the front.
-        if (!id || Music.isSelf(id) || settingsWin.isDestroyed() || settingsWin.isFocused()) return;
-        binding = false;
-        settingsWin.hide();
-        settingsParked = true;
-      });
-    }, 150);
-  });
-  settingsWin.on('show', () => { settingsParked = false; });
 }
-// The settings window stepped aside when you left Pane (see createSettings). ⌘-Tab back to Pane shows it
-// again; Pane coming forward any other way (no ⌘ just let go) leaves it put away, so nothing swipes you.
-let settingsParked = false;
-let metaUpAt = 0;
-uIOhook.on('keyup', (e) => { if (e.keycode === UiohookKey.Meta || e.keycode === UiohookKey.MetaRight) metaUpAt = Date.now(); });
-app.on('did-become-active', () => {
-  if (!settingsParked) return;
-  // ⌘-Tab lands as ⌘ is let go, and that key-up can reach Pane a moment either side of this.
-  setTimeout(() => {
-    if (!settingsParked || Date.now() - metaUpAt > 700 || BrowserWindow.getFocusedWindow() || !settingsWin || settingsWin.isDestroyed()) return;
-    settingsWin.show(); settingsWin.focus();
-  }, 120);
-});
-
 const trusted = () => systemPreferences.isTrustedAccessibilityClient(false);
 
 // ---------- IPC ----------

@@ -1,4 +1,4 @@
-// The three pointers Squeak comes with. Each has a picture for every state, drawn here as SVG so they stay sharp
+// The three pointers Pointer comes with. Each has a picture for every state, drawn here as SVG so they stay sharp
 // at any size. `hot` is the spot that clicks, in the picture's own units; `box` is how many units wide and tall the
 // picture is, and `size` how many points that is on screen.
 //

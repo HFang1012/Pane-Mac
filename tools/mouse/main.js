@@ -1,4 +1,4 @@
-// Squeak: your own mouse pointer, and how your mouse behaves. This is the tool's main-process half; Pane
+// Pointer: your own mouse pointer, and how your mouse behaves. This is the tool's main-process half; Pane
 // (toolbox.js) downloads it, runs it, and hands start() the parts of Pane it may use.
 //
 // The pointer. native/pane-pointer hides the Mac's pointer and says where it is and what it would look like right
@@ -164,7 +164,7 @@ function start(pane) {
     child.on('exit', fell);
   }
   function trouble() {
-    problem = 'Squeak lost its hold on the pointer, so the Mac’s own is showing. Turn Squeak off and on to try again.';
+    problem = 'Pointer couldn’t keep your picture on screen, so the Mac’s own pointer is showing. Turn Pointer off and on to try again.';
     tellPage();
   }
   // Closing its input makes it put the pointer back and quit.
@@ -325,11 +325,11 @@ function start(pane) {
         ...lib.list().map((x) => ({ label: x.name, type: 'radio', checked: S().showing && x.id === lib.active, click: () => use(x.id) })),
       ],
     }],
-    note: () => (Object.keys(system.before).length ? 'Your mouse settings go back to how they were before Squeak. Your pointers are kept.' : 'The Mac’s own pointer comes back. Yours are kept for next time.'),
+    note: () => (Object.keys(system.before).length ? 'Your mouse settings go back to how they were before Pointer. Your pointers are kept.' : 'The Mac’s own pointer comes back. Yours are kept for next time.'),
     // The Mac's settings first: if they won't go back, say so rather than leave them changed with nothing to fix them.
     async leave() {
       const r = await system.restore({ onlyMine: true });
-      return r || !Object.keys(system.before).length ? { ok: true } : { ok: false, message: 'Your mouse settings couldn’t be put back, so Squeak is still here. Try again.' };
+      return r || !Object.keys(system.before).length ? { ok: true } : { ok: false, message: 'Your mouse settings couldn’t be put back, so Pointer is still here. Try again.' };
     },
     stop: letGo,
     quit: letGo,

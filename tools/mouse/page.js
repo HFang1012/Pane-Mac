@@ -1,10 +1,10 @@
-// The Squeak page of the settings window, loaded when Squeak is downloaded and dropped when it's removed
+// The Pointer page of the settings window, loaded when Pointer is downloaded and dropped when it's removed
 // (toolPage in switcher.js). Two halves share the card: your pointers, and the Mac's own mouse settings. A click
 // on one of the mat's patches opens the editor for that job's picture, in a popup over the window.
 toolPage('mouse', (tool) => {
   const el = (id) => document.getElementById(id);
   const page = el('mousePage'), box = el('mouseEdit');
-  const off = new AbortController(); // lets go of the window when Squeak is removed
+  const off = new AbortController(); // lets go of the window when Pointer is removed
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
   const round = (n, p = 0) => Number(n.toFixed(p));
   const copy = (x) => JSON.parse(JSON.stringify(x));

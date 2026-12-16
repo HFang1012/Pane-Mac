@@ -1,5 +1,5 @@
-// Your pointers: the three Squeak comes with (art.js), what you've changed about them, and the ones you made.
-// Kept in mouse-pointers.json, with the pictures you added in mouse-pointers/. Both stay if you remove Squeak.
+// Your pointers: the three Pointer comes with (art.js), what you've changed about them, and the ones you made.
+// Kept in mouse-pointers.json, with the pictures you added in mouse-pointers/. Both stay if you remove Pointer.
 //
 // A pointer has a name and a look for each state (state.js):
 //   { use, file, kind, ratio, s }
@@ -177,7 +177,7 @@ class Library {
     const label = path.basename(String(from || name || 'Pasted.png'));
     const ext = path.extname(label).slice(1).toLowerCase();
     if (ext === 'ani') throw new Error('Animated Windows pointers (.ani) can’t be opened. Save it as a GIF and add that.');
-    if (![...IMAGES, ...VIDEOS, ...CONVERTED].includes(ext)) throw new Error(`${label} isn’t a picture Squeak can open. Try a PNG, GIF, SVG, CUR, HEIC or MP4.`);
+    if (![...IMAGES, ...VIDEOS, ...CONVERTED].includes(ext)) throw new Error(`${label} isn’t a picture Pointer can open. Try a PNG, GIF, SVG, CUR, HEIC or MP4.`);
     const size = from ? (await fs.promises.stat(from).catch(() => null))?.size : bytes?.byteLength;
     if (size == null) throw new Error(`${label} couldn’t be read. Check that it’s still there.`);
     if (!size) throw new Error(`${label} is empty.`);
@@ -197,7 +197,7 @@ class Library {
     const hot = ext === 'cur' ? cursorHotspot(fs.readFileSync(path.join(this.dir, file))) : null;
     return { file, kind: VIDEOS.includes(ext) ? 'video' : 'image', name: path.basename(label, path.extname(label)).slice(0, 30) || 'My pointer', hot };
   }
-  // Throws away pictures no pointer uses any more. Only when Squeak starts, so Undo can always find its picture.
+  // Throws away pictures no pointer uses any more. Only when Pointer starts, so Undo can always find its picture.
   tidy() {
     const used = new Set([...this.made.map((m) => m.states), ...Object.values(this.changed)].flatMap((states) => Object.values(states).map((v) => v.file)));
     let names = [];

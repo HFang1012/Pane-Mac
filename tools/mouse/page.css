@@ -1,8 +1,8 @@
-/* The Squeak page of the settings window, and its editor. */
+/* The Pointer page of the settings window, and its editor. */
 [data-theme="mouse"] .card { --r: 26px; }
 [data-theme="mouse"] .tips { --r: 22px; }
-[data-theme="mouse"] .brand .mark svg .tail { transform-box: fill-box; transform-origin: 0 100%; transition: transform 420ms var(--bouncy); }
-[data-theme="mouse"] .brand:hover .mark svg .tail { transform: rotate(14deg); }
+[data-theme="mouse"] .brand .mark svg .tail { transition: transform 420ms var(--bouncy); }
+[data-theme="mouse"] .brand:hover .mark svg .tail { transform: translateY(3px); }
 [data-theme="mouse"] .tips .ic { color: var(--accent-ink); }
 #mousePage [hidden] { display: none; }
 #mousePage button:focus-visible, #mousePage input:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; box-shadow: none; }

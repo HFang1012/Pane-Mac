@@ -1,8 +1,8 @@
 // The Mac's own mouse settings, read and changed through native/pane-pointer. They're the same settings System
 // Settings has, so they work everywhere and stay after Pane quits.
 //
-// The first time Squeak changes one, it writes down how it was (mouse-before.json), so it can be put back: by the
-// button on the page, or when Squeak is removed.
+// The first time Pointer changes one, it writes down how it was (mouse-before.json), so it can be put back: by the
+// button on the page, or when Pointer is removed.
 const { execFile } = require('child_process');
 
 const KEYS = ['speed', 'linear', 'scroll', 'natural', 'dbl', 'track', 'size', 'jump'];
@@ -14,7 +14,7 @@ class System {
     this.write = write;
     const saved = read() || {};
     this.before = saved.before && typeof saved.before === 'object' ? saved.before : {}; // key -> { v, set } as it was
-    this.mine = saved.mine && typeof saved.mine === 'object' ? saved.mine : {}; // key -> what Squeak set, null for macOS's default
+    this.mine = saved.mine && typeof saved.mine === 'object' ? saved.mine : {}; // key -> what Pointer set, null for macOS's default
     this.now = null;
     this.waiting = null; // changes asked for while one is being made
     this.line = Promise.resolve();
@@ -56,7 +56,7 @@ class System {
     });
   }
   resetAll() { return this.set(Object.fromEntries(KEYS.map((k) => [k, null]))); }
-  // Back to how it all was before Squeak. A setting you've since changed yourself, in System Settings, is left as
+  // Back to how it all was before Pointer. A setting you've since changed yourself, in System Settings, is left as
   // you have it when `onlyMine`.
   restore({ onlyMine = false } = {}) {
     return this.inLine(async () => {

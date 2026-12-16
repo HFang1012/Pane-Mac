@@ -23,12 +23,15 @@ permissions:
   contents: write # to create the release and upload Pane.dmg
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}-${{ github.event.inputs.runner || 'macos-15' }}
+  group: release-${{ github.event.inputs.tag || github.ref_name }}-${{ github.event.inputs.runner || 'macos-26' }}
   cancel-in-progress: false
 
 jobs:
   release:
-    runs-on: ${{ github.event.inputs.runner || 'macos-15' }} # Apple silicon, matching the Macs Pane is built for
+    # Apple silicon, matching the Macs Pane is built for. A pushed tag builds on macos-26: since 1.5.40 GitHub has
+    # often had no macos-15 Mac free, and the run gave up after 15 minutes without starting. To build on the
+    # other one, run this by hand from the Actions tab and pick it.
+    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:

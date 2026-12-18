@@ -35,7 +35,11 @@ function openSwitcher() {
   switchMenu.classList.add('open');
   document.body.classList.add('menu-open');
   switchBtn.setAttribute('aria-expanded', 'true');
-  (items().find((b) => b.dataset.tool === currentPage) || items()[0]).focus({ preventScroll: true });
+  const pick = items().find((b) => b.dataset.tool === currentPage) || items()[0];
+  pick.focus({ preventScroll: true });
+  // In a short window the menu scrolls: bring the open tool into view inside it, without moving the page.
+  switchMenu.scrollTop = 0;
+  if (pick.offsetTop + pick.offsetHeight > switchMenu.clientHeight) switchMenu.scrollTop = pick.offsetTop + pick.offsetHeight - switchMenu.clientHeight + 8;
 }
 function closeSwitcher(refocus = false) {
   if (!switchMenu.classList.contains('open')) return;

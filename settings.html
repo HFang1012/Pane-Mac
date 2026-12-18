@@ -270,6 +270,9 @@
     background: var(--card); box-shadow: 0 6px 0 var(--card-lip), 0 22px 44px rgba(43, 39, 51, 0.18);
     transform-origin: calc(100% - 30px) -6px; opacity: 0; scale: 0.7; pointer-events: none;
     transition: opacity 140ms ease, scale 360ms var(--bouncy);
+    /* Never taller than the window below it (it starts 51px down, and keeps 16px clear of the bottom):
+       past that the list scrolls, and the scroll stays in the menu rather than moving the page behind. */
+    max-height: calc(100vh - 67px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   }
   .switch-menu.open { opacity: 1; scale: 1; pointer-events: auto; }
   .switch-menu .menu-title { margin: 4px 10px 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }

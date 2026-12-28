@@ -234,6 +234,7 @@ function createOverlays() {
       acceptFirstMouse: true,
       type: 'panel',
       show: false,
+      opacity: 0, // nothing to show yet (see showLayer)
       // The layer stays hidden most of the time; keep its page awake so the wheel appears instantly.
       webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
     });
@@ -263,9 +264,31 @@ function createOverlays() {
 function overlayNeeded() {
   return settings.enabled || settings.spin.enabled; // Spin's wheel opens on the same layers
 }
+// A layer with nothing on it is also made fully see-through. Letting clicks pass isn't enough: the layer is
+// still the top window at every point of the screen, and an AI agent looks up whose window that is before it
+// clicks. It found Pane everywhere, and refused to click at all. A window at zero opacity is left out.
+const LAYER_LINGER = 1200; // longer than any wheel or drawing takes to leave the screen
+function layerInUse(w) {
+  return !!activeTool || menu.open || spin.open || Date.now() < (w.noteUntil || 0) ||
+    (settings.enabled && visible && !!drawings[w.displayId]?.length);
+}
+function showLayer(w) {
+  if (layerInUse(w)) {
+    clearTimeout(w.clearTimer);
+    w.clearTimer = null;
+    if (w.getOpacity() !== 1) w.setOpacity(1);
+  } else if (!w.clearTimer && w.getOpacity() !== 0) {
+    w.clearTimer = setTimeout(() => {
+      w.clearTimer = null;
+      if (w.isDestroyed()) return;
+      if (layerInUse(w)) showLayer(w); else w.setOpacity(0);
+    }, Math.max(LAYER_LINGER, (w.noteUntil || 0) - Date.now()));
+  }
+}
 function syncOverlays() {
   for (const [, w] of overlays) {
     if (w.isDestroyed() || !w.ready) continue;
+    showLayer(w);
     // Clicks pass straight through unless a pencil or eraser is in hand. On picking one up, let go and
     // take hold again, so macOS really hands the clicks to the layer rather than to the app beneath.
     const catching = !!activeTool;
@@ -418,9 +441,11 @@ async function startPick() {
   if (access !== 'granted' || !shots?.size) {
     // Without access macOS hands back only the wallpaper, so don't pretend: say what's needed.
     activeTool = pickFrom;
-    broadcast();
     const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    overlays.get(String(d.id))?.webContents.send('pick:denied');
+    const layer = overlays.get(String(d.id));
+    if (layer) layer.noteUntil = Date.now() + 3600; // the note stays up 3.2 s
+    broadcast();
+    layer?.webContents.send('pick:denied');
     if (access === 'denied') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
     return;
   }

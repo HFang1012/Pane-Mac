@@ -90,6 +90,7 @@ npm start
 
 ### Native pieces
 
+- **Idle layer.** Scrawl and Spin share a layer over each screen that stays up all the time (hiding it would lose its place on every Space). With nothing on it, it sits at zero opacity, so AI agents that check whose window is under a click find your app and not Pane.
 - **Key hook.** `scripts/uiohook.js` patches [`uiohook-napi`](https://github.com/SnosMe/uiohook-napi) so macOS never wakes Pane for mouse movement or scrolling, only keys and clicks. It runs after every install.
 - **Tweak's helper.** `scripts/native.js` builds `native/pane-files` from Swift. It uses Accessibility to find the file under the pointer and AVFoundation to edit video and audio. Plugin uses it too (`pane-files windows`), to see where every window is and to hide apps for Focus mode.
 - **Pointer's helper.** `native/pane-pointer` hides the Mac's pointer, says where it is, and works out which kind it would be (arrow, hand, text, resize…) from the window server's current cursor, with no permission needed. It puts the pointer back if Pane stops answering. `pane-pointer get` and `set` read and change the Mac's mouse settings. It uses private calls, so check it after a big macOS update.

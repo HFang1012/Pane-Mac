@@ -110,7 +110,7 @@ toolPage('grab', () => {
 
   function updateStatusLine() {
     if (!S?.grab) return;
-    const g = S.grab, on = g.enabled !== false, hold = g.mode === 'hold', keys = hold ? keyText(g.key) : g.keys.symbols.join('');
+    const g = S.grab, on = g.enabled !== false, hold = g.mode === 'hold', keys = hold ? keyText(g.key) : Platform.keys(g.keys.symbols);
     $g('grabPower').classList.toggle('off', !on);
     $g('grabPower').setAttribute('aria-pressed', on);
     swapText($g('grabPowerText'), on ? 'Turn off' : 'Turn on');

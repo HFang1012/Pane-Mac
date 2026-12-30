@@ -49,6 +49,7 @@
 .mst[data-st="select"] { cursor: pointer; }
 .mst[data-st="text"] { cursor: text; }
 .mst[data-st="drag"] { cursor: grab; overflow: visible; touch-action: none; }
+html[data-os="win"] .mst[data-st="drag"], html[data-os="win"] .mst[data-st="drag"].held { cursor: move; } /* Windows has no hand of its own for this */
 .mst[data-st="drag"].held { cursor: grabbing; z-index: 2; }
 .mst[data-st="resize"] { cursor: ew-resize; }
 .mst .mlab { position: absolute; left: 10px; right: 8px; bottom: 6px; display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 800; text-align: left; white-space: nowrap; }

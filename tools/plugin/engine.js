@@ -22,13 +22,18 @@
 //                      covered windows (launch flags). The last two take hold when the app next opens.
 // Everything Pane changes it puts back: when a share goes back to free, the plugin is turned off or
 // removed, the app quits, or Pane quits. Pause bursts are also undone if Pane crashes mid-burst (see recover).
+//
+// That's a Mac. Windows has other levers for most of it: W is win.js there (see its top), and null on a Mac.
 const { execFile } = require('child_process');
 const os = require('os');
+const Platform = require('pane:platform'); // which system's words and rails to show
 const { Route, networks, freePort } = require('./proxy.js');
+const W = process.platform === 'win32' ? require('./win.js') : null;
 
 const FREE = 10;
 const ASPECTS = ['cpu', 'ram', 'net', 'out', 'mic'];
-const MAX = { cpu: 12, ram: 12, net: 11, out: 12, mic: 11 };
+// Windows' mixer stops at 100%, and doesn't say which apps are moving data, so those two rails have no boost there.
+const MAX = Platform.isWin ? { cpu: 12, ram: 12, net: 10, out: 10, mic: 10 } : { cpu: 12, ram: 12, net: 11, out: 12, mic: 11 };
 // Network limits, bytes a second, for levels 1–9 (10 is free).
 const NET_SPEEDS = [0, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768].map((k) => k * 1024);
 const PLAYERS = ['com.spotify.client', 'com.apple.Music'];
@@ -43,7 +48,12 @@ const run = (cmd, args, timeout = 4000) => new Promise((resolve) => {
 });
 const osa = (script, timeout = 8000) => run('osascript', ['-e', script], timeout);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const safeId = (s) => typeof s === 'string' && /^[\w.-]+$/.test(s);
+const safeId = (s) => typeof s === 'string' && (/^[\w.-]+$/.test(s) || !!W?.okKey(s)); // a bundle id, or an app's file on Windows
+const lim = (L) => L >= 1 && L < FREE; // a real limit (0 is off, 10 is all of it)
+const isProtected = (exe) => (W ? W.isProtected(exe) : PROTECTED.test(exe));
+// An app that is the desktop itself, or part of it.
+const isShell = (p) => (W ? W.isProtected(p) : /\/(Finder|Dock|SystemUIServer|ControlCenter|NotificationCenter)\.app$/.test(p));
+const lineOf = async (pid) => (W ? W.line(pid) : (await run('ps', ['-o', 'args=', '-p', String(pid)])).out); // how it was started
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 // ---------- the helper: Pane's eyes on windows and apps ----------
@@ -56,7 +66,7 @@ class Eyes {
     const p = this.helperPath?.();
     if (!p) return false;
     try {
-      this.proc = require('child_process').spawn(p, ['windows', String(this.selfPid)], { stdio: ['pipe', 'pipe', 'ignore'] });
+      this.proc = require('child_process').spawn(p, ['windows', String(this.selfPid)], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     } catch { this.proc = null; return false; }
     this.proc.stdout.on('data', (d) => {
       this.buf += d;
@@ -121,6 +131,7 @@ function parseNettop(text) {
 const chromiumCache = new Map();
 function isChromium(app) {
   if (!app?.path) return false;
+  if (W) return W.isChromium(app.path);
   if (chromiumCache.has(app.path)) return chromiumCache.get(app.path);
   let yes = ['com.google.Chrome', 'com.google.Chrome.beta', 'com.google.Chrome.canary', 'com.brave.Browser', 'com.microsoft.edgemac', 'company.thebrowser.Browser', 'com.vivaldi.Vivaldi', 'com.operasoftware.Opera'].includes(app.bundle);
   if (!yes) {
@@ -139,13 +150,15 @@ function cleanKeep(k) {
 function cleanFocus(f) {
   return { on: !!f?.on, blur: f?.blur !== false, quiet: f?.quiet !== false, awake: f?.awake !== false, music: !!f?.music };
 }
+// A network's own name for itself: "en0", or "Wi-Fi 2" on Windows, where you can call it anything.
+const okDevice = (s) => typeof s === 'string' && (W ? /^[^\x00-\x1f<>"]{1,80}$/ : /^[\w.]+$/).test(s);
 function clean(p) {
   if (!p || typeof p.id !== 'string' || !p.id) return null;
   const out = {
     id: p.id, bundle: safeId(p.bundle) ? p.bundle : null, name: String(p.name || p.id).slice(0, 80), path: typeof p.path === 'string' ? p.path : null,
     on: p.on !== false, made: Number(p.made) || Date.now(), seen: !!p.seen,
     ramAct: ['warn', 'hide'].includes(p.ramAct) ? p.ramAct : 'warn',
-    route: { device: typeof p.route?.device === 'string' && /^[\w.]+$/.test(p.route.device) ? p.route.device : null, name: String(p.route?.name || ''), port: Number(p.route?.port) || 0, fallback: p.route?.fallback !== false },
+    route: { device: okDevice(p.route?.device) ? p.route.device : null, name: String(p.route?.name || ''), port: Number(p.route?.port) || 0, fallback: p.route?.fallback !== false },
     focus: cleanFocus(p.focus),
     keep: cleanKeep(p.keep),
   };
@@ -197,6 +210,7 @@ class Engine {
     const s = this.d.safety.get() || {};
     for (const pid of s.cont || []) if (Number.isInteger(pid)) { try { process.kill(pid, 'SIGCONT'); } catch {} }
     await this.policy('-B', (s.unbg || []).filter((pid) => Number.isInteger(pid) && alive(pid)));
+    if (W) await W.uncap((s.held || []).filter((pid) => Number.isInteger(pid) && alive(pid)));
     this.d.safety.set({ cont: [], unbg: [] });
     for (const p of this.plugins.values()) if (p.keep.napWas) await this.appNap(p, false); // the first look turns it off again
   }
@@ -231,7 +245,7 @@ class Engine {
   fresh(app) {
     return {
       pid: app?.pid || 0, pids: new Set(), hot: new Set(), cpu: 0, mem: 0, down: 0, up: 0, f: 1, fNet: 1,
-      bg: new Set(), front: false, wasFront: false, over: false, overAt: 0, warnedAt: 0, routed: false,
+      bg: new Set(), caps: new Map(), how: new Map(), held: false, front: false, wasFront: false, over: false, overAt: 0, warnedAt: 0, routed: false,
       tap: null, focusLive: false, focusHid: [], focusHidDone: false, musicPaused: [],
       awake: null, keepAwake: null, keepKind: null, keepReady: false, overdrive: false, overdriveWait: false, reniced: [], trail: [],
     };
@@ -250,22 +264,22 @@ class Engine {
     const now = Date.now();
     // Network is read every few seconds while any plugged-in app is open (more often while a rule needs it or
     // its menu is open), so its numbers and its normal are always real.
-    const needNet = [...this.plugins.values()].map(eff).some((p) => p.on && (p.net !== FREE || p.cpu >= 11)) || this.watching.size > 0;
+    const needNet = !W && [...this.plugins.values()].map(eff).some((p) => p.on && (p.net !== FREE || p.cpu >= 11)) || this.watching.size > 0;
     const anyOpen = [...this.rt.values()].some((r) => r.pid);
-    const netEvery = needNet ? 1800 : anyOpen ? 3500 : Infinity;
-    const [appsRes, ps] = await Promise.all([
-      this.eyes.ask('a'),
-      run('ps', ['-Axo', 'pid=,ppid=,uid=,time=,rss=,comm=']),
+    const netEvery = needNet ? 1800 : anyOpen && !W ? 3500 : Infinity;
+    const [open, procs] = await Promise.all([
+      this.openApps(),
+      W ? W.procs() : run('ps', ['-Axo', 'pid=,ppid=,uid=,time=,rss=,comm=']).then((r) => parsePs(r.out)),
     ]);
+    if (W && !procs.size) return; // no answer this time: everything stays as it is until the next look
     // nettop takes a few seconds to answer, so it runs on its own and each look uses its latest answer. Waiting
     // for it held every look up to ten seconds: the app in front (Focus) and the processor limits lagged with it.
     if (now - this.net.asked > netEvery) this.sampleNet();
-    if (appsRes?.a) this.apps = appsRes.a;
+    if (open) this.apps = open;
     // No app in the list is active when Pane itself is in front (the helper leaves Pane out): you clicked a
     // pod, a plugin's menu or Pane's settings. That isn't leaving the app you were in, so keep the last answer.
     const active = this.apps.find((a) => a.active) || null;
     if (active || !this.front) this.front = active;
-    const procs = parsePs(ps.out);
     // Compared with the last look's numbers (kept aside before this look's replace them).
     const last = this.prev;
     const dt = last ? (now - last.at) / 1000 : 0;
@@ -276,22 +290,22 @@ class Engine {
     };
     this.prev = { at: now, times: new Map([...procs.values()].map((p) => [p.pid, p.time])) };
 
-    // Which app each process belongs to: inside its .app, or started by it.
-    const byPid = new Map(this.apps.map((a) => [a.pid, a]));
+    // Which app each process belongs to: inside its .app (or its folder), or started by it.
+    const byPid = new Map(this.apps.flatMap((a) => (a.pids || [a.pid]).map((pid) => [pid, a])));
     const roots = this.apps.filter((a) => a.path).sort((a, b) => b.path.length - a.path.length);
     const groups = new Map(this.apps.map((a) => [a.pid, { app: a, pids: [], cpu: 0, rss: 0, net: 0, hot: [] }]));
     this.procs = procs;
     this.pidCore = new Map();
     for (const p of procs.values()) {
       if (p.uid !== MY_UID) continue;
-      let a = byPid.get(p.pid) || roots.find((r) => p.exe.startsWith(`${r.path}/`));
-      for (let q = p, i = 0; !a && q && q.ppid > 1 && i < 8; i++) { a = byPid.get(q.ppid); q = procs.get(q.ppid); }
+      let a = W ? W.owner(p, procs, byPid, roots) : byPid.get(p.pid) || roots.find((r) => p.exe.startsWith(`${r.path}/`));
+      for (let q = p, i = 0; !W && !a && q && q.ppid > 1 && i < 8; i++) { a = byPid.get(q.ppid); q = procs.get(q.ppid); }
       if (!a) continue;
       const g = groups.get(a.pid);
       const c = coreOf(p), n = this.net.rates.get(p.pid) || 0;
       this.pidCore.set(p.pid, c);
       g.pids.push(p.pid); g.cpu += c; g.rss += p.rss; g.net += n;
-      if ((c >= 3 || n > 4096) && !PROTECTED.test(p.exe) && p.pid !== this.d.selfPid) g.hot.push(p.pid);
+      if ((c >= 3 || n > 4096) && !isProtected(p.exe) && p.pid !== this.d.selfPid) g.hot.push(p.pid);
     }
     this.groups = groups;
 
@@ -310,10 +324,10 @@ class Engine {
         this.checkRouted(p, r).then(() => this.syncRoute(p));
         await this.checkKept(p0, r, this.looked);
       }
-      if (!p0.path && app.path) p0.path = app.path;
+      if (app.path && (W || !p0.path)) p0.path = app.path; // on Windows an update can move it
       const g = groups.get(app.pid) || { pids: [app.pid], cpu: 0, rss: 0, net: 0, hot: [] };
       // Parts macOS needs (Finder, the Dock…) are never paused or quieted, even when they're the plugged app.
-      r.pids = new Set(g.pids.filter((pid) => pid !== this.d.selfPid && !PROTECTED.test(procs.get(pid)?.exe || '')));
+      r.pids = new Set(g.pids.filter((pid) => pid !== this.d.selfPid && !isProtected(procs.get(pid)?.exe || '')));
       r.allPids = new Set(g.pids.filter((pid) => pid !== this.d.selfPid));
       r.hot = new Set(g.hot);
       r.cpu = Math.min(100, g.cpu / this.cores);
@@ -341,7 +355,7 @@ class Engine {
       r.front = this.front?.pid === app.pid;
       r.trail.push(Math.round(r.cpu * 10) / 10); if (r.trail.length > 30) r.trail.shift();
       if (!p.on) { await this.relax(p, r); continue; }
-      this.limitCpu(p, r);
+      if (W) this.capCpu(p, r); else this.limitCpu(p, r);
       this.limitNet(p, r);
       await this.quietSelf(p, r);
       await this.memory(p, r);
@@ -357,6 +371,11 @@ class Engine {
     this.ensureDuty();
     this.saveSafetySoon();
     this.emit();
+  }
+  // The apps that are open, or null if the helper didn't answer.
+  async openApps() {
+    const r = await this.eyes.ask('a');
+    return r?.a ? (W ? W.apps(r.a, this.apps) : r.a) : null;
   }
   async sampleNet() {
     if (this.net.busy) return;
@@ -380,7 +399,7 @@ class Engine {
     }
     Object.assign(this.net, { at: now, prev: cur, down, up, rates });
   }
-  match(p) {
+  match(p) { // an app is known by its bundle id (its file, on Windows), or its name if it has none
     return this.apps.find((a) => (p.bundle ? a.bundle === p.bundle : a.name === p.name)) || null;
   }
 
@@ -394,12 +413,25 @@ class Engine {
     if (U > T * 1.05 && U > 0.5) r.f = clamp(0.5 * r.f + 0.5 * ((r.f * T) / U), 0.1, 1);
     else if (U < T * 0.75) r.f = Math.min(1, r.f + 0.08);
   }
+  // The same on Windows, which holds the app to it itself: each of its parts gets some of its share, by what it's
+  // doing. Those limits are looked at again once a second.
+  capCpu(p, r) {
+    const T = p.cpu * 10, caps = {};
+    if (p.cpu < FREE) {
+      const next = W.split(T, [...r.pids].map((pid) => ({ pid, use: this.prevCore(pid) / this.cores, cap: r.caps.get(pid) })));
+      for (const [pid, v] of Object.entries(next)) { const was = r.caps.get(Number(pid)); if (!was || Math.abs(v - was) > was * 0.05) caps[pid] = v; }
+    }
+    for (const pid of r.caps.keys()) if (p.cpu >= FREE || !r.pids.has(pid)) caps[pid] = 0;
+    for (const [pid, v] of Object.entries(caps)) if (v) r.caps.set(Number(pid), v); else r.caps.delete(Number(pid));
+    r.held = p.cpu < FREE && r.cpu > T * 0.85;
+    if (Object.keys(caps).length) W.ask('cap', { caps });
+  }
   // Without its own network (where the proxy holds it to the speed exactly), a network limit works the same
-  // way: over the speed, its busy parts get paused in bursts.
+  // way: over the speed, its busy parts get paused in bursts. Windows only has the exact way.
   limitNet(p, r) {
     const route = this.routes.get(p.id);
     if (route) route.setSpeed(p.net < FREE ? NET_SPEEDS[p.net] : Infinity);
-    if (p.net >= FREE || (route && r.routed)) { r.fNet = 1; return; }
+    if (W || p.net >= FREE || (route && r.routed)) { r.fNet = 1; return; }
     const T = NET_SPEEDS[p.net], U = r.down + r.up;
     if (U > T * 1.1) r.fNet = clamp(0.5 * r.fNet + 0.5 * ((r.fNet * T) / U), 0.1, 1);
     else if (U < T * 0.7) r.fNet = Math.min(1, r.fNet + 0.08);
@@ -426,7 +458,8 @@ class Engine {
   // Low limits also put the app in the background: macOS then runs it on the efficiency cores and lets its
   // disk and network wait for everyone else. Gentler than pausing, and often enough on its own.
   async quietSelf(p, r) {
-    const want = !p.keep.on && (p.cpu <= 4 || p.net <= 4);
+    if (W) await this.standing(p, r);
+    const want = !p.keep.on && (p.cpu <= 4 || (!W && p.net <= 4));
     if (want) {
       const add = [...r.pids].filter((pid) => !r.bg.has(pid));
       for (const pid of add) r.bg.add(pid);
@@ -436,10 +469,27 @@ class Engine {
       r.bg.clear();
       await this.policy('-B', back);
     }
-    if (p.cpu >= 11) await this.policy('-B', [...r.pids].filter((pid) => !r.cleared?.has(pid))).then(() => { r.cleared = new Set(r.pids); });
+    if (p.cpu >= 11 && !W) await this.policy('-B', [...r.pids].filter((pid) => !r.cleared?.has(pid))).then(() => { r.cleared = new Set(r.pids); });
+  }
+  // Windows: a boosted app goes ahead of the others, and one that's kept running isn't slowed for being behind them.
+  async standing(p, r) {
+    const how = p.cpu >= 11 ? 'high' : p.keep.on ? 'keep' : null;
+    if (!how && r.how.size) {
+      const back = [...r.how.keys()].filter((pid) => !this.yieldedBy.has(pid));
+      r.how.clear();
+      await this.policy('-B', back);
+    }
+    const set = how ? [...r.pids].filter((pid) => r.how.get(pid) !== how) : [];
+    for (const pid of set) r.how.set(pid, how);
+    if (set.length) await W.ask('power', { pids: set, how });
   }
   async policy(flag, pids) {
     const list = pids.filter((pid) => Number.isInteger(pid) && pid > 1 && pid !== this.d.selfPid);
+    if (W) {
+      if (flag === '-B') for (const r of this.rt.values()) for (const pid of list) r.how.delete(pid); // set again on the next look, if it's still wanted
+      if (list.length) await W.ask('power', { pids: list, how: flag === '-b' ? 'low' : 'normal' });
+      return;
+    }
     for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map((pid) => run('taskpolicy', [flag, '-p', String(pid)], 2000)));
   }
 
@@ -477,7 +527,7 @@ class Engine {
     for (const set of reasons.values()) for (const pid of kept) set.delete(pid);
     const quiet = [], wake = [];
     for (const [reason, set] of reasons) for (const pid of set) {
-      if (PROTECTED.test(this.exeOf(pid))) continue;
+      if (isProtected(this.exeOf(pid))) continue;
       const why = this.yieldedBy.get(pid) || new Set();
       if (!why.size) quiet.push(pid);
       why.add(reason);
@@ -499,6 +549,7 @@ class Engine {
   // ---------- memory ----------
   // A limit is a line, not a cage: macOS has no way to cap an app's memory. Past it, Pane tells you, and
   // (if you chose "hide it") hides the app once you've left it, so macOS naps it and compresses what it holds.
+  // Windows can cap it, but the app would crash: there it's minimized, and hands back what it isn't using.
   // A boost hides the other big apps each time you come to this one, so it has more room.
   async memory(p, r) {
     const now = Date.now();
@@ -506,16 +557,20 @@ class Engine {
       const cap = (p.ram / 10) * this.memTotal;
       if (r.mem > cap && !r.over) {
         r.over = true; r.overAt = now;
-        if (now - r.warnedAt > 15 * 60000) { r.warnedAt = now; this.d.notify?.(`${p.name} is over its memory share`, `It’s using ${gb(r.mem)} of the ${gb(cap)} you gave it.${p.ramAct === 'hide' ? ' Pane will hide it when you leave it, so macOS can squeeze it.' : ''}`); }
+        if (now - r.warnedAt > 15 * 60000) { r.warnedAt = now; this.d.notify?.(`${p.name} is over its memory share`, `It’s using ${gb(r.mem)} of the ${gb(cap)} you gave it.${p.ramAct === 'hide' ? Platform.isWin ? ' Pane will minimize it when you leave it, so it uses less.' : ' Pane will hide it when you leave it, so macOS can squeeze it.' : ''}`); }
       } else if (r.mem < cap * 0.95) r.over = false;
-      if (r.over && p.ramAct === 'hide' && !p.keep.on && !r.front && !r.hidOver) { r.hidOver = true; await this.eyes.ask(`hide ${r.pid}`); }
+      if (r.over && p.ramAct === 'hide' && !p.keep.on && !r.front && !r.hidOver) { r.hidOver = true; await this.hide([this.match(p) || { pid: r.pid }]); }
       if (!r.over) r.hidOver = false;
     } else r.over = false;
     if (p.ram >= 11 && r.front && !r.wasFront) {
       const line = p.ram === 12 ? 0.5 * 1073741824 : 1.5 * 1073741824; // overdrive makes room from smaller apps too
-      const big = [...this.groups.values()].filter((g) => g.app.pid !== r.pid && !g.app.active && !g.app.hidden && g.rss > line && g.app.bundle !== 'com.apple.finder' && !this.keeps(g.app));
-      if (big.length) await this.eyes.ask(`hide ${big.map((g) => g.app.pid).join(' ')}`);
+      const big = [...this.groups.values()].filter((g) => g.app.pid !== r.pid && !g.app.active && !g.app.hidden && g.rss > line && g.app.bundle !== 'com.apple.finder' && !(W && isShell(g.app.path)) && !this.keeps(g.app));
+      if (big.length) await this.hide(big.map((g) => g.app));
     }
+  }
+  async hide(apps) {
+    await this.eyes.ask(`hide ${apps.flatMap((a) => a.pids || [a.pid]).join(' ')}`);
+    if (W) setTimeout(() => W.ask('trim', { pids: apps.flatMap((a) => this.groups?.get(a.pid)?.pids || []).filter((pid) => !isProtected(this.exeOf(pid))) }), 900); // once it has shrunk away
   }
 
   // ---------- sound ----------
@@ -523,6 +578,7 @@ class Engine {
   // it was sending to your speakers and plays it back at the share's gain. 1–10 cells are 10–100%, boost 150%,
   // overdrive 200%. Your Mac's own volume is never touched. Off: no tap, the app sounds exactly as it did.
   // The tap belongs to the helper, so if it (or Pane) stops, macOS removes it and the app's sound is back.
+  // On Windows the helper turns the app down in Windows' own mixer, and puts it back when it stops.
   async sound(p0, r) {
     const L = p0.out;
     const want = p0.on && r.pid && L > 0;
@@ -532,7 +588,7 @@ class Engine {
       const path = this.d.helperPath?.();
       if (!path) return;
       let child;
-      try { child = require('child_process').spawn(path, ['tap'], { stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return; }
+      try { child = require('child_process').spawn(path, ['tap'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch { return; }
       const t = { child, pids: '', gain: null, peak: 0, tapped: 0, error: null, buf: '' };
       child.stdout.on('data', (d) => {
         t.buf += d;
@@ -568,7 +624,12 @@ class Engine {
       r.focusLive = true;
       if (p.focus.music && !r.musicDone) {
         r.musicDone = true;
-        for (const b of PLAYERS) {
+        for (const b of W?.PLAYERS || []) {
+          if (W.isPlayer(p.path, b) || (await W.ask('media', { app: b })).state !== 'playing') continue;
+          await W.ask('mediaDo', { app: b, cmd: 'toggle' });
+          r.musicPaused.push(b);
+        }
+        for (const b of W ? [] : PLAYERS) {
           if (b === p.bundle || !this.apps.some((x) => x.bundle === b)) continue;
           const s = await osa(`tell application id "${b}"\nif player state is playing then\npause\nreturn "yes"\nend if\nend tell\nreturn "no"`);
           if (s.out.trim() === 'yes') r.musicPaused.push(b);
@@ -582,7 +643,10 @@ class Engine {
   }
   async endFocus(r) {
     if (r.focusHid.length) await this.eyes.ask(`unhide ${r.focusHid.join(' ')}`);
-    for (const b of r.musicPaused) await osa(`tell application id "${b}" to play`);
+    for (const b of r.musicPaused) {
+      if (!W) await osa(`tell application id "${b}" to play`);
+      else if ((await W.ask('media', { app: b })).state === 'paused') await W.ask('mediaDo', { app: b, cmd: 'toggle' });
+    }
     r.focusHid = []; r.musicPaused = []; r.focusHidDone = false; r.musicDone = false; r.focusLive = false;
     if (r.awake != null) { try { this.d.power?.stop(r.awake); } catch {} r.awake = null; }
   }
@@ -600,7 +664,7 @@ class Engine {
   }
   // App Nap off for the app, or its setting put back. One at a time, and only when what's wanted changes.
   appNap(p, want) {
-    if (!p.bundle || this.napSeen.get(p.id) === want) return this.napQueue;
+    if (W || !p.bundle || this.napSeen.get(p.id) === want) return this.napQueue;
     this.napSeen.set(p.id, want);
     this.napQueue = this.napQueue.then(async () => {
       const keep = (this.plugins.get(p.id) || p).keep;
@@ -622,10 +686,11 @@ class Engine {
   async checkKept(p, r, opened = false) {
     if (!p.keep.on || !r.pid) { r.keepReady = false; return; }
     if (isChromium(p)) {
-      const res = await run('ps', ['-o', 'args=', '-p', String(r.pid)]);
-      r.keepReady = KEEP_FLAGS.every((f) => res.out.includes(f));
+      const line = await lineOf(r.pid);
+      r.keepReady = KEEP_FLAGS.every((f) => line.includes(f));
       return;
     }
+    if (W) { r.keepReady = true; return; } // Windows takes it at once
     if (opened) { p.keep.pid = r.pid; this.saveSoon(); }
     r.keepReady = p.keep.pid === r.pid;
   }
@@ -634,8 +699,9 @@ class Engine {
   // The proxy runs while the plugin has a network picked, and also while its app is still using it (you
   // picked "Usual", or turned the plugin off, but the app hasn't reopened yet): closing it then would cut
   // the app off. With no network picked it just passes connections through on your usual one.
+  // On Windows that's also how a speed limit works, so an app with one goes through it too.
   syncRoute(p) {
-    const keep = p.route.port && (p.route.device || this.rt.get(p.id)?.routed);
+    const keep = p.route.port && (p.route.device || (W && lim(p.net)) || this.rt.get(p.id)?.routed);
     const have = this.routes.get(p.id);
     if (have && (!keep || have.port !== p.route.port)) { have.close(); this.routes.delete(p.id); }
     if (keep && !this.routes.get(p.id)) this.routes.set(p.id, new Route({ port: p.route.port, device: p.route.device, fallback: p.route.fallback }));
@@ -644,14 +710,15 @@ class Engine {
   }
   async checkRouted(p, r) {
     if (!p.route.port || !r.pid) { r.routed = false; return; }
-    const res = await run('ps', ['-o', 'args=', '-p', String(r.pid)]);
-    r.routed = res.out.includes(`--proxy-server=socks5://127.0.0.1:${p.route.port}`);
+    r.routed = (await lineOf(r.pid)).includes(`--proxy-server=socks5://127.0.0.1:${p.route.port}`);
   }
   // Quit the app and open it again, on its own network (or back on your usual one).
   async reopen(id, routed, { plain = false } = {}) {
     const p = this.plugins.get(id), r = this.rt.get(id);
-    if (!p?.bundle) return { ok: false, message: 'Pane can’t reopen this app.' };
-    if (r?.pid) {
+    if (!p?.bundle || W?.fromStore(p.path)) return { ok: false, message: 'Pane can’t reopen this app.' };
+    if (r?.pid && W) {
+      if (!(await W.quit(this.match(p) || { pid: r.pid }))) return { ok: false, message: `${p.name} didn’t close. It may be waiting for you to save something.` };
+    } else if (r?.pid) {
       await osa(`tell application id "${p.bundle}" to quit`, 15000);
       const t0 = Date.now();
       while (alive(r.pid) && Date.now() - t0 < 12000) await new Promise((res) => setTimeout(res, 250));
@@ -663,8 +730,8 @@ class Engine {
     ];
     const args = flags.length ? ['-b', p.bundle, '--args', ...flags] : ['-b', p.bundle];
     await this.appNap(p, !plain && p.on && p.keep.on); // in place before it starts up and reads it
-    const res = await run('open', args, 15000);
-    if (!res.ok) return { ok: false, message: `Couldn’t open ${p.name}.` };
+    const ok = W ? await W.open(p.path, flags) : (await run('open', args, 15000)).ok;
+    if (!ok) return { ok: false, message: `Couldn’t open ${p.name}.` };
     if (routed) return { ok: true, message: `${p.name} is open on ${p.route.name || 'its own network'}.` };
     return { ok: true, message: p.route.port ? `${p.name} is back on your usual network.` : `${p.name} is open again.` };
   }
@@ -674,7 +741,8 @@ class Engine {
   async relax(p, r) {
     r.f = 1; r.fNet = 1;
     this.routes.get(p.id)?.setSpeed(Infinity);
-    if (r.bg.size) { const back = [...r.bg]; r.bg.clear(); await this.policy('-B', back.filter((pid) => !this.yieldedBy.has(pid))); }
+    if (r.bg.size || r.how.size) { const back = [...r.bg, ...r.how.keys()]; r.bg.clear(); r.how.clear(); await this.policy('-B', back.filter((pid) => !this.yieldedBy.has(pid))); }
+    if (r.caps.size) { const held = [...r.caps.keys()]; r.caps.clear(); r.held = false; await W.uncap(held); }
     this.stopTap(r);
     this.keepAwake({ ...p, on: false }, r);
     await this.appNap(this.plugins.get(p.id) || p, false);
@@ -688,6 +756,7 @@ class Engine {
     if (r.focusHid.length) await this.eyes.ask(`unhide ${r.focusHid.join(' ')}`);
     if (r.awake != null) { try { this.d.power?.stop(r.awake); } catch {} }
     if (r.awakeOD != null) { try { this.d.power?.stop(r.awakeOD); } catch {} }
+    if (r.caps.size) await W.uncap([...r.caps.keys()].filter(alive)); // a part that outlived its app isn't left held
     Object.assign(r, this.fresh(null));
     this.syncRoute(p); // a route kept only for an app that was still using it can close now
   }
@@ -697,8 +766,9 @@ class Engine {
     this.contAll();
     this.sleep();
     const back = new Set([...this.yieldedBy.keys()]);
-    for (const r of this.rt.values()) for (const pid of r.bg) back.add(pid);
-    for (const pid of back) execFile('taskpolicy', ['-B', '-p', String(pid)], () => {});
+    for (const r of this.rt.values()) for (const pid of [...r.bg, ...r.how.keys()]) back.add(pid);
+    if (W) { this.policy('-B', [...back]); W.uncap([...this.rt.values()].flatMap((r) => [...r.caps.keys()])); }
+    else for (const pid of back) execFile('taskpolicy', ['-B', '-p', String(pid)], () => {});
     for (const r of this.rt.values()) {
       this.stopTap(r);
       if (r.awake != null) { try { this.d.power?.stop(r.awake); } catch {} }
@@ -708,7 +778,7 @@ class Engine {
     // Apps' App Nap settings go back before Pane is gone (a crash leaves napWas saved, for next time).
     let napped = false;
     for (const p of this.plugins.values()) {
-      if (!p.bundle || !p.keep.napWas) continue;
+      if (W || !p.bundle || !p.keep.napWas) continue;
       try { require('child_process').execFileSync('defaults', napBack(p.bundle, p.keep.napWas), { timeout: 2000, stdio: 'ignore' }); p.keep.napWas = null; napped = true; } catch {}
     }
     if (napped) this.d.store.set([...this.plugins.values()]);
@@ -720,13 +790,14 @@ class Engine {
     if (this.safetyTimer) return;
     this.safetyTimer = setTimeout(() => {
       this.safetyTimer = null;
-      const cont = new Set(), unbg = new Set(this.yieldedBy.keys());
+      const cont = new Set(), unbg = new Set(this.yieldedBy.keys()), held = [];
       for (const [id, r] of this.rt) {
         const p = this.plugins.get(id);
         if (p?.on && Math.min(r.f, r.fNet) < 0.97) for (const pid of r.hot.size ? r.hot : r.pids) cont.add(pid);
-        for (const pid of r.bg) unbg.add(pid);
+        for (const pid of [...r.bg, ...r.how.keys()]) unbg.add(pid);
+        held.push(...r.caps.keys());
       }
-      this.d.safety.set({ cont: [...cont], unbg: [...unbg] });
+      this.d.safety.set({ cont: [...cont], unbg: [...unbg], ...(W ? { held } : {}) });
     }, 2000);
   }
 
@@ -745,8 +816,9 @@ class Engine {
     if (r.overdrive) return { tone: 'hot', text: 'Overdrive' };
     if (r.focusLive) return { tone: 'focus', text: 'Focus' };
     if (f < 0.9) return { tone: 'warn', text: `Slowed ${Math.round((1 - f) * 100)}%` };
+    if (r.held) return { tone: 'warn', text: `Held at ${p.cpu * 10}%` };
     if (r.over) return { tone: 'warn', text: 'Over its memory' };
-    if ((p.route.device && !r.routed) || (p.keep.on && !r.keepReady && p.bundle)) return { tone: 'warn', text: 'Needs a reopen' };
+    if ((p.route.device && !r.routed) || this.netWaits(p, r) || (p.keep.on && !r.keepReady && p.bundle)) return { tone: 'warn', text: 'Needs a reopen' };
     if (p.route.device && r.routed && !this.routes.get(p.id)?.ip) return { tone: p.route.fallback ? 'warn' : 'bad', text: `${p.route.name || 'Its network'} is off` };
     if (p.route.device && r.routed) return { tone: 'ok', text: `On ${p.route.name}` };
     if (ASPECTS.some((a) => p[a] >= 11)) return { tone: 'boost', text: 'Boosted' };
@@ -754,6 +826,8 @@ class Engine {
     if (ASPECTS.some((a) => p[a] < FREE)) return { tone: 'ok', text: 'Limited' };
     return { tone: 'ok', text: 'Nothing set yet' };
   }
+  // Windows: a speed limit waiting for the app to open through Pane.
+  netWaits(p, r) { return !!W && lim(p.net) && !r.routed && isChromium(this.match(p) || p); }
   view(p) {
     const r = this.runtime(p.id);
     const app = this.match(p);
@@ -761,7 +835,7 @@ class Engine {
     return {
       id: p.id, name: p.name, bundle: p.bundle, path: p.path, on: p.on, seen: p.seen,
       levels: Object.fromEntries(ASPECTS.map((a) => [a, p[a]])), ramAct: p.ramAct, route: { ...p.route, up: !!route?.ip, error: route?.error || null }, focus: { ...p.focus }, keep: { on: p.keep.on, screen: p.keep.screen, ready: !!r.keepReady },
-      running: !!r.pid, pid: r.pid, front: r.front, guarded: /\/(Finder|Dock|SystemUIServer|ControlCenter|NotificationCenter)\.app$/.test(p.path || ''), chromium: isChromium(app || p), player: PLAYERS.includes(p.bundle),
+      running: !!r.pid, pid: r.pid, pids: app?.pids || [r.pid], front: r.front, guarded: isShell(p.path || ''), chromium: isChromium(app || p), netWaits: !!r.pid && this.netWaits(p, r), held: r.held,
       live: { cpu: r.cpu, mem: r.mem, down: r.down, up: r.up, trail: [...r.trail], sound: r.tap ? { peak: r.tap.peak, playing: r.tap.tapped > 0, error: r.tap.error } : null },
       normal: r.avg && r.avg.n >= 5 ? { cpu: r.avg.cpu, mem: r.avg.mem, net: r.avg.net } : null,
       throttle: Math.max(0, 1 - Math.min(r.f, r.fNet)), over: r.over, routed: r.routed, focusLive: r.focusLive,
@@ -783,11 +857,15 @@ class Engine {
   }
 
   // ---------- changes from the picker, the menu and the settings page ----------
-  has(app) { return [...this.plugins.values()].find((p) => (app.bundle ? p.bundle === app.bundle : p.name === app.name)) || null; }
+  has(app) {
+    const bundle = W ? W.keyOf(app.bundle) : app.bundle;
+    return [...this.plugins.values()].find((p) => (bundle ? p.bundle === bundle : p.name === app.name)) || null;
+  }
   add(app) {
     const had = this.has(app);
     if (had) return had;
-    const p = clean({ id: app.bundle || `name:${app.name}`, bundle: app.bundle || null, name: app.name, path: app.path || null });
+    const bundle = (W ? W.keyOf(app.bundle) : app.bundle) || null;
+    const p = clean({ id: bundle || `name:${app.name}`, bundle, name: app.name, path: app.path || null });
     this.plugins.set(p.id, p);
     this.saveSoon();
     this.wake();
@@ -800,7 +878,7 @@ class Engine {
     const before = { ...p };
     const next = clean({ ...p, ...patch, route: { ...p.route, ...(patch.route || {}) }, focus: { ...p.focus, ...(patch.focus || {}) }, keep: { ...p.keep, ...(patch.keep || {}) } });
     // A new route gets a port of its own, kept for good, so the app's --proxy-server stays right.
-    if (next.route.device && !next.route.port) next.route.port = await freePort();
+    if ((next.route.device || (W && lim(next.net) && isChromium(next))) && !next.route.port) next.route.port = await freePort();
     if (next.route.device) {
       const n = (await networks()).find((x) => x.device === next.route.device);
       if (n) next.route.name = n.name;
@@ -841,4 +919,4 @@ class Engine {
 const napBack = (bundle, was) => (was === 'off' ? ['write', bundle, 'NSAppSleepDisabled', '-bool', 'NO'] : ['delete', bundle, 'NSAppSleepDisabled']);
 const gb = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : `${Math.round(n / 1048576)} MB`);
 
-module.exports = { Engine, Eyes, networks, ASPECTS, MAX, FREE, NET_SPEEDS, isChromium, _test: { clean, parsePs, parseNettop } };
+module.exports = { Engine, Eyes, networks, ASPECTS, MAX, FREE, NET_SPEEDS, isChromium, okDevice, safeId, _test: { clean, parsePs, parseNettop } };

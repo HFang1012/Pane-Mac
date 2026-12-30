@@ -8,8 +8,10 @@
 //
 // native/pane-pulse does the clicking and owns those keys (see its header); this file keeps it told what the
 // settings say, and passes on what it reports.
-const { screen, systemPreferences } = require('electron');
+const { screen } = require('electron');
 const { spawn } = require('child_process');
+
+const WIN = process.platform === 'win32';
 
 const UNITS = ['sec', 'min', 'ms', 's', 'm']; // so many a second, a minute; or one every so many ms, seconds, minutes
 const ACTIONS = ['click', 'key', 'scroll', 'type'];
@@ -27,17 +29,19 @@ function interval(p) {
   return Math.min(86400000, Math.max(1, ms));
 }
 
-// A key or mouse button, as native/pane-pulse reports it (with its keycaps and name for the page).
+// A key or mouse button, as native/pane-pulse reports it (with its keycaps and name for the page). A key's code is
+// the system's own number for it.
+const CODES = WIN ? 255 : 128;
 function cleanKey(k, { mouse = true } = {}) {
   if (!k || typeof k !== 'object') return null;
   const symbols = Array.isArray(k.symbols) ? k.symbols.filter((s) => typeof s === 'string').slice(0, 5) : [];
   const name = typeof k.name === 'string' ? k.name.slice(0, 60) : '';
   if (!symbols.length || !name) return null;
-  if (k.kind === 'key' && Number.isInteger(k.code) && k.code >= 0 && k.code < 128) return { kind: 'key', code: k.code, mods: Number.isInteger(k.mods) ? k.mods & 15 : 0, symbols, name };
+  if (k.kind === 'key' && Number.isInteger(k.code) && k.code >= 0 && k.code < CODES) return { kind: 'key', code: k.code, mods: Number.isInteger(k.mods) ? k.mods & 15 : 0, symbols, name };
   if (mouse && k.kind === 'mouse' && Number.isInteger(k.button) && k.button >= 2 && k.button < 32) return { kind: 'mouse', button: k.button, symbols, name };
   return null;
 }
-const F6 = { kind: 'key', code: 97, mods: 0, symbols: ['F6'], name: 'F6' };
+const F6 = { kind: 'key', code: WIN ? 0x75 : 97, mods: 0, symbols: ['F6'], name: 'F6' };
 const newId = () => Math.random().toString(36).slice(2, 9);
 function profile(x = {}) {
   const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
@@ -124,7 +128,7 @@ function start(pane) {
   const configure = () => tell({ op: 'config', on: S().enabled, esc: S().esc, master: masterFor(S().master), profiles: S().profiles.map(forHelper) });
   function ensure() {
     if (helper || !wanted()) return;
-    const h = spawn(pane.helperPath('pane-pulse'), [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const h = spawn(pane.helperPath('pane-pulse'), [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     helper = h;
     h.stdin.on('error', () => {});
     let buf = '';
@@ -179,7 +183,7 @@ function start(pane) {
       pane.window()?.webContents.send('pulse:live', { runs: Object.fromEntries(runs), last: Object.fromEntries(last) });
     }, 60);
   }
-  const trusted = () => systemPreferences.isTrustedAccessibilityClient(false);
+  const { trusted } = pane;
   const pushStatus = () => pane.window()?.webContents.send('pulse:status', status());
   const status = () => ({ trusted: trusted(), tap, helper: !!helper });
 
@@ -291,7 +295,7 @@ function start(pane) {
     const got = await waitFor('pick', { op: 'pick' });
     picking = false;
     badge();
-    if (wasShown && win && !win.isDestroyed()) { win.show(); win.focus(); }
+    if (wasShown && win && !win.isDestroyed()) pane.System.comeForward(win, false);
     return got ? { spot: got } : { cancelled: true };
   });
   pane.ipc.on('pulse:cancel', () => { tell({ op: 'cancel' }); answer(null); });

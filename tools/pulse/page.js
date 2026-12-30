@@ -46,7 +46,7 @@ toolPage('pulse', ({ on }) => {
   const TIMES = { 1: 'click', 2: 'double-click', 3: 'triple-click' };
   function doing(p) {
     const a = p.action;
-    if (a.kind === 'key') return a.key ? `Press ${a.key.symbols.join('')}` : 'Press a key (choose one below)';
+    if (a.kind === 'key') return a.key ? `Press ${Platform.keys(a.key.symbols)}` : 'Press a key (choose one below)';
     if (a.kind === 'scroll') return `Scroll ${a.dir} ${a.amount} ${a.amount === 1 ? 'line' : 'lines'}`;
     if (a.kind === 'type') return a.text ? `Type “${a.text.length > 16 ? `${a.text.slice(0, 15).trimEnd()}…` : a.text}”` : 'Type (nothing yet)';
     return `${BUTTON[a.button]} ${TIMES[a.times]}`;
@@ -103,6 +103,7 @@ toolPage('pulse', ({ on }) => {
     plus: '<svg width="11" height="11" viewBox="0 0 11 11"><path d="M2 5.5h7M5.5 2v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     chev: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.8 5 6.3l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
+  const MODS = Platform.isWin ? 'Ctrl, Alt, Shift or Win' : '⌃ ⌥ ⇧ ⌘';
   const caps = (symbols, pop = false) => symbols.map((s, i) => `<kbd class="${s.length > 1 ? 'word' : ''}${pop ? ' pop' : ''}" style="--d:${i * 40}ms">${esc(s)}</kbd>`).join('');
   const picks = (act, opts, label) => `<div class="picks" role="radiogroup" aria-label="${label}">${opts.map(([v, t]) => `<button role="radio" data-act="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
   const stepper = (k, label) => `<div class="pu-step" data-step="${k}" role="group" aria-label="${label}"><button data-act="step" data-dir="-1" aria-label="Less">${ICON.minus}</button><span class="val" aria-live="polite"></span><button data-act="step" data-dir="1" aria-label="More">${ICON.plus}</button></div>`;
@@ -250,7 +251,7 @@ toolPage('pulse', ({ on }) => {
     q('[data-act="notrigger"]').hidden = !p.trigger;
     const note = notes.get(p.id);
     const n = q('.pu-note');
-    n.textContent = note?.text || (listen?.id === p.id && listen.what === 'trigger' ? 'A key, a key with ⌃ ⌥ ⇧ ⌘, or a mouse’s middle or side button. Esc cancels.' : '');
+    n.textContent = note?.text || (listen?.id === p.id && listen.what === 'trigger' ? `A key, a key with ${MODS}, or a mouse’s middle or side button. Esc cancels.` : '');
     n.classList.toggle('warn', !!note?.warn);
     n.hidden = !n.textContent;
 
@@ -350,7 +351,7 @@ toolPage('pulse', ({ on }) => {
       if (what === 'action') { await patch(id, (p) => { p.action.key = k; p.action.kind = 'key'; return p; }); }
       else {
         const taken = owner(k, id);
-        if (taken) notes.set(id, { text: `${k.symbols.join('')} is already ${taken}. Pick another.`, warn: true });
+        if (taken) notes.set(id, { text: `${Platform.keys(k.symbols)} is already ${taken}. Pick another.`, warn: true });
         else if (what === 'master') await saveAll({ master: k });
         else await patch(id, (p) => { p.trigger = k; return p; });
       }
@@ -375,7 +376,7 @@ toolPage('pulse', ({ on }) => {
     const cap = $p('pulseCaption'), note = notes.get('master');
     cap.classList.toggle('warn', !!note?.warn);
     cap.innerHTML = '';
-    cap.append(note?.text || (choosing ? 'Press a key, or one with ⌃ ⌥ ⇧ ⌘. Esc cancels.' : m ? 'Turns Pulse on and off. Click to change it.' : 'Turns Pulse on and off. Click to choose a key.'));
+    cap.append(note?.text || (choosing ? `Press a key, or one with ${MODS}. Esc cancels.` : m ? 'Turns Pulse on and off. Click to change it.' : 'Turns Pulse on and off. Click to choose a key.'));
     if (m && !choosing) {
       const x = document.createElement('button');
       x.className = 'reset show';
@@ -516,7 +517,7 @@ toolPage('pulse', ({ on }) => {
 
   function updateStatusLine() {
     if (!S?.pulse) return;
-    const g = S.pulse, isOn = g.enabled !== false, m = g.master ? g.master.symbols.join('') : '';
+    const g = S.pulse, isOn = g.enabled !== false, m = g.master ? Platform.keys(g.master.symbols) : '';
     $p('pulsePower').classList.toggle('off', !isOn);
     $p('pulsePower').setAttribute('aria-pressed', isOn);
     swapText($p('pulsePowerText'), isOn ? 'Turn off' : 'Turn on');
@@ -530,7 +531,7 @@ toolPage('pulse', ({ on }) => {
         : !pulse.tap ? 'Starting up…'
           : running ? `Clicking. ${g.esc ? 'Esc stops it.' : 'Its key stops it.'}`
             : !ready.length ? 'On, with every profile turned off.'
-              : keyed.length === 1 ? `On. ${keyed[0].trigger.symbols.join('')} starts ${keyed[0].name}.`
+              : keyed.length === 1 ? `On. ${Platform.keys(keyed[0].trigger.symbols)} starts ${keyed[0].name}.`
                 : keyed.length ? `On. ${keyed.length} profiles are ready on their keys.`
                   : 'On. Start a profile with its play button.');
   }

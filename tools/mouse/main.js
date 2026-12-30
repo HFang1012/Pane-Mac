@@ -6,19 +6,21 @@
 // draws that state's picture there. The Mac's own pointer comes back the moment anything isn't right: the pictures
 // haven't loaded, a window or the helper stops answering, the Mac locks, or an app shows a pointer of its own.
 //
-// The Mac's mouse settings (speed, scrolling, double-click…) are system.js.
+// On Windows it's the same, with Windows' own pointers. The Mac's mouse settings, or Windows', are system.js.
 const { app, BrowserWindow, dialog, powerMonitor, screen, shell } = require('electron');
 const { spawn, execFile } = require('child_process');
 const path = require('path');
+const Platform = require('pane:platform');
 const { Library, PLAIN, EXTENSIONS } = require('./library.js');
 const { System } = require('./system.js');
 const { STATES, Brain } = require('./state.js');
 
+const WIN = process.platform === 'win32';
 const SCALES = [50, 75, 100, 125, 150, 200, 300];
 const defaults = {
   // Swaps between your pointer and the Mac's, wherever you are.
   mode: 'shortcut',
-  keys: { accelerator: 'Control+Command+M', symbols: ['⌃', '⌘', 'M'], name: 'Control Command M' },
+  keys: Platform.shortcut(Platform.isWin ? 'I' : 'M'), // Ctrl+Win+M is Windows' Magnifier
   showing: true, // your pointer, rather than the Mac's
   scale: 100, // every picture's size, together
   typing: true, // hide it while you type, as macOS does
@@ -37,7 +39,7 @@ function start(pane) {
   const S = () => pane.settings();
   const on = () => !gone && S().enabled && S().showing;
   const dir = path.join(app.getPath('userData'), 'mouse-pointers');
-  const lib = new Library({ dir, read: () => pane.readJSON('mouse-pointers.json', null), write: (v) => pane.writeJSON('mouse-pointers.json', v) });
+  const lib = new Library({ dir, read: () => pane.readJSON('mouse-pointers.json', null), write: (v) => pane.writeJSON('mouse-pointers.json', v), files: () => pane.helperPath('pane-files') });
   const system = new System({ bin: () => pane.helperPath('pane-pointer'), read: () => pane.readJSON('mouse-before.json', null), write: (v) => pane.writeJSON('mouse-before.json', v) });
   pane.files((name) => lib.bytes(name)); // pane://mouse/art/… and the pictures you added
 
@@ -68,15 +70,24 @@ function start(pane) {
   // ---------- the layer over each display ----------
   const covers = new Map(); // display id -> { win, bounds, loaded: { state: ok } | null, pictures, heard, showing, near }
   let problem = '';
+  // The helper on Windows counts in the screen's real pixels, and Pane in scaled ones, each screen by its own
+  // amount. Worked out here rather than asked for each time, so the pointer can sit between two of Pane's pixels.
+  let areas = [];
+  const measure = () => { areas = WIN ? screen.getAllDisplays().map((d) => { const r = screen.dipToScreenRect(null, d.bounds); return { r, b: d.bounds, k: r.width / d.bounds.width }; }) : []; };
+  function place(x, y) {
+    if (!areas.length) return { x, y };
+    const a = areas.find(({ r }) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) || areas[0];
+    return { x: a.b.x + (x - a.r.x) / a.k, y: a.b.y + (y - a.r.y) / a.k };
+  }
   function cover(d) {
     const win = new BrowserWindow({
       ...d.bounds, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, roundedCorners: false, resizable: false, movable: false,
-      minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, enableLargerThanScreen: true, type: 'panel', show: false,
+      minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, enableLargerThanScreen: true, ...pane.PANEL, show: false,
       webPreferences: { preload: pane.preload, backgroundThrottling: false },
     });
     const c = { win, bounds: d.bounds, loaded: null, heard: Date.now(), showing: false, near: false };
     win.setIgnoreMouseEvents(true);
-    win.setHiddenInMissionControl(true);
+    pane.asBackground(win);
     win.setAlwaysOnTop(true, pane.LEVEL, 4); // the pointer goes over everything, Away's screen included
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.webContents.on('did-finish-load', () => {
@@ -101,6 +112,7 @@ function start(pane) {
   }
   function recover() {
     uncover();
+    measure();
     if (on()) screen.getAllDisplays().forEach(cover);
     evaluate();
   }
@@ -131,7 +143,7 @@ function start(pane) {
   function startHelper() {
     if (helper || gone) return;
     let child;
-    try { child = spawn(pane.helperPath('pane-pointer'), ['watch'], { stdio: ['pipe', 'pipe', 'ignore'] }); } catch { child = null; }
+    try { child = spawn(pane.helperPath('pane-pointer'), ['watch'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch { child = null; }
     if (!child) { trouble(); return; }
     helper = child;
     hidden = false;
@@ -144,7 +156,7 @@ function start(pane) {
       if (!lines.length) return;
       for (const l of lines) {
         const [x, y, buttons, flags, cursor] = l.split(' ');
-        Object.assign(at, { x: Number(x), y: Number(y), buttons: Number(buttons), flags: Number(flags), cursor });
+        Object.assign(at, place(Number(x), Number(y)), { buttons: Number(buttons), flags: Number(flags), cursor });
         now = brain.next(at);
         if (at.buttons && lines.length > 1) { evaluate(); tell(); } // a quick click mustn't get lost in a batch
       }
@@ -164,7 +176,7 @@ function start(pane) {
     child.on('exit', fell);
   }
   function trouble() {
-    problem = 'Pointer couldn’t keep your picture on screen, so the Mac’s own pointer is showing. Turn Pointer off and on to try again.';
+    problem = Platform.say('Pointer couldn’t keep your picture on screen, so the Mac’s own pointer is showing. Turn Pointer off and on to try again.');
     tellPage();
   }
   // Closing its input makes it put the pointer back and quit.
@@ -254,7 +266,7 @@ function start(pane) {
 
   // ---------- the page ----------
   let rival = false; // Mouse Lay is open: it would draw a second pointer
-  const lookRival = () => new Promise((done) => execFile('/usr/bin/pgrep', ['-x', 'Mouse Lay'], (err) => { rival = !err; done(); }));
+  const lookRival = () => WIN || new Promise((done) => execFile('/usr/bin/pgrep', ['-x', 'Mouse Lay'], (err) => { rival = !err; done(); }));
   function pageState() {
     return {
       active: lib.active, problem, rival, plain: PLAIN,
@@ -289,7 +301,7 @@ function start(pane) {
   handle('reset', (id) => { if (lib.reset(id)) changedSet(); });
   handle('choose', async (many) => {
     const r = await dialog.showOpenDialog(pane.window(), {
-      properties: many ? ['openFile', 'multiSelections'] : ['openFile'], filters: [{ name: 'Pictures and videos', extensions: EXTENSIONS }],
+      properties: many ? ['openFile', 'multiSelections'] : ['openFile'], filters: [{ name: 'Pictures and videos', extensions: EXTENSIONS }], title: 'Pick a picture for your pointer',
       message: many ? 'Pick a picture for your pointer, or several: one for each state.' : 'Pick a picture for this pointer.',
     });
     return r.filePaths;
@@ -300,7 +312,7 @@ function start(pane) {
   handle('system:set', (patch) => system.set(patch));
   handle('system:reset', () => system.resetAll());
   handle('system:restore', () => system.restore());
-  pane.ipc.on('mouse:system:open', (_e, which) => shell.openExternal(`x-apple.systempreferences:com.apple.${which === 'trackpad' ? 'Trackpad' : 'Mouse'}-Settings.extension`));
+  pane.ipc.on('mouse:system:open', (_e, which) => shell.openExternal(WIN ? `ms-settings:${which === 'trackpad' ? 'devices-touchpad' : 'mousetouchpad'}` : `x-apple.systempreferences:com.apple.${which === 'trackpad' ? 'Trackpad' : 'Mouse'}-Settings.extension`));
 
   // ---------- taken out of Pane, or Pane quits ----------
   function letGo() {
@@ -321,11 +333,11 @@ function start(pane) {
     menu: () => [{
       label: 'Pointer', enabled: S().enabled,
       submenu: [
-        { label: 'Mac’s Own', type: 'radio', checked: !S().showing, accelerator: S().keys.accelerator, registerAccelerator: false, click: () => { if (S().showing) swap(); } },
+        { label: Platform.say('Mac’s Own'), type: 'radio', checked: !S().showing, accelerator: S().keys.accelerator, registerAccelerator: false, click: () => { if (S().showing) swap(); } },
         ...lib.list().map((x) => ({ label: x.name, type: 'radio', checked: S().showing && x.id === lib.active, click: () => use(x.id) })),
       ],
     }],
-    note: () => (Object.keys(system.before).length ? 'Your mouse settings go back to how they were before Pointer. Your pointers are kept.' : 'The Mac’s own pointer comes back. Yours are kept for next time.'),
+    note: () => (Object.keys(system.before).length ? 'Your mouse settings go back to how they were before Pointer. Your pointers are kept.' : Platform.say('The Mac’s own pointer comes back. Yours are kept for next time.')),
     // The Mac's settings first: if they won't go back, say so rather than leave them changed with nothing to fix them.
     async leave() {
       const r = await system.restore({ onlyMine: true });

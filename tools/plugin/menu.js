@@ -34,6 +34,7 @@ const SHARES = [
   { a: 'mic', name: 'Microphone' },
 ];
 const FREE = 10;
+const { isWin, say } = Platform; // Windows does some of this another way (win.js), so some lines are its own
 
 let P = null; // the plugin, as the main process last sent it
 let caps = null; // { cores, mem, netSpeeds, max }
@@ -64,11 +65,14 @@ function valueText(a, L) {
   return L === 11 ? 'Boost' : 'Overdrive';
 }
 
+// Windows: only an app that can go through Pane can have its speed held.
+const netNo = (a) => isWin && a === 'net' && P && !P.chromium;
 // What a share does at this level, in a sentence, with what the app is using now.
 const OFF_WORD = { cpu: 'its processor', ram: 'its memory', net: 'its network', out: 'the volume', mic: 'the microphone' };
 function what(a, L) {
   const l = P?.live || {}, run = P?.running;
   const cores = caps.cores, n = esc(name());
+  if (netNo(a)) return `Not available for ${n}. Windows can only hold an app to a speed when it goes online through Pane, and that takes one built on Chromium: Chrome, Edge, or apps like Discord, Slack and VS Code.`;
   if (L === 0) return `Off. Pane leaves ${OFF_WORD[a]} alone. Drag right to set a share.`;
   switch (a) {
     case 'cpu': {
@@ -76,18 +80,18 @@ function what(a, L) {
       if (lim(L)) return `Up to <b>${(Math.round((cores * L) / 10 * 10) / 10)} of your ${cores} cores</b>.${now}`;
       if (L === FREE) return `All of it: no limit.${now}`;
       if (L === 11) return `Boost: it goes first. ${P?.quieted ? `<span class="live">${P.quieted}</span> busy part${P.quieted === 1 ? '' : 's'} of other apps stepped back.` : 'Busy apps step back while it runs.'}`;
-      return `Overdrive: every other app steps back while it runs, busy or not, and your Mac stays awake.${P?.quieted ? ` <span class="live">${P.quieted}</span> parts stepped back.` : ''}`;
+      return `Overdrive: every other app steps back while it runs, busy or not, and your ${say('Mac')} stays awake.${P?.quieted ? ` <span class="live">${P.quieted}</span> parts stepped back.` : ''}`;
     }
     case 'ram': {
       const now = run ? ` Using <span class="live">${gb(l.mem)}</span>.` : '';
       if (lim(L)) return `A line at <b>${gb((L / 10) * caps.mem)}</b> of your ${gb(caps.mem)}.${now}`;
       if (L === FREE) return `All of it: no line.${now}`;
-      if (L === 11) return `Boost: when you come to ${n}, other apps holding over 1.5 GB are hidden so it has room.`;
-      return `Overdrive: when you come to ${n}, other apps holding over 500 MB are hidden so it has room.`;
+      if (L === 11) return `Boost: when you come to ${n}, other apps holding over 1.5 GB are ${isWin ? 'minimized' : 'hidden'} so it has room.`;
+      return `Overdrive: when you come to ${n}, other apps holding over 500 MB are ${isWin ? 'minimized' : 'hidden'} so it has room.`;
     }
     case 'net': {
-      const now = run ? ` Moving <span class="live">${speed(l.down + l.up)}</span>.` : '';
-      if (lim(L)) return `Up to <b>${speed(caps.netSpeeds[L])}</b> each way${P?.routed ? ', held exactly through its own network' : ''}.${now}`;
+      const now = run && (!isWin || P?.routed) ? ` Moving <span class="live">${speed(l.down + l.up)}</span>.` : '';
+      if (lim(L)) return `Up to <b>${speed(caps.netSpeeds[L])}</b> each way${isWin ? '' : P?.routed ? ', held exactly through its own network' : ''}.${now}`;
       if (L === FREE) return `All of it: no limit.${now}`;
       return `Boost: apps moving lots of data in the background wait behind it.${now}`;
     }
@@ -95,7 +99,7 @@ function what(a, L) {
       const pct = L <= FREE ? L * 10 : L === 11 ? 150 : 200;
       const snd = P?.live?.sound;
       const now = !run ? '' : !snd ? '' : snd.playing ? ' Playing now.' : ' Silent right now.';
-      return `${n}’s own volume at <b>${pct}%</b>. Your Mac’s volume stays where it is.${now}`;
+      return `${n}’s own volume at <b>${pct}%</b>. Your ${say('Mac')}’s volume stays where it is.${now}`;
     }
     case 'mic':
       return '';
@@ -107,22 +111,24 @@ function warnings(a, L) {
   const w = [];
   const W = (cls, text) => w.push({ cls, text });
   if (a === 'cpu') {
-    if (L >= 1 && L <= 2) W('danger', 'This low, it can freeze for moments at a time. Calls and video will break up.');
+    if (L >= 1 && L <= 2) W('danger', isWin ? 'This low, it can crawl. Calls and video will break up.' : 'This low, it can freeze for moments at a time. Calls and video will break up.');
+    else if (L >= 1 && L <= 4 && isWin) W('careful', 'It also waits its turn behind other apps, so it may feel slower.');
     else if (L >= 1 && L <= 4) W('careful', 'It runs on the efficiency cores, so it may feel slower.');
-    else if (lim(L)) W('good', 'Frees the rest of your Mac and keeps the fans quieter.');
+    else if (lim(L)) W('good', say('Frees the rest of your Mac and keeps the fans quieter.'));
     if (P?.throttle > 0.35 && lim(L)) W('careful', `Pane is pausing it ${Math.round(P.throttle * 100)}% of the time to keep it to its share.`);
     if (L === 11) W('good', 'Nothing else is limited, only asked to wait its turn.');
-    if (L === 12) W('danger', 'Everything else slows down while it runs, downloads and syncs included, and your Mac won’t sleep. Best while plugged in.');
+    if (L === 12) W('danger', 'Everything else slows down while it runs, downloads and syncs included, and your ' + say('Mac') + ' won’t sleep. Best while plugged in.');
   }
   if (a === 'ram') {
     if (L >= 1 && L <= 2) W('careful', 'Most apps need more than this, so expect to hear about it.');
-    else if (lim(L)) W('good', 'You’ll know before it slows the whole Mac down.');
+    else if (lim(L)) W('good', say('You’ll know before it slows the whole Mac down.'));
     if (P?.over && lim(L)) W('careful', `Over its line by ${gb(P.live.mem - (L / 10) * caps.mem)}.`);
-    if (L === 12) W('careful', 'Hidden apps take a moment to come back when you switch to them.');
+    if (L === 12) W('careful', `${isWin ? 'Those' : 'Hidden'} apps take a moment to come back when you switch to them.`);
   }
-  if (a === 'net') {
+  if (a === 'net' && !netNo(a)) {
     if (L >= 1 && L <= 3) W('danger', 'Pages and downloads will crawl, and calls may drop.');
-    if (lim(L) && !P?.routed) W('careful', 'Held roughly, by pausing it. Give it its own network below for an exact limit.');
+    if (lim(L) && P?.netWaits) W('careful', `To hold it, ${esc(name())} has to reopen through Pane once.<br><button class="alt" data-netopen>${reopenSure ? 'Click again to reopen' : `Reopen ${esc(name())}`}</button>`);
+    if (lim(L) && !P?.routed && !isWin) W('careful', 'Held roughly, by pausing it. Give it its own network below for an exact limit.');
     if (L === 11) W('good', 'Its downloads, streams and calls get through first.');
   }
   if (a === 'out') {
@@ -133,7 +139,13 @@ function warnings(a, L) {
   return w;
 }
 // "How it works", short and plain.
-const HOW = {
+const HOW = isWin ? {
+  cpu: 'Windows holds it to its share, whatever it’s doing. At 4 or less it also waits behind other apps, on the cores that use less power. Boost puts it ahead of the others, and Overdrive makes them all wait.',
+  ram: 'An app that hits a hard limit crashes, so this is a line. Past it, Pane tells you, or minimizes the app when you leave and hands back the memory it isn’t using. Boost does that to big apps when you switch to this one.',
+  net: 'The app goes online through Pane, which holds it to the speed exactly. It has to reopen once to start, and once more to stop.',
+  out: 'The app’s own volume in Windows’ mixer. Other apps and your PC’s volume aren’t touched. Off, it goes back to where it was.',
+  mic: 'Windows has no way to set the microphone for one app without a virtual microphone driver, which Pane doesn’t install. So Pane leaves your microphone alone.',
+} : {
   cpu: 'Over its share, Pane pauses it for a split second, many times a second. At 4 or less it also runs on the slower, cooler cores. Boost and Overdrive make other apps wait.',
   ram: 'Macs can’t cap an app’s memory, so this is a line. Past it, Pane tells you, or hides the app when you leave so it uses less. Boost hides big apps when you switch to it.',
   net: 'With its own network, the speed is exact. Without one, Pane pauses it briefly when it goes over. Boost makes busy downloads in other apps wait.',
@@ -156,7 +168,7 @@ function buildShares() {
       ${['cpu', 'ram', 'net', 'out'].includes(s.a) ? `<div class="meter" id="meter-${s.a}" aria-hidden="true"><i class="cur"></i><b class="norm"></b></div>` : ''}
       <p class="what" id="what-${s.a}"></p>
       <div class="warns" id="warn-${s.a}"></div>
-      ${s.a === 'ram' ? '<div class="picks" id="ramAct" hidden><small>Past the line:</small><button class="pick" role="radio" data-v="warn">Tell me</button><button class="pick" role="radio" data-v="hide">Hide it when I leave</button></div>' : ''}
+      ${s.a === 'ram' ? '<div class="picks" id="ramAct" hidden><small>Past the line:</small><button class="pick" role="radio" data-v="warn">Tell me</button><button class="pick" role="radio" data-v="hide">' + (isWin ? 'Minimize it when I leave' : 'Hide it when I leave') + '</button></div>' : ''}
       <div class="how" id="how-${s.a}"><div><p>${HOW[s.a]}</p></div></div>
     </div>`;
   }).join('');
@@ -197,7 +209,9 @@ function paintRail(a, pop = null) {
   const nm = P?.normal;
   const fmt = (x, kind) => (kind === 'cpu' ? `${x > 0 && x < 1 ? '<1' : Math.round(x)}%` : kind === 'ram' ? gb(x) : speed(x));
   // Sound: how loud it's playing (only measured while its own volume is set, since that's when Pane hears it).
-  const cur = a === 'cpu' ? l?.cpu : a === 'ram' ? l?.mem : a === 'net' ? (l?.down || 0) + (l?.up || 0) : a === 'out' ? (l?.sound ? l.sound.peak : null) : null;
+  // Windows doesn't say what each app moves: Pane knows only for one that goes through it.
+  const blind = isWin && a === 'net' && !P?.routed;
+  const cur = blind ? null : a === 'cpu' ? l?.cpu : a === 'ram' ? l?.mem : a === 'net' ? (l?.down || 0) + (l?.up || 0) : a === 'out' ? (l?.sound ? l.sound.peak : null) : null;
   const usual = a === 'cpu' ? nm?.cpu : a === 'ram' ? nm?.mem : a === 'net' ? nm?.net : null;
   const nowText = !P?.running || cur == null ? '' : a === 'out' ? `<span title="How loud it’s playing"><i class="dot"></i><b>${l.sound.playing ? `${Math.round(cur * 100)}%` : 'silent'}</b></span>` : `<span title="Using now"><i class="dot"></i><b>${fmt(cur, a)}</b></span>${usual != null ? `<span title="Usually (the last few minutes)"><i class="tick"></i><b>${fmt(usual, a)}</b></span>` : ''}`;
   if (nowv.innerHTML !== nowText) nowv.innerHTML = nowText;
@@ -210,8 +224,9 @@ function paintRail(a, pop = null) {
   const wsHtml = ws.map((x) => `<div class="warn ${x.cls}">${svg(x.cls === 'good' ? ICONS.ok : ICONS.warn)}<span>${x.text}</span></div>`).join('');
   const box = $(`warn-${a}`);
   if (box.dataset.sig !== wsHtml) { box.dataset.sig = wsHtml; box.innerHTML = wsHtml; setTimeout(fit, 30); }
-  share.querySelector('.reset').classList.toggle('show', L !== 0 && a !== 'mic');
-  share.classList.toggle('na', a === 'mic');
+  share.querySelector('.reset').classList.toggle('show', L !== 0 && a !== 'mic' && !netNo(a));
+  share.classList.toggle('na', a === 'mic' || !!netNo(a));
+  rail.setAttribute('aria-disabled', a === 'mic' || !!netNo(a));
   if (a === 'mic') { $(`what-${a}`).textContent = 'Not available. A microphone level for one app needs a driver Pane doesn’t install, so Pane leaves your microphone alone.'; $(`val-${a}`).textContent = ''; }
   if (a === 'ram') {
     $('ramAct').hidden = !lim(L);
@@ -303,23 +318,25 @@ function wireRail(a) {
 }
 
 // ---------- own network ----------
-const netIcon = (n) => (!n ? ICONS.home : /Wi-?Fi/i.test(n.name) ? ICONS.wifi : /iPhone|iPad/i.test(n.name) ? ICONS.phone : /Bridge|Thunderbolt/i.test(n.name) ? ICONS.link : ICONS.wire);
+const netIcon = (n) => (!n ? ICONS.home : /Wi-?Fi|WLAN|Wireless/i.test(n.name) ? ICONS.wifi : /iPhone|iPad/i.test(n.name) ? ICONS.phone : /Bridge|Thunderbolt/i.test(n.name) ? ICONS.link : ICONS.wire);
 let reopenSure = null;
 function renderRoute() {
   const r = P.route, can = P.chromium, n = esc(name());
   const chosen = r.device;
-  const list = [{ device: null, name: 'Usual', ip: 'Your Mac’s default' }, ...nets];
+  const list = [{ device: null, name: 'Usual', ip: say('Your Mac’s default') }, ...nets];
   // A network you picked that's gone (unplugged, Wi-Fi off) stays in the list, so you can see what's set.
   if (chosen && !nets.some((x) => x.device === chosen)) list.push({ device: chosen, name: r.name || chosen, ip: 'Off right now' });
-  const html = list.map((x, k) => `<button class="net" role="radio" aria-checked="${(x.device || null) === (chosen || null)}" data-dev="${x.device || ''}" style="--k:${k}"${can ? '' : ' disabled'}><span class="nic">${svg(netIcon(x.device ? x : null))}</span><b>${esc(x.name)}</b><small>${esc(x.ip)}</small></button>`).join('');
+  const html = list.map((x, k) => `<button class="net" role="radio" aria-checked="${(x.device || null) === (chosen || null)}" data-dev="${esc(x.device || '')}" style="--k:${k}"${can ? '' : ' disabled'}><span class="nic">${svg(netIcon(x.device ? x : null))}</span><b>${esc(x.name)}</b><small>${esc(x.ip)}</small></button>`).join('');
   // Joining a Wi-Fi network works for any app: it's your Mac's Wi-Fi that joins.
   const join = `<button class="net join" data-join="1" style="--k:${list.length}"><span class="nic">${svg(ICONS.plus)}</span><b>Join Wi-Fi</b><small>Find a network</small></button>`;
   if ($('nets').dataset.sig !== html + join) { $('nets').dataset.sig = html + join; $('nets').innerHTML = html + join; }
   const netName = esc(r.name || 'that network');
   let line = '', acts = '';
   const warns = [];
-  if (!can) line = `Only apps built on Chromium can have their own network: Chrome, Brave, Edge, Arc, and apps like Discord, Slack and VS Code. ${n} isn’t one of them.`;
-  else if (!chosen && !P.routed) line = 'It uses whatever network your Mac is on.';
+  const slowed = isWin && lim(P.levels.net); // its speed limit needs it to go through Pane, whichever network it's on
+  if (!can) line = `Only apps built on Chromium can have their own network: Chrome, Brave, Edge, ${isWin ? 'Vivaldi' : 'Arc'}, and apps like Discord, Slack and VS Code. ${n} isn’t one of them.`;
+  else if (!chosen && !P.routed) line = say('It uses whatever network your Mac is on.');
+  else if (!chosen && slowed) line = 'It’s on your usual network, through Pane, which holds it to its speed.';
   else if (!chosen && P.routed) {
     line = `It’s still going through Pane. Reopen it to go back to your usual network.`;
     acts = `<button class="go" data-reopen="0">Reopen ${n} normally</button>`;
@@ -353,17 +370,21 @@ $('nets').addEventListener('click', (e) => {
   if (device === (P.route.device || null)) return;
   send({ route: { device } });
 });
-$('routeActs').addEventListener('click', async (e) => {
+$('routeActs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-reopen]');
-  if (!b) return;
-  const routed = b.dataset.reopen === '1';
-  if (P.running && !reopenSure) { reopenSure = Date.now(); renderRoute(); setTimeout(() => { if (reopenSure && Date.now() - reopenSure > 3900) { reopenSure = null; renderRoute(); } }, 4000); return; }
+  if (b) reopen(b, b.dataset.reopen === '1');
+});
+$('shares').addEventListener('click', (e) => { const b = e.target.closest('[data-netopen]'); if (b) reopen(b, true); });
+// Reopening asks twice when the app is open, since it closes first.
+async function reopen(b, routed) {
+  const again = () => { renderRoute(); paintRail('net'); };
+  if (P.running && !reopenSure) { reopenSure = Date.now(); again(); setTimeout(() => { if (reopenSure && Date.now() - reopenSure > 3900) { reopenSure = null; again(); } }, 4000); return; }
   reopenSure = null;
   b.classList.add('busy');
   const r = await scrawl.invoke('pmenu:reopen', routed);
   b.classList.remove('busy');
   toast(r.message, !r.ok);
-});
+}
 $('routeReset').addEventListener('click', () => { reopenSure = null; send({ route: { device: null, fallback: true } }); });
 
 // ---------- joining a Wi-Fi network ----------
@@ -387,8 +408,8 @@ function renderWifi() {
   const d = wifi.data;
   const notes = [];
   if (d?.error) notes.push(['danger', esc(d.error)]);
-  if (d && !d.named) notes.push(['careful', 'macOS hides Wi-Fi names until Pane has Location access. Pane never reads where you are. You can still type a name below.<br><button class="alt" data-loc>Open Location settings</button>']);
-  if (d && (d.wifi || []).length === 1) notes.push(['careful', 'Your Mac has one Wi-Fi card, so joining moves all of its Wi-Fi to that network. For two at once, add a USB Wi-Fi adapter or plug in your iPhone; the second one shows up above, ready to give this app.']);
+  if (d && !d.named) notes.push(['careful', (isWin ? 'Windows hides Wi-Fi names until Location is on for desktop apps.' : 'macOS hides Wi-Fi names until Pane has Location access.') + ' Pane never reads where you are. You can still type a name below.<br><button class="alt" data-loc>Open Location settings</button>']);
+  if (d && (d.wifi || []).length === 1) notes.push(['careful', say('Your Mac') + ' has one Wi-Fi card, so joining moves all of its Wi-Fi to that network. For two at once, add a USB Wi-Fi adapter or plug in your iPhone; the second one shows up above, ready to give this app.']);
   $('wifiNote').innerHTML = notes.map(([c, t]) => `<div class="warn ${c}">${svg(ICONS.warn)}<span>${t}</span></div>`).join('');
   const current = new Set((d?.wifi || []).map((w) => w.ssid).filter(Boolean));
   const named = (d?.networks || []).filter((n) => n.ssid);
@@ -433,9 +454,9 @@ $('fallback').addEventListener('click', () => send({ route: { fallback: !(P.rout
 
 // ---------- Focus mode ----------
 const FOCUS_OPTS = [
-  { k: 'blur', label: 'Blur other screens' },
+  { k: 'blur', label: isWin ? 'Dim everything else' : 'Blur other screens' },
   { k: 'quiet', label: 'Quiet other apps' },
-  { k: 'awake', label: 'Keep Mac awake' },
+  { k: 'awake', label: say('Keep Mac awake') },
   { k: 'music', label: 'Pause music' },
 ];
 function renderFocus() {
@@ -448,9 +469,9 @@ function renderFocus() {
   if ($('focusOpts').dataset.sig !== html) { $('focusOpts').dataset.sig = html; $('focusOpts').innerHTML = html; }
   const bits = [];
   if (f.on) {
-    if (f.blur) bits.push('Your other screens blur over, and the desktop behind your windows. Other apps stay open where they are.');
+    if (f.blur) bits.push(isWin ? 'Your other screens go dim, and everything around its window. Other apps stay open where they are.' : 'Your other screens blur over, and the desktop behind your windows. Other apps stay open where they are.');
     if (f.quiet) bits.push('Other apps keep running, unloaded into the background, so downloads and syncs in them slow down.');
-    if (f.awake) bits.push('Your Mac won’t sleep while you’re in it.');
+    if (f.awake) bits.push(say('Your Mac won’t sleep while you’re in it.'));
     if (f.music) bits.push('Playing music pauses, and picks up again when Focus ends.');
   }
   $('focusWhat').textContent = bits.join(' ');
@@ -472,10 +493,11 @@ function renderKeep() {
   $('keepScreenRow').hidden = !k.on;
   $('keepScreen').setAttribute('aria-checked', k.screen);
   $('keepWhat').innerHTML = !k.on ? `For a window in ${n} that should keep going while you work somewhere else.`
+    : isWin ? `Pane won’t quiet or minimize ${n}, Windows won’t slow it for being behind other windows, and your PC stays awake while it’s open. Leave the window open rather than minimized.`
     : `Pane won’t quiet or hide ${n}, and your Mac stays awake while it’s open. It still knows when it isn’t in front. Leave the window open rather than minimized.`;
   // Without a bundle id there's nothing to set or reopen: sparing it and staying awake is all of it.
   const stale = k.on && !k.ready && !!P.bundle && P.running;
-  const warn = stale ? `<div class="warn careful">${svg(ICONS.warn)}<span>${keepSure ? `${n} quits and opens again. It may ask you to save first.` : `To stop macOS napping it, ${n} has to reopen once.`}</span></div>` : '';
+  const warn = stale ? `<div class="warn careful">${svg(ICONS.warn)}<span>${keepSure ? `${n} quits and opens again. It may ask you to save first.` : `To stop ${isWin ? 'it slowing covered windows' : 'macOS napping it'}, ${n} has to reopen once.`}</span></div>` : '';
   if ($('keepWarn').dataset.sig !== warn) { $('keepWarn').dataset.sig = warn; $('keepWarn').innerHTML = warn; }
   const act = stale ? `<button class="go${keepSure ? ' sure' : ''}" data-keep>${keepSure ? 'Click again to reopen' : `Reopen ${n}`}</button>` : '';
   if ($('keepActs').dataset.sig !== act) { $('keepActs').dataset.sig = act; $('keepActs').innerHTML = act; }
@@ -513,7 +535,7 @@ function render() {
     if (dragging !== s.a && !pending.has(s.a)) levels[s.a] = P.levels[s.a];
     paintRail(s.a);
   }
-  const g = P.guarded ? `<div class="warn careful">${svg(ICONS.warn)}<span>macOS needs ${esc(P.name)}, so Pane won’t pause it or move it to the background. Its sound and Focus mode still work.</span></div>` : '';
+  const g = P.guarded ? `<div class="warn careful">${svg(ICONS.warn)}<span>${say('macOS')} needs ${esc(P.name)}, so Pane won’t ${isWin ? 'limit' : 'pause'} it or move it to the background. Its sound and Focus mode still work.</span></div>` : '';
   if ($('guard').innerHTML !== g) $('guard').innerHTML = g;
   renderRoute();
   renderFocus();

@@ -1,5 +1,5 @@
-// The Mac's own mouse settings, read and changed through native/pane-pointer. They're the same settings System
-// Settings has, so they work everywhere and stay after Pane quits.
+// The Mac's own mouse settings (or Windows'), read and changed through native/pane-pointer. They're the same
+// settings System Settings has, so they work everywhere and stay after Pane quits.
 //
 // The first time Pointer changes one, it writes down how it was (mouse-before.json), so it can be put back: by the
 // button on the page, or when Pointer is removed.
@@ -21,7 +21,7 @@ class System {
   }
   run(args) {
     return new Promise((done) => {
-      execFile(this.bin(), args, { timeout: 8000 }, (err, out) => {
+      execFile(this.bin(), args, { timeout: 8000, windowsHide: true }, (err, out) => {
         try { const r = JSON.parse(String(out).trim().split('\n').pop()); done(r.error ? null : r); } catch { done(null); }
       });
     });
@@ -78,9 +78,11 @@ class System {
       return this.view();
     });
   }
-  // macOS forgets the pointer's size when you log out (System Settings doesn't let other apps keep it).
+  // macOS forgets the pointer's size when you log out (System Settings doesn't let other apps keep it). Windows
+  // keeps it.
   async wake() {
     const v = await this.get();
+    if (process.platform === 'win32') return v;
     const size = this.mine.size;
     if (v && size > 1 && !near(this.now.size.v, size)) await this.set({ size });
     return this.view();

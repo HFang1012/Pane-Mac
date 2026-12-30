@@ -3,7 +3,7 @@
 //
 // How it picks the network: every outgoing connection is bound to that network's own address. macOS routes a
 // connection bound to an address out of the interface that owns it ("scoped routing", on by default), so the
-// app's traffic leaves through that network even when another one is your Mac's main one.
+// app's traffic leaves through that network even when another one is your Mac's main one. Windows does the same.
 //
 // The app reaches the proxy because Chromium-based apps (Chrome, Brave, Edge, Arc, and Electron apps like
 // Discord, Slack or VS Code) accept --proxy-server when they open. Pane reopens the app with it (asking first).
@@ -15,8 +15,13 @@ const { execFile } = require('child_process');
 
 // The Mac's networks: { device, name, ip } for each one that has an IPv4 address right now.
 // Names come from networksetup ("Wi-Fi", "iPhone USB", "Thunderbolt Bridge"), devices from the system.
+// Windows calls each network by its name already ("Wi-Fi", "Ethernet 2").
+const WIN = process.platform === 'win32';
+const VIRTUAL = WIN ? /loopback|vethernet|virtual|vmware|vmnet|hyper-v|\bwsl\b|docker|bluetooth|tailscale|zerotier|wireguard|openvpn|nordlynx|proton|radmin|hamachi|\bvpn\b|^tap\b|^tun|\*/i
+  : /^(lo|utun|awdl|llw|gif|stf|anpi|ap)\d/; // loopback, VPN tunnels, AirDrop and friends
 let portNames = { at: 0, map: new Map() };
 function hardwareNames() {
+  if (WIN) return Promise.resolve(portNames.map);
   if (Date.now() - portNames.at < 60000) return Promise.resolve(portNames.map);
   return new Promise((resolve) => {
     execFile('networksetup', ['-listallhardwareports'], { timeout: 4000 }, (err, out) => {
@@ -37,13 +42,13 @@ async function networks() {
   const names = await hardwareNames();
   const out = [];
   for (const [dev, addrs] of Object.entries(os.networkInterfaces())) {
-    if (/^(lo|utun|awdl|llw|gif|stf|anpi|ap)\d/.test(dev)) continue; // loopback, VPN tunnels, AirDrop and friends
+    if (VIRTUAL.test(dev)) continue;
     const v4 = (addrs || []).find((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'));
     if (!v4) continue;
     out.push({ device: dev, name: names.get(dev) || (dev.startsWith('bridge') ? 'Bridge' : dev), ip: v4.address });
   }
   // The usual suspects first: Wi-Fi, then wired, then anything else.
-  const rank = (n) => (/Wi-?Fi/i.test(n.name) ? 0 : /Ethernet|LAN/i.test(n.name) ? 1 : /iPhone|iPad/i.test(n.name) ? 2 : 3);
+  const rank = (n) => (/Wi-?Fi|WLAN|Wireless/i.test(n.name) ? 0 : /Ethernet|LAN/i.test(n.name) ? 1 : /iPhone|iPad/i.test(n.name) ? 2 : 3);
   return out.sort((a, b) => rank(a) - rank(b));
 }
 const ipOf = (device) => {

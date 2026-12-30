@@ -17,6 +17,7 @@ toolPage('mouse', (tool) => {
     normal: 'most of the time', select: 'over buttons and links', text: 'over text you can select or type in',
     drag: 'while you drag something', resize: 'on the edges of windows',
   };
+  const local = Platform.say; // the Mac's words, or Windows'
   // The Mac's own pointers, for jobs that use them.
   const MAC = {
     normal: '<svg viewBox="0 0 17 24" width="17" height="24"><use href="#macCursor"/></svg>',
@@ -38,7 +39,7 @@ toolPage('mouse', (tool) => {
 
   // ---------- saving ----------
   const saveMouse = (patch) => save({ mouse: { ...S.mouse, ...patch } });
-  const keys = shortcutWell({ tool: 'mouse', well: el('mouseWell'), caption: 'mouseCaption', label: 'Keys that swap your pointer with the Mac’s' });
+  const keys = shortcutWell({ tool: 'mouse', well: el('mouseWell'), caption: 'mouseCaption', label: local('Keys that swap your pointer with the Mac’s own') });
   el('mousePower').addEventListener('click', (e) => {
     e.currentTarget.blur();
     keys.cancel();
@@ -49,7 +50,7 @@ toolPage('mouse', (tool) => {
 
   function updateStatus() {
     if (!S?.mouse) return;
-    const on = S.mouse.enabled !== false, sym = S.mouse.keys.symbols.join('');
+    const on = S.mouse.enabled !== false, sym = Platform.keys(S.mouse.keys.symbols);
     const power = el('mousePower');
     power.classList.toggle('off', !on);
     power.setAttribute('aria-pressed', on);
@@ -57,11 +58,11 @@ toolPage('mouse', (tool) => {
     page.classList.toggle('off', !on);
     const ready = on && S.mouse.showing && !lib?.problem && !lib?.rival && status.mouseKey !== false;
     el('mouseStatus').classList.toggle('ready', ready);
-    swapText(el('mouseStatusText'), !on ? 'Off. The Mac’s own pointer is showing.'
+    swapText(el('mouseStatusText'), !on ? local('Off. The Mac’s own pointer is showing.')
       : lib?.problem ? lib.problem
         : lib?.rival ? 'Mouse Lay is open too, so you may see two pointers. Turn one of them off.'
           : status.mouseKey === false ? `On, but another app uses ${sym}. Pick other keys.`
-            : !S.mouse.showing ? `The Mac’s own pointer is showing. Press ${sym} for yours.`
+            : !S.mouse.showing ? `${local('The Mac’s own pointer is showing.')} Press ${sym} for yours.`
               : `On. ${active()?.name || 'Your pointer'} is your pointer.`);
   }
   let started = false;
@@ -200,7 +201,7 @@ toolPage('mouse', (tool) => {
     });
   }
 
-  const USES = { own: '', normal: 'Same as Normal', mac: 'Mac’s own' };
+  const USES = { own: '', normal: 'Same as Normal', mac: local('Mac’s own') };
   function drawMat() {
     const set = active();
     for (const b of el('mouseMat').children) {
@@ -552,7 +553,7 @@ toolPage('mouse', (tool) => {
   el('mouseUndo').addEventListener('click', () => travel(past, future));
   el('mouseRedo').addEventListener('click', () => travel(future, past));
   box.addEventListener('keydown', (e) => {
-    if (!e.metaKey || e.key.toLowerCase() !== 'z' || e.target.type === 'number') return;
+    if (!Platform.cmd(e) || e.key.toLowerCase() !== 'z' || e.target.type === 'number') return;
     e.preventDefault();
     if (e.shiftKey) travel(future, past); else travel(past, future);
   });
@@ -573,7 +574,7 @@ toolPage('mouse', (tool) => {
     edited.st = st;
     picking = false;
     last = { key: null, at: 0 };
-    el('mouseUse').replaceChildren(...[['own', 'Its own'], ...(st === 'normal' ? [] : [['normal', 'Same as Normal']]), ['mac', 'Mac’s own']].map(([v, label]) => {
+    el('mouseUse').replaceChildren(...[['own', 'Its own'], ...(st === 'normal' ? [] : [['normal', 'Same as Normal']]), ['mac', local('Mac’s own')]].map(([v, label]) => {
       const b = make('button', { textContent: label });
       b.dataset.v = v;
       b.setAttribute('role', 'radio');
@@ -620,7 +621,7 @@ toolPage('mouse', (tool) => {
     none.hidden = own || (mode === 'try' && !!look);
     if (!none.hidden) {
       still(none.querySelector('span'), set, st, 90);
-      none.querySelector('p').textContent = look ? `${NAME[st]} looks the same as Normal. Pick “Its own” to change it.` : `The Mac’s own pointer shows ${WHEN[st]}.`;
+      none.querySelector('p').textContent = look ? `${NAME[st]} looks the same as Normal. Pick “Its own” to change it.` : `${local('The Mac’s own pointer')} shows ${WHEN[st]}.`;
     }
     el('mouseSay').textContent = picking ? 'Click the part of the picture that should do the clicking. Esc keeps it as it is.'
       : mode === 'try' ? (st === 'resize' && v.s.turn ? 'Move to the edges to see it turn.' : 'Move and click in here.') : own ? `Shown ${WHEN[st]}.` : '';
@@ -725,7 +726,13 @@ toolPage('mouse', (tool) => {
   addEventListener('pointerup', () => live?.press(false), { signal: off.signal });
 
   // ---------- the Mac's mouse settings ----------
-  const FEEL = [
+  const FEEL = Platform.isWin ? [ // on Windows' own scales; the touchpad's settings aren't an app's to change
+    { k: 'speed', name: 'Pointer speed', about: 'With a mouse or a touchpad.', lo: 1, hi: 20, step: 1, ends: ['Slow', 'Fast'] },
+    { k: 'scroll', name: 'Scrolling speed', about: 'Lines for each notch of the wheel.', lo: 1, hi: 20, step: 1, ends: ['Slow', 'Fast'] },
+    { k: 'dbl', name: 'Double-click time', about: 'Time for the second click.', lo: 0.2, hi: 0.9, step: 0.05, say: (v) => `${round(v, 2)} s`, ends: ['Quick', 'Patient'], pad: true },
+    { k: 'size', name: 'Pointer size', about: 'Windows’ own pointer.', lo: 1, hi: 4, step: 0.1, say: (v) => `${round(v, 1)}×`, ends: ['Normal', 'Large'] },
+    { k: 'linear', name: 'Acceleration', about: 'Moves further when you move faster. Off suits games. Windows calls it Enhance pointer precision.', flip: true },
+  ] : [
     { k: 'speed', name: 'Pointer speed', about: 'With a mouse.', lo: 0, hi: 6, step: 0.05, ends: ['Slow', 'Fast'] },
     { k: 'track', name: 'Trackpad speed', about: 'With a trackpad.', lo: 0, hi: 6, step: 0.05, ends: ['Slow', 'Fast'] },
     { k: 'scroll', name: 'Scrolling speed', about: 'With the mouse’s wheel.', lo: 0, hi: 6, step: 0.05, ends: ['Slow', 'Fast'] },
@@ -738,8 +745,8 @@ toolPage('mouse', (tool) => {
   let sys = null; // { values: { key: { v, usual, can, set } }, touched }
   const feelRows = new Map();
   for (const f of FEEL) {
-    const again = make('button', { className: 'magain', innerHTML: AGAIN, title: 'Reset to the macOS default' });
-    again.setAttribute('aria-label', `Reset ${f.name.toLowerCase()} to the macOS default`);
+    const again = make('button', { className: 'magain', innerHTML: AGAIN, title: local('Reset to the macOS default') });
+    again.setAttribute('aria-label', local(`Reset ${f.name.toLowerCase()} to the macOS default`));
     again.addEventListener('click', () => setFeel({ [f.k]: null }));
     const words = make('div', {}, make('h3', { textContent: f.name }), make('p', { textContent: f.about }));
     const row = make('div', { className: 'frow' });
@@ -793,10 +800,10 @@ toolPage('mouse', (tool) => {
   }
   function takeSystem(v) {
     if (v?.values) sys = v;
-    else say('macOS didn’t take that. Try again, or use Mouse in System Settings.');
+    else say(local('macOS didn’t take that. Try again, or use Mouse in System Settings.'));
     drawFeel();
   }
-  async function readSystem() { const v = await call('system'); if (v?.values) sys = v; else if (!sys) say('The Mac’s mouse settings couldn’t be read. Quit Pane and open it again.'); drawFeel(); if (typeof fit === 'function') fit(); }
+  async function readSystem() { const v = await call('system'); if (v?.values) sys = v; else if (!sys) say(local('The Mac’s mouse settings couldn’t be read. Quit Pane and open it again.')); drawFeel(); if (typeof fit === 'function') fit(); }
   let feelRun = 0;
   async function setFeel(patch) {
     const run = ++feelRun;

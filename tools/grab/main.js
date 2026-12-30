@@ -6,12 +6,13 @@
 // your next click drops them, like files dragged out of Finder. Or hold a key, pick, and let go.
 //
 // native/pane-grab does the two things Electron can't: finding files by when they arrived in their folder, and
-// carrying them (a real macOS drag, with no button held).
-const { app, dialog, nativeImage, screen, shell, systemPreferences } = require('electron');
+// carrying them (a real macOS or Windows drag, with no button held).
+const { app, dialog, nativeImage, screen, shell } = require('electron');
 const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const Platform = require('pane:platform');
 
 const ORDERS = ['recent', 'edited', 'added', 'name', 'size'];
 const COUNTS = [6, 8, 10];
@@ -21,14 +22,15 @@ const MOST = 240; // files on the wheel, at most
 
 const home = (name) => { try { return app.getPath(name); } catch { return path.join(os.homedir(), name[0].toUpperCase() + name.slice(1)); } };
 const START = ['downloads', 'desktop', 'documents'].map(home);
+// Two modifiers on the left of the keyboard, held together (with uiohook's codes).
+function both(...names) {
+  const keys = names.map((n) => ({ codes: [{ Ctrl: 29, Alt: 56 }[n]], symbol: Platform.MODIFIERS[n][0], name: `Left ${Platform.MODIFIERS[n][1]}`, side: 'left' }));
+  return { keys, codes: keys.flatMap((k) => k.codes), symbol: Platform.keys(keys.map((k) => k.symbol)), name: keys.map((k) => k.name).join(' + ') };
+}
 const defaults = {
   mode: 'shortcut', // 'shortcut': press, and the wheel stays until you're done. 'hold': it's up while the key is held
-  keys: { accelerator: 'Control+Command+G', symbols: ['⌃', '⌘', 'G'], name: 'Control Command G' },
-  // Left ⌃ and left ⌥ together (uiohook's codes).
-  key: {
-    keys: [{ codes: [29], symbol: '⌃', name: 'Left Control', side: 'left' }, { codes: [56], symbol: '⌥', name: 'Left Option', side: 'left' }],
-    codes: [29, 56], symbol: '⌃⌥', name: 'Left Control + Left Option',
-  },
+  keys: Platform.shortcut('G'), // ⌃⌘G, or Ctrl+Win+G
+  key: both('Ctrl', 'Alt'), // left ⌃ and left ⌥ together
   places: START.map((p) => ({ path: p, on: true })), // where it looks
   inside: true, // folders inside those, too
   folders: false, // folders themselves can be grabbed
@@ -73,7 +75,7 @@ function start(pane) {
     const s = S();
     const ask = { dirs: s.places.filter((p) => p.on).map((p) => p.path), depth: s.inside ? DEPTH : 1, folders: s.folders, order: s.order, max: MOST };
     const done = new Promise((resolve) => {
-      execFile(pane.helperPath('pane-grab'), ['list', JSON.stringify(ask)], { maxBuffer: 16 * 1024 * 1024, timeout: 12000 }, (err, out) => {
+      execFile(pane.helperPath('pane-grab'), ['list', JSON.stringify(ask)], { maxBuffer: 16 * 1024 * 1024, timeout: 12000, windowsHide: true }, (err, out) => {
         if (looking?.key === key) looking = null;
         let got = null;
         try { got = JSON.parse(out); } catch {}
@@ -86,10 +88,10 @@ function start(pane) {
     return done;
   }
   // What the page needs to show a file, and nothing else.
-  const places = () => new Map(S().places.map((p) => [p.path, path.basename(p.path)]));
+  const places = () => new Map(S().places.map((p) => [p.path, path.basename(p.path) || p.path]));
   const view = (list) => {
     const known = places();
-    return list.map((f) => ({ path: f.path, name: f.name, where: known.get(f.dir) || path.basename(f.dir), downloads: f.dir === START[0] || f.dir.startsWith(`${START[0]}/`), size: f.size, edited: f.edited, added: f.added, folder: !!f.folder }));
+    return list.map((f) => ({ path: f.path, name: f.name, where: known.get(f.dir) || path.basename(f.dir) || f.dir, downloads: f.dir === START[0] || f.dir.startsWith(START[0] + path.sep), size: f.size, edited: f.edited, added: f.added, folder: !!f.folder }));
   };
 
   // ---------- pictures ----------
@@ -110,7 +112,7 @@ function start(pane) {
   }
 
   // ---------- the wheel ----------
-  const trusted = () => systemPreferences.isTrustedAccessibilityClient(false);
+  const { trusted } = pane;
   function box(size) {
     return { width: Math.max(size * 2 + 24, 290), height: 58 + size * 2 + 68, hub: 58 + size }; // the label, the ring, the key
   }
@@ -154,7 +156,7 @@ function start(pane) {
   function carry(paths) {
     const there = paths.filter((p) => fs.existsSync(p));
     if (!there.length || carrying) return;
-    const c = spawn(pane.helperPath('pane-grab'), ['carry', JSON.stringify(there)], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const c = spawn(pane.helperPath('pane-grab'), ['carry', JSON.stringify(there)], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     carrying = c;
     c.stdin.on('error', () => {});
     let buf = '';
@@ -196,7 +198,7 @@ function start(pane) {
   pane.ipc.on('grab:try', () => open());
   pane.ipc.handle('grab:folder', async () => {
     const win = pane.window();
-    const r = await dialog.showOpenDialog(...(win ? [win] : []), { properties: ['openDirectory', 'multiSelections', 'createDirectory'], buttonLabel: 'Add', message: 'Pick folders for Grab to look in.' });
+    const r = await dialog.showOpenDialog(...(win ? [win] : []), { properties: ['openDirectory', 'multiSelections', 'createDirectory'], buttonLabel: 'Add', title: 'Pick folders for Grab to look in', message: 'Pick folders for Grab to look in.' }); // Windows has a title, a Mac a message
     return r.canceled ? [] : r.filePaths;
   });
   // The newest few, for the page's little list: what the settings add up to.
@@ -217,7 +219,7 @@ function start(pane) {
       },
     },
     busy: () => !!wheel || !!carrying,
-    // With files on the pointer, ⌥ and ⌘ are the drag's (copy, move), and no wheel of Pane's.
+    // With files on the pointer, ⌥ and ⌘ (Ctrl and Shift) are the drag's (copy, move), and no wheel of Pane's.
     ownsKeys: () => !!carrying,
     escape: () => { if (!wheel) return false; close(); return true; },
     changed: () => { if (!S().enabled) { close(); putBack(); } },

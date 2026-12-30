@@ -17,8 +17,12 @@ const { STATES } = require('./state.js');
 
 const IMAGES = ['png', 'apng', 'gif', 'jpg', 'jpeg', 'webp', 'avif', 'svg', 'bmp', 'ico', 'cur'];
 const VIDEOS = ['mp4', 'webm', 'mov', 'm4v'];
-// Pictures Pane's windows can't show but macOS can read: they become PNGs on the way in.
-const CONVERTED = ['heic', 'heif', 'tif', 'tiff', 'icns', 'psd', 'pdf', 'jp2', 'tga'];
+// Pictures Pane's windows can't show but macOS (or Windows) can read: they become PNGs on the way in.
+const WIN = process.platform === 'win32';
+const CONVERTED = WIN ? ['heic', 'heif', 'tif', 'tiff'] : ['heic', 'heif', 'tif', 'tiff', 'icns', 'psd', 'pdf', 'jp2', 'tga'];
+const toPng = (files, from, to) => new Promise((done) => execFile(...(WIN
+  ? [files(), ['image', JSON.stringify({ input: from, output: to, type: 'png' })], { windowsHide: true, timeout: 20000 }]
+  : ['/usr/bin/sips', ['-s', 'format', 'png', '-Z', '1024', from, '--out', to]]), (err) => done(!err)));
 const BIGGEST = 40e6; // bytes
 const MIN_SIZE = 8, MAX_SIZE = 600;
 
@@ -68,8 +72,9 @@ function cursorHotspot(buf) {
 }
 
 class Library {
-  constructor({ dir, read, write }) {
+  constructor({ dir, read, write, files }) {
     this.dir = dir; // where added pictures go
+    this.files = files; // where Windows' picture reader is
     this.write = write;
     const saved = read() || {};
     // Only what's different about a built-in one is kept, so it can always go back to how it came.
@@ -190,9 +195,9 @@ class Library {
     else await fs.promises.writeFile(at, Buffer.from(bytes));
     if (CONVERTED.includes(ext)) {
       file = `${id}.png`;
-      const ok = await new Promise((done) => execFile('/usr/bin/sips', ['-s', 'format', 'png', '-Z', '1024', at, '--out', path.join(this.dir, file)], (err) => done(!err)));
+      const ok = await toPng(this.files, at, path.join(this.dir, file));
       await fs.promises.rm(at, { force: true });
-      if (!ok || !fs.existsSync(path.join(this.dir, file))) throw new Error(`macOS couldn’t read ${label}. Export it as a PNG and add that.`);
+      if (!ok || !fs.existsSync(path.join(this.dir, file))) throw new Error(`${WIN ? 'Windows' : 'macOS'} couldn’t read ${label}. Export it as a PNG and add that.`);
     }
     const hot = ext === 'cur' ? cursorHotspot(fs.readFileSync(path.join(this.dir, file))) : null;
     return { file, kind: VIDEOS.includes(ext) ? 'video' : 'image', name: path.basename(label, path.extname(label)).slice(0, 30) || 'My pointer', hot };

@@ -34,8 +34,8 @@ toolPage('plugin', (tool) => {
     document.getElementById('pluginStatus').classList.toggle('ready', ready);
     swapText(document.getElementById('pluginStatusText'), !on
       ? 'Off. Every plugin lets go of its app, and waits.'
-      : status.pluginKey === false && status.listening ? `${S.plugin.keys.symbols.join('')} is taken by another app. Pick other keys.`
-        : status.listening ? `On. Press ${S.plugin.keys.symbols.join('')} and click an app.`
+      : status.pluginKey === false && status.listening ? `${Platform.keys(S.plugin.keys.symbols)} is taken by another app. Pick other keys.`
+        : status.listening ? `On. Press ${Platform.keys(S.plugin.keys.symbols)} and click an app.`
           : status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
   }
   let pluginStarted = false;
@@ -46,7 +46,7 @@ toolPage('plugin', (tool) => {
       pluginShortcut.render(S.plugin.keys.symbols, { pop: true });
       refreshPlugins();
     }
-    document.getElementById('pluginLede').textContent = `Press ${S.plugin.keys.symbols.join('')} and click any app. A plug lands on its corner. Click the plug to share out your processor, memory, network and sound, give it a network of its own, let it take over in Focus mode, or keep it running while you’re elsewhere.`;
+    document.getElementById('pluginLede').textContent = `Press ${Platform.keys(S.plugin.keys.symbols)} and click any app. A plug lands on its corner. Click the plug to share out your processor, memory, network and sound, give it a network of its own, let it take over in Focus mode, or keep it running while you’re elsewhere.`;
     document.querySelectorAll('#pluginPage .picks').forEach((group) => {
       const v = String(S.plugin[group.dataset.key]);
       group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === v));
@@ -101,7 +101,7 @@ toolPage('plugin', (tool) => {
     for (const el of old.values()) if (!el.classList.contains('going')) el.remove();
     rows.forEach((el, i) => { if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null); });
     const n = plugList.length;
-    document.getElementById('plugCount').textContent = n ? `${n} app${n === 1 ? '' : 's'} plugged in, ${plugList.filter((p) => p.on).length} on.` : `None yet. Press ${S.plugin.keys.symbols.join('')} and click an app.`;
+    document.getElementById('plugCount').textContent = n ? `${n} app${n === 1 ? '' : 's'} plugged in, ${plugList.filter((p) => p.on).length} on.` : `None yet. Press ${Platform.keys(S.plugin.keys.symbols)} and click an app.`;
     if (typeof fit === 'function') fit();
   }
   async function refreshPlugins() {

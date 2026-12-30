@@ -29,6 +29,9 @@ function renderMenu() {
     switchMenu.appendChild(b);
   });
 }
+// Windows: the window has no title bar, so it draws its own buttons.
+document.getElementById('winMin').addEventListener('click', () => scrawl.send('window:do', 'minimize'));
+document.getElementById('winClose').addEventListener('click', () => scrawl.send('window:do', 'close'));
 const items = () => [...switchMenu.querySelectorAll('.tool-item')];
 
 function openSwitcher() {
@@ -195,6 +198,13 @@ function dressPage(page) {
 }
 Object.values(PAGES).forEach(dressPage);
 
+// On Windows the pointer in every demo is its white arrow (same size, same tip), and a shortcut's sign is a
+// keyboard rather than ⌘.
+if (Platform.isWin) {
+  for (const p of document.querySelectorAll('[role="radio"][data-mode="shortcut"] svg')) p.innerHTML = '<rect x="3" y="7" width="18" height="11" rx="3"/><path d="M7.5 11.5h.01M12 11.5h.01M16.5 11.5h.01M9 14.7h6"/>';
+  document.getElementById('macCursor').innerHTML = '<path d="M2.6 2.2V17.6L6.3 14.1L8.7 19.9L11.4 18.8L9 13.2H14.2Z" fill="#fff" stroke="#111" stroke-width="1.15" stroke-linejoin="miter"/>';
+}
+
 // ---------- pages of downloaded tools ----------
 // A downloaded tool brings its own page: page.html, page.css and page.js. page.js calls toolPage(id, setup);
 // setup gets { on } to hear from the main process and returns { update, status, gone }.
@@ -225,6 +235,7 @@ async function addToolPage(id) {
   const box = document.createElement('div');
   box.innerHTML = parts.html;
   p.page = box.firstElementChild;
+  Platform.localize(p.page);
   p.page.hidden = true;
   document.getElementById('demo').before(p.page); // before the switcher, which has to stay last (see settings.html)
   PAGES[id] = p.page;

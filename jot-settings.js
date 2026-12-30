@@ -22,7 +22,7 @@ document.getElementById('jotPower').addEventListener('click', (e) => {
   cancelJotListening();
   saveJot({ enabled: !S.jot.enabled }).then(pollStatus);
 });
-const jotTrigger = () => (S.jot.mode === 'shortcut' ? S.jot.keys.symbols.join('') : `${keyText(S.jot.key)} twice`);
+const jotTrigger = () => (S.jot.mode === 'shortcut' ? Platform.keys(S.jot.keys.symbols) : `${keyText(S.jot.key)} twice`);
 function updateJotStatus() {
   if (!S?.jot) return;
   const on = S.jot.enabled !== false;
@@ -37,7 +37,7 @@ function updateJotStatus() {
   swapText(document.getElementById('jotStatusText'), !on
     ? 'Off.'
     : ready ? `On. Press ${jotTrigger()} for a note.`
-      : shortcut ? `${S.jot.keys.symbols.join('')} is taken by another app. Pick other keys.`
+      : shortcut ? `${Platform.keys(S.jot.keys.symbols)} is taken by another app. Pick other keys.`
         : status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
   // A shortcut doesn't need Accessibility, so the ask only shows for double-tap.
   if (shortcut) document.querySelector('#jotPage .access')?.classList.remove('open');

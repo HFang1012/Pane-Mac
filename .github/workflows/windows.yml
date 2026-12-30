@@ -34,3 +34,39 @@ jobs:
       - name: Ask
         if: success() || failure()
         run: node test/win-helpers.js ${{ matrix.part }}
+
+  app:
+    name: Pane itself
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install, and build the key hook
+        run: npm ci
+      - name: Build the helpers
+        run: node scripts/native.js
+      - name: Keys
+        if: success() || failure()
+        run: node test/hook.js
+      - name: Files, Debug and Plugin
+        if: success() || failure()
+        run: |
+          node test/tweak-pack.js
+          if ($LASTEXITCODE) { exit 1 }
+          node test/debug-win.js
+          if ($LASTEXITCODE) { exit 1 }
+          node test/tools-win.js
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Run Pane
+        if: success() || failure()
+        run: npx electron test/app.js
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with:
+          name: pictures
+          path: test/out
+          retention-days: 7

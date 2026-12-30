@@ -2,7 +2,7 @@
 <html lang="en" data-theme="away">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; style-src 'self' 'unsafe-inline'">
 <title>Away</title>
 <link rel="stylesheet" href="base.css">
 <style>
@@ -13,6 +13,9 @@
   /* macOS blurs the screen behind this window. A soft plum tint on top evens it out, so the note
      reads the same over a white document or a dark video. */
   .tint { position: fixed; inset: 0; background: radial-gradient(120% 90% at 50% 45%, rgba(43, 39, 51, 0.16), rgba(43, 39, 51, 0.38)); }
+
+  /* Windows can't blur what's behind a window, so there it's a small photo of the screen, blurred. */
+  #still { position: fixed; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: fill; filter: blur(34px) saturate(1.25); }
 
   /* Gradient blobs: big, very soft, slow. They drift so the screen feels asleep, not frozen. */
   .blobs { position: fixed; inset: 0; overflow: hidden; }
@@ -74,6 +77,7 @@
 </style>
 </head>
 <body>
+<img id="still" alt="" hidden>
 <div class="tint"></div>
 <div class="blobs" id="blobs"></div>
 <div class="stage">
@@ -84,6 +88,7 @@
   </div>
 </div>
 <div class="hint" id="hint"></div>
+<script src="platform.js"></script>
 <script src="tools.js"></script>
 <script src="away-screen.js"></script>
 </body>

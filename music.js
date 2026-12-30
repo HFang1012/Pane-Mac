@@ -7,12 +7,18 @@
 // The list of songs (what's coming and what's been) comes from Music's current playlist. Spotify keeps
 // its queue to itself, so for Spotify the list needs its Web API: you link your account once, with a
 // Client ID from your own free Spotify developer app (Pane has no server and holds no secrets).
+//
+// On Windows there are no Apple Events. All three go through what Windows itself shows when you change the
+// volume: whatever each app says is playing, with its own play, next and previous (pane-desk's media, mediaDo
+// and volume). None of it brings a window forward. Apple Music shares no playlists there.
 const { execFile } = require('child_process');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { app, shell } = require('electron');
+const System = require('./system.js');
+const { WIN } = System;
 
 const APPS = {
   spotify: { name: 'Spotify', bundle: 'com.spotify.client' },
@@ -100,6 +106,30 @@ const ACTIONS = {
   },
 };
 
+// ---------- Windows ----------
+const asked = async (op, more, timeout) => { const r = await System.ask(op, more, timeout); if (r.error) throw new Error(r.error); return r; };
+let winArt = { id: null, url: null }; // a cover only comes with a song that's new, so it's kept until the next
+async function lookOnWindows(appId) {
+  const np = await asked('media', { app: appId, have: winArt.id || '' }, 5000);
+  if (np.track) {
+    if (np.track.id !== winArt.id || np.track.art) winArt = { id: np.track.id, url: np.track.art || null };
+    np.track.art = winArt.url;
+    if (!winArt.url) winArt.id = null; // a song often starts before its cover has come: ask again next time
+  }
+  return np;
+}
+// Spotify's songs in a row, muted on the way there (see spotifySteps).
+async function stepOnWindows(n) {
+  const vol = cache.np?.volume ?? null, quiet = Math.abs(n) > 1 && vol != null;
+  try {
+    if (quiet) await asked('volume', { app: 'spotify', v: 0 });
+    if (n < 0) await asked('mediaDo', { app: 'spotify', cmd: 'start' }); // from its start, each previous is one song back
+    await asked('mediaDo', { app: 'spotify', cmd: n > 0 ? 'next' : 'prev', times: Math.abs(n) }, 20000);
+  } finally {
+    if (quiet) { await wait(120); await System.ask('volume', { app: 'spotify', v: vol }); }
+  }
+}
+
 // ---------- the cache the wheel reads ----------
 // The wheel opens at once with what's known, and fills in when a fresh look comes back.
 const cache = { app: null, np: null, list: null, error: null, at: 0 };
@@ -117,9 +147,9 @@ function refresh(appId) {
   const p = (async () => {
     if (cache.app !== appId) Object.assign(cache, { app: appId, np: null, list: null, error: null });
     try {
-      const np = JSON.parse(await osa(STATE[appId]));
+      const np = WIN ? await lookOnWindows(appId) : JSON.parse(await osa(STATE[appId]));
       cache.error = null;
-      if (appId === 'music' && np.track) {
+      if (!WIN && appId === 'music' && np.track) {
         np.track.art = await musicArtwork(np.track.id);
       }
       cache.np = np;
@@ -222,13 +252,13 @@ async function act(appId, cmd, arg) {
     try {
       while (volNext != null) {
         const v = volNext; volNext = null;
-        await osa(a.volume(v)).catch(() => {});
+        if (WIN) await System.ask('volume', { app: appId, v }); else await osa(a.volume(v)).catch(() => {});
       }
     } finally { volBusy = false; }
     return;
   }
   try {
-    await keepFront(appId, () => osa(a[cmd]));
+    if (WIN) await asked('mediaDo', { app: appId, cmd }); else await keepFront(appId, () => osa(a[cmd]));
   } catch (err) {
     if (err.denied) cache.error = 'denied';
     console.warn(`Spin: ${cmd} failed:`, err.message);
@@ -337,8 +367,9 @@ async function playAt(appId, list, at) {
     if (reachable) {
       // In play order (or in Spotify's queue): step there with next / previous. Keeps the queue and
       // the playlist as they are, and Spotify's window stays where it is.
-      await osa(spotifySteps(ahead), { timeout: 20000 });
-    } else await keepFront(appId, () => playOne(list, item, ahead));
+      if (WIN) await stepOnWindows(ahead); else await osa(spotifySteps(ahead), { timeout: 20000 });
+    } else if (WIN) await playOne(list, item, ahead);
+    else await keepFront(appId, () => playOne(list, item, ahead));
   } catch (err) {
     console.warn('Spin: play failed:', err.message);
   }
@@ -352,7 +383,7 @@ async function spotifyApiPlay(body) {
     await apiSend('PUT', '/me/player/play', body);
     return true;
   } catch (err) {
-    console.warn('Spin: Spotify Web API play didn’t work, using AppleScript:', err.message);
+    console.warn('Spin: Spotify Web API play didn’t work:', err.message);
     return false;
   }
 }
@@ -366,13 +397,13 @@ async function playOne(list, item, ahead) {
   } else if (list.source === 'spotify') {
     if (item.skip === ahead && ahead > 0 && ahead <= 30) {
       // Further into the queue: Spotify can't jump there, but skipping keeps the queue as it is.
-      await osa(skip('Spotify', ahead), { timeout: 15000 });
+      if (WIN) await stepOnWindows(ahead); else await osa(skip('Spotify', ahead), { timeout: 15000 });
     } else if (item.ctx && list.context) {
       // A song of the playlist or album: play it there, so the rest of it follows.
-      if (await spotifyApiPlay({ context_uri: list.context, offset: { uri: item.uri } })) return;
+      if (await spotifyApiPlay({ context_uri: list.context, offset: { uri: item.uri } }) || WIN) return; // Windows has no other way that leaves Spotify's window alone
       await osa(`Application('Spotify').playTrack(${lit(item.uri)}, { inContext: ${lit(list.context)} })`);
     } else {
-      if (await spotifyApiPlay({ uris: [item.uri] })) return;
+      if (await spotifyApiPlay({ uris: [item.uri] }) || WIN) return;
       await osa(`Application('Spotify').playTrack(${lit(item.uri)})`);
     }
   }
@@ -387,7 +418,7 @@ async function playlists(appId, { fresh = false } = {}) {
   if (!fresh && lists.app === appId && lists.data && Date.now() - lists.at < 60 * 1000) return withCurrent(appId, lists.data);
   let data;
   try {
-    if (appId === 'music') data = await musicPlaylists();
+    if (appId === 'music') data = WIN ? { unsupported: true } : await musicPlaylists();
     else if (appId === 'spotify') data = await spotifyPlaylists();
     else data = { unsupported: true };
   } catch (err) {
@@ -434,7 +465,7 @@ async function spotifyPlaylists() {
 async function playPlaylist(appId, id) {
   try {
     if (appId === 'music') {
-      if (!/^[0-9A-F]{16}$/i.test(String(id))) return { ok: false };
+      if (WIN || !/^[0-9A-F]{16}$/i.test(String(id))) return { ok: false };
       await keepFront(appId, () => osa(`(() => {
         const m = Application('Music');
         const p = m.playlists.whose({ persistentID: ${lit(id)} })[0];
@@ -443,6 +474,7 @@ async function playPlaylist(appId, id) {
     } else if (appId === 'spotify') {
       if (!/^spotify:(user:[^:]+:)?playlist:[0-9A-Za-z]+$/.test(String(id))) return { ok: false };
       if (!(await spotifyApiPlay({ context_uri: id }))) {
+        if (WIN) return { ok: false, error: 'premium' };
         await keepFront(appId, () => osa(`Application('Spotify').playTrack(${lit(id)})`));
       }
       spotifyNowCtx = id;
@@ -656,16 +688,18 @@ async function spotifyList(np) {
     api('/me/player').catch(() => null),
     api('/me/player/queue').catch(() => null),
   ]);
+  // Windows knows a song by its name, not by Spotify's own id for it. Spotify says which one it is.
+  const now = WIN ? (queue?.currently_playing || player?.item)?.uri || '' : np.track.id;
   const ctx = player?.context;
   spotifyNowCtx = ctx?.uri || null;
   const shuffle = player?.shuffle_state ?? !!np.shuffle;
   const repeat = player?.repeat_state || np.repeat || 'off';
   const C = ctx?.uri && ['playlist', 'album', 'collection', 'artist'].includes(ctx.type) ? await contextTracks(ctx).catch(() => null) : null;
   const N = C?.length || 0;
-  const ci = C ? C.findIndex((t) => t.uri === np.track.id) : -1;
+  const ci = C ? C.findIndex((t) => t.uri === now) : -1;
   const ordered = C && ci >= 0 && !shuffle; // the playlist's order is the order things play in
   const loops = ordered && repeat === 'context' && N > 1;
-  const current = fmt(queue?.currently_playing || player?.item) || { title: np.track.title, artist: np.track.artist, art: np.track.art, uri: np.track.id };
+  const current = fmt(queue?.currently_playing || player?.item) || { title: np.track.title, artist: np.track.artist, art: np.track.art, uri: now };
 
   // Coming up: the queue, in Spotify's order. Walk the playlist alongside it to tell its songs
   // from ones you queued, and from Spotify's suggestions once the playlist has ended.
@@ -722,7 +756,7 @@ async function spotifyList(np) {
   } else {
     const recent = await api('/me/player/recently-played?limit=50').catch(() => null);
     back = (recent?.items || []).map((x) => fmt(x.track)).filter(Boolean);
-    if (back.length && back[0].uri === np.track.id) back.shift(); // the song that's on now
+    if (back.length && back[0].uri === now) back.shift(); // the song that's on now
   }
   // ordered: every song here is exactly its distance away by next / previous.
   return { source: 'spotify', context: ctx?.uri || null, items: [...back.reverse(), current, ...up], index: back.length, loop: loops, ordered };

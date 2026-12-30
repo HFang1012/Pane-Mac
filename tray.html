@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" data-theme="away">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Pane</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font-family: var(--font); color: var(--ink); font-size: 14px; line-height: 1.35; user-select: none; cursor: default; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  button:focus { outline: none; }
+  button:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
+  [hidden] { display: none !important; }
+  svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .wrap { padding: 14px 16px 18px; opacity: 0; }
+  .open .wrap { opacity: 1; }
+  .card {
+    border-radius: 26px; background: var(--card); padding: 12px 10px 10px; transform-origin: 50% 100%;
+    box-shadow: 0 6px 0 var(--card-lip), 0 18px 34px -12px rgba(22, 19, 28, 0.4), 0 0 0 1px rgba(43, 39, 51, 0.06);
+  }
+  .open .card { animation: open 420ms var(--bouncy) both; }
+  .leave .card { animation: leave 170ms cubic-bezier(.5, 0, .9, .4) both; }
+  @keyframes open { from { opacity: 0; transform: translateY(26px) scale(0.86); } 40% { opacity: 1; } }
+  @keyframes leave { to { opacity: 0; transform: translateY(18px) scale(0.92); } }
+
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 8px; font-weight: 800; }
+  .top small { font-size: 11.5px; font-weight: 700; color: var(--ink-2); background: var(--well); border-radius: 8px; padding: 2px 8px; }
+  .note { margin: 0 4px 10px; padding: 11px 14px; border-radius: 18px; background: var(--accent-soft); font-size: 12.5px; font-weight: 600; }
+  .note b { display: block; font-size: 13.5px; font-weight: 800; }
+
+  .list { max-height: 520px; overflow-y: auto; scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .tool { border-radius: 16px; padding: 4px 8px; transition: background 160ms ease; }
+  .tool:hover { background: var(--paper); }
+  .open .tool { animation: rise 420ms var(--smooth) both; animation-delay: calc(var(--k) * 16ms + 40ms); }
+  .drawn .tool { animation: none; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+  .g { width: 34px; display: grid; place-items: center; flex: none; transition: transform 300ms var(--bouncy), filter 220ms ease, opacity 220ms ease; }
+  .tool:hover .g { transform: scale(1.1) rotate(-4deg); }
+  .tool.off .g { filter: saturate(0.2); opacity: 0.5; }
+  .name { flex: 1; font-weight: 700; transition: color 200ms ease; }
+  .tool.off .name { color: var(--ink-2); }
+  .do {
+    height: 24px; padding: 0 11px; border-radius: 12px; font-size: 12px; font-weight: 700; background: var(--well); color: var(--ink); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    transition: background 150ms ease, transform 220ms var(--bouncy);
+  }
+  .do:hover { background: var(--accent); }
+  .do:active { transform: scale(0.94); }
+  .do:disabled { opacity: 0.5; pointer-events: none; }
+  .do.on { background: var(--accent-soft); color: var(--accent-ink); }
+  .more { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 0 6px 42px; }
+
+  /* The same switch as the settings window's, a size down. */
+  .sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--edge); flex: none; transition: background 200ms ease; }
+  .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 8px; background: var(--card); box-shadow: 0 2px 0 rgba(22, 19, 28, 0.16); transition: left 320ms var(--bouncy), width 200ms ease; }
+  .sw[aria-checked="true"] { background: var(--accent); }
+  .sw[aria-checked="true"]::after { left: 19px; }
+  .sw:active::after { width: 20px; }
+  .sw[aria-checked="true"]:active::after { left: 15px; }
+
+  .foot { display: flex; gap: 6px; margin-top: 10px; padding: 0 4px; }
+  .foot button { flex: 1; height: 34px; border-radius: 17px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 700; background: var(--well); transition: background 150ms ease, transform 220ms var(--bouncy); }
+  .foot button:hover { background: var(--paper-deep); }
+  .foot button:active { transform: scale(0.95); }
+  .foot .icon { flex: 0 0 34px; }
+  .foot .icon:hover svg { transform: scale(1.12); }
+  .foot svg { transition: transform 300ms var(--bouncy); }
+  .foot .quit:hover { background: #F6D5D2; color: #9E2A25; }
+  @media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; transition-duration: 1ms !important; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"><div class="card" role="menu">
+  <div class="top"><span>Pane</span><small id="version"></small></div>
+  <div class="note" id="note" hidden><b>Pane is still here</b>Your keys keep working with the window closed. Click this icon by the clock to get back.</div>
+  <div class="list" id="list"></div>
+  <div class="foot">
+    <button data-do="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>Settings</button>
+    <button data-do="more" class="icon" aria-label="More tools" title="More tools"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button data-do="update" class="icon" aria-label="Check for updates" title="Check for updates"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
+    <button data-do="quit" class="icon quit" aria-label="Quit Pane" title="Quit Pane"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v8"/><path d="M7 7a7.5 7.5 0 1 0 10 0"/></svg></button>
+  </div>
+</div></div>
+<script src="platform.js"></script>
+<script src="tools.js"></script>
+<script src="tray.js"></script>
+</body>
+</html>

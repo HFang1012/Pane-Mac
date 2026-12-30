@@ -90,7 +90,7 @@ function dressWell(well) {
     listening = which;
     well.classList.add('listening');
     well.querySelector('.keys').innerHTML = '<span class="prompt pop">Hold keys</span>';
-    setCaption(tapped(which) ? 'Press ⌃, ⌥, ⇧ or ⌘. Esc cancels.' : 'Hold one key, or a few together. Esc cancels.', false, which);
+    setCaption(tapped(which) ? Platform.say('Press ⌃, ⌥, ⇧ or ⌘. Esc cancels.') : 'Hold one key, or a few together. Esc cancels.', false, which);
   });
 }
 wells.forEach(dressWell);
@@ -115,15 +115,12 @@ scrawl.on('bind:done', ({ settings, which, error }) => {
 });
 
 // ---------- shortcuts: keys pressed together, like ⌃⌘A (Away's, Jot's, Tweak's), chosen by pressing them ----------
-const MOD_ORDER = [ // macOS writes modifiers in this order
-  { prop: 'ctrlKey', acc: 'Control', sym: '⌃', name: 'Control' },
-  { prop: 'altKey', acc: 'Alt', sym: '⌥', name: 'Option' },
-  { prop: 'shiftKey', acc: 'Shift', sym: '⇧', name: 'Shift' },
-  { prop: 'metaKey', acc: 'Command', sym: '⌘', name: 'Command' },
-];
+const { MOD_ORDER } = Platform;
 const NAMED = {
-  Space: ['Space', '␣'], Enter: ['Return', '↩'], Tab: ['Tab', '⇥'], Backspace: ['Backspace', '⌫'], Delete: ['Delete', '⌦'],
-  Escape: ['Escape', '⎋'], ArrowUp: ['Up', '↑'], ArrowDown: ['Down', '↓'], ArrowLeft: ['Left', '←'], ArrowRight: ['Right', '→'],
+  ...(Platform.isWin
+    ? { Space: ['Space', 'Space'], Enter: ['Return', 'Enter'], Tab: ['Tab', 'Tab'], Backspace: ['Backspace', 'Back'], Delete: ['Delete', 'Del'], Escape: ['Escape', 'Esc'] }
+    : { Space: ['Space', '␣'], Enter: ['Return', '↩'], Tab: ['Tab', '⇥'], Backspace: ['Backspace', '⌫'], Delete: ['Delete', '⌦'], Escape: ['Escape', '⎋'] }),
+  ArrowUp: ['Up', '↑'], ArrowDown: ['Down', '↓'], ArrowLeft: ['Left', '←'], ArrowRight: ['Right', '→'],
   Minus: ['-', '-'], Equal: ['=', '='], BracketLeft: ['[', '['], BracketRight: [']', ']'], Semicolon: [';', ';'], Quote: ["'", "'"],
   Comma: [',', ','], Period: ['.', '.'], Slash: ['/', '/'], Backslash: ['\\', '\\'], Backquote: ['`', '`'],
 };
@@ -165,7 +162,7 @@ function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys
     well.classList.add('listening');
     scrawl.send('shortcut:bind', tool, true);
     well.querySelector('.keys').innerHTML = '<span class="prompt pop">Press keys</span>';
-    setCap('Hold ⌘, ⌃ or ⌥ and press a key.');
+    setCap(Platform.say('Hold ⌘, ⌃ or ⌥ and press a key.'));
   });
   addEventListener('keydown', async (e) => {
     if (!on) return;
@@ -178,7 +175,7 @@ function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys
       if (mods.length) render(mods.map((m) => m.sym), { partial: true });
       return;
     }
-    if (!mods.some((m) => m.prop !== 'shiftKey')) { setCap('Add ⌘, ⌃ or ⌥ too.', true); shake(well); return; }
+    if (!mods.some((m) => m.prop !== 'shiftKey')) { setCap(Platform.say('Add ⌘, ⌃ or ⌥ too.'), true); shake(well); return; }
     const keys = {
       accelerator: [...mods.map((m) => m.acc), key[0]].join('+'),
       symbols: [...mods.map((m) => m.sym), key[1]],
@@ -197,7 +194,7 @@ function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys
     if (!on) return;
     const mods = held(e);
     well.querySelector('.keys').innerHTML = mods.length
-      ? mods.map((m) => `<span class="keycap held" aria-hidden="true">${m.sym}</span>`).join('')
+      ? mods.map((m) => `<span class="keycap${m.sym.length > 1 ? ' word' : ''} held" aria-hidden="true">${m.sym}</span>`).join('')
       : '<span class="prompt">Press keys</span>';
   }, { signal: off.signal });
   addEventListener('blur', cancel, { signal: off.signal });

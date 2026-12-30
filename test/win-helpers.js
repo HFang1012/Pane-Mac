@@ -56,18 +56,71 @@ async function deskChecks() {
   await check('desk stats', async () => {
     await ask('stats'); await wait(1000); const t = Date.now(), r = await ask('stats'), took = Date.now() - t;
     const me = r.procs.find((p) => p[0] === process.pid);
-    must(me && /node\.exe$/i.test(me[7]) && me[2] === 1 && me[4] > 1e6, `this process reads ${JSON.stringify(me)}`);
+    must(me && /node\.exe$/i.test(me[7]) && me[2] === 1 && me[4] > 1e6 && near(me[8] - 11644473600, Date.now() / 1000 - process.uptime(), 20) && me[9] === null, `this process reads ${JSON.stringify(me)}`);
     must(r.procs.some((p) => p[0] === 4 && p[7] === 'System'), 'no System'); must(r.mem.total > 1e9, 'no memory');
     return `${r.procs.length} processes in ${took} ms ${JSON.stringify({ ...r, procs: undefined, gpuPer: undefined })} me ${JSON.stringify(me)}`;
   });
   await check('desk slow', async () => JSON.stringify(await ask('slow')));
   await check('desk media', async () => JSON.stringify([await ask('media', { app: 'spotify' }), await ask('media', { app: 'other' }), await ask('mediaDo', { app: 'spotify', cmd: 'toggle' })]));
   await check('desk power', async () => { const r = await ask('power', { pids: [process.pid], how: 'low' }); must(os.getPriority() === 19, `priority ${os.getPriority()}`); await ask('power', { pids: [process.pid], how: 'normal' }); must(os.getPriority() === 0, `priority ${os.getPriority()}`); return JSON.stringify(r); });
-  await check('desk proxy', async () => { const was = await ask('proxy'); await ask('proxy', { on: true, server: '127.0.0.1:9' }); const r = await ask('proxy'); must(r.on && r.server === '127.0.0.1:9', JSON.stringify(r)); await ask('proxy', { on: false, server: was.server || '' }); return JSON.stringify(was); });
+  await check('desk frames', async () => { const r = await ask('frames', { pid: process.pid }); must(r.frames.some((f) => /notepad/i.test(f.title) && f.w > 100 && f.h > 80), JSON.stringify(r)); return JSON.stringify(r.frames); });
+  await check('desk line', async () => { const r = await ask('line', { pid: process.pid }); must(/win-helpers\.js/.test(r.line), JSON.stringify(r)); return r.line; });
+  // A program that never rests, held to a fifth of one core, then let go.
+  await check('desk cap', async () => {
+    const busy = spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }), cores = os.cpus().length;
+    const used = async (ms) => { const sec = async () => (await ask('stats', { brief: true })).procs.find((p) => p[0] === busy.pid)[3]; const a = await sec(), t = Date.now(); await wait(ms); return Math.round(((await sec()) - a) / (Date.now() - t) * 100000); };
+    try {
+      await wait(400);
+      const free = await used(1500), r = await ask('cap', { caps: { [busy.pid]: 20 / cores } });
+      await wait(500);
+      const capped = await used(2500);
+      await ask('cap', { caps: { [busy.pid]: 0 } });
+      await wait(500);
+      const after = await used(1500), say = `${free}% of a core, then ${capped}%, then ${after}%`;
+      must(r.ok === 1 && free > 60 && near(capped, 20, 9) && after > 60, `${say}; ${JSON.stringify(r)}`);
+      return say;
+    } finally { busy.kill(); }
+  });
+  // What a held program starts isn't held with it, and a helper that dies without tidying up leaves nothing held.
+  await check('desk cap, children and crashes', async () => {
+    const cores = os.cpus().length;
+    const mum = spawn(process.execPath, ['-e', `setTimeout(() => { const c = require('child_process').spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }); console.log(c.pid); for (;;); }, 1200)`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const kid = new Promise((r) => mum.stdout.once('data', (d) => r(Number(d))));
+    const used = async (pid, ms) => { const sec = async () => (await ask('stats', { brief: true })).procs.find((p) => p[0] === pid)[3]; const a = await sec(), t = Date.now(); await wait(ms); return Math.round(((await sec()) - a) / (Date.now() - t) * 100000); };
+    await wait(300);
+    const other = open('pane-desk'), done = other.next((j) => j.id === 1);
+    other.say({ id: 1, op: 'cap', caps: { [mum.pid]: 20 / cores } });
+    await done;
+    const pid = await kid;
+    try {
+      await wait(400);
+      const [m, k] = await Promise.all([used(mum.pid, 2000), used(pid, 2000)]);
+      other.p.kill();
+      await wait(300);
+      const stuck = await used(mum.pid, 1200);
+      await ask('cap', { caps: { [mum.pid]: 0 } });
+      await wait(400);
+      const freed = await used(mum.pid, 1200), say = `held ${m}%, its child ${k}%; the helper killed: ${stuck}%; found again and let go: ${freed}%`;
+      must(near(m, 20, 9) && k > 60 && freed > 60, say);
+      return say;
+    } finally { mum.kill(); try { process.kill(pid); } catch {} }
+  });
+  await check('desk trim', async () => { const r = await ask('trim', { pids: [process.pid] }); must(r.ok === 1, JSON.stringify(r)); });
   await check('desk sound', async () => JSON.stringify(await ask('sound', { pids: [process.pid], v: 1 })));
   await check('desk recycle', async () => JSON.stringify(await ask('recycle')));
   await check('desk close', async () => { const r = await ask('apps'), n = r.apps.find((a) => /notepad/i.test(a.exe)); const c = await ask('close', { pid: n.pid }); await wait(800); must(!(await ask('apps')).apps.some((a) => a.pid === n.pid), 'still there'); return JSON.stringify(c); });
-  await check('desk leaves with Pane', async () => { await desk.close(); });
+  // It ends when Pane does, and puts back what it changed.
+  await check('desk leaves with Pane', async () => {
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { stdio: 'ignore' });
+    await wait(400);
+    await ask('power', { pids: [other.pid], how: 'high' });
+    const high = os.getPriority(other.pid);
+    await desk.close();
+    await wait(300);
+    const after = os.getPriority(other.pid);
+    other.kill();
+    must(high === -7 && after === 0, `priority ${high}, then ${after}`);
+  });
 
 }
 

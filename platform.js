@@ -22,7 +22,7 @@
   const MOD_ORDER = isWin
     ? [
       { prop: 'ctrlKey', acc: 'Control', sym: 'Ctrl', name: 'Ctrl' },
-      { prop: 'metaKey', acc: 'Super', sym: 'Win', name: 'Windows key' },
+      { prop: 'metaKey', acc: 'Super', sym: 'Win', name: 'Windows' },
       { prop: 'altKey', acc: 'Alt', sym: 'Alt', name: 'Alt' },
       { prop: 'shiftKey', acc: 'Shift', sym: 'Shift', name: 'Shift' },
     ]
@@ -35,7 +35,7 @@
   // Pane's own shortcuts are two modifiers and a letter: ⌃⌘A on a Mac, Ctrl+Win+A on Windows. Not Ctrl+Alt:
   // on many keyboards that's AltGr, which types letters (€, ą).
   const shortcut = (letter) => (isWin
-    ? { accelerator: `Control+Super+${letter}`, symbols: ['Ctrl', 'Win', letter], name: `Ctrl Windows key ${letter}` }
+    ? { accelerator: `Control+Super+${letter}`, symbols: ['Ctrl', 'Win', letter], name: `Ctrl Windows ${letter}` }
     : { accelerator: `Control+Command+${letter}`, symbols: ['⌃', '⌘', letter], name: `Control Command ${letter}` });
   // Letters the system keeps for itself with those two modifiers.
   //   Mac: D looks up a word, F is full screen, Q locks the Mac.
@@ -52,6 +52,7 @@
   const KEYCAPS = { '⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Ctrl', '⌫': 'Backspace', '↩': 'Enter', '⇪': 'Caps Lock', '⇥': 'Tab' };
   const WORDS = [
     // "⌃⌘E" is one of Pane's own shortcuts; "⌘S" and "⇧⌘Z" are a window's.
+    [/⌘↩/g, 'Ctrl+Enter'],
     [/⌃, ⌥, ⇧ or ⌘/g, 'Ctrl, Alt, Shift or Win'],
     [/⌘, ⌃ or ⌥/g, 'Ctrl, Win or Alt'],
     [/⌃⌘(?=[A-Z])/g, 'Ctrl+Win+'],
@@ -61,6 +62,11 @@
     [/[⌃⌥⇧⌘⌫↩⇪⇥]/g, (c) => KEYCAPS[c]],
     [/System Settings › Privacy (&|&amp;) Security › \w+( \w+)*/g, 'Windows Settings › Privacy & security'],
     [/System Settings/g, 'Settings'],
+    [/\bActivity Monitor\b/g, 'Task Manager'],
+    [/\bLogin Items\b/g, 'Startup apps'],
+    [/\bOpen Pane at login\b/g, 'Open Pane at sign-in'],
+    [/\bLow Power Mode\b/g, 'Battery saver'],
+    [/\bSpotlight\b/g, 'Windows Search'],
     [/\bin the Dock\b/g, 'on the taskbar'],
     [/\bthe Dock\b/g, 'the taskbar'],
     [/\bDock\b/g, 'taskbar'],
@@ -72,13 +78,16 @@
     [/\bmacOS’s\b/g, 'Windows’'],
     [/\bmacOS\b/g, 'Windows'],
     [/\bthe Finder\b|\bFinder\b/g, 'File Explorer'],
+    [/\b[Tt]he Mac’s (?=own|pointer|mouse)/g, 'Windows’ '],
+    [/\bMac’s (?=[Oo]wn)/g, 'Windows’ '],
     [/\bThe Mac\b/g, 'The PC'],
     [/\bMacs\b/g, 'PCs'],
     [/\bMac\b/g, 'PC'],
   ];
   const say = isWin ? (s) => (typeof s === 'string' ? WORDS.reduce((t, [from, to]) => t.replace(from, to), s) : s) : (s) => s;
 
-  // A page's own text, as it was written in its HTML. Call it before anything of yours is put in the page.
+  // A page's own text, as it was written in its HTML. A page has this script first of its scripts, at the end of
+  // its body, so it runs by itself before anything else is put there.
   // `.mac` elements are only for a Mac and `.win` ones only for Windows (base.css hides them by html[data-os]).
   const SAID = ['title', 'aria-label', 'placeholder'];
   function localize(root = document.documentElement) {
@@ -95,6 +104,6 @@
   }
 
   const api = { id, isWin, isMac: !isWin, MODIFIERS, SYMBOLS, MOD_ORDER, TAKEN, shortcut, keys, cmd, say, localize };
-  if (typeof window !== 'undefined') window.Platform = api;
+  if (typeof window !== 'undefined') { window.Platform = api; localize(); }
   if (typeof module !== 'undefined') module.exports = api;
 })();

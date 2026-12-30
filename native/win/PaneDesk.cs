@@ -5,18 +5,23 @@
 //   front                 the app in front: { pid, exe, name, hwnd, title }
 //   activate { hwnd }     brings a window forward
 //   polite { hwnd }       says a window that covers the screen isn't a full-screen game, so notifications still show
+//   frames { pid }        what's on screen, front first, in real pixels: [{ x, y, w, h, title }] (not pid's own windows)
 //   mask                  a key that does nothing, so letting go of Alt or Win doesn't open a menu or Start
 //   apps                  apps with a window, and ones by the clock: [{ pid, exe, name, title, hwnd, kind }]
 //   close { pid }         asks an app's windows to close, like clicking their X
-//   stats                 every process, and memory, disk, network and graphics totals
+//   stats { brief }       every process, and memory, disk, network and graphics totals (brief: only the processes)
+//   line { pid }          how a program was started: its command line
 //   slow                  battery, heat, what's playing sound, the processor's name
 //   media { app }         what's playing; mediaDo { app, cmd }: toggle, next, prev, shuffle; volume { app, v }
 //   recycle               empties the Recycle Bin
 //   restart               Windows' own "shut down or restart" window
-//   power { pids, how }   an app's share of the processor: low, normal, high
+//   power { pids, how }   an app's turn at the processor: low, normal, high, or keep (never slowed for being behind)
+//   cap { caps }          the most of the processor each may use: { pid: percent of the whole PC }, 0 for no limit
+//   trim { pids }         hands back the memory an app holds but isn't using
 //   sound { pids, v }     an app's own volume, 0 to 1
-//   proxy { on, server }  Windows' proxy setting; proxy {} reads it
 //   chime { name }        one of Windows' own sounds
+//
+// What power and cap changed is put back when this ends, however Pane went.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -43,8 +48,10 @@ namespace PaneApp {
         if (q == null) continue;
         string op = Json.S(q, "op");
         if (op == "mask") { Win.Mask(); if (Json.Get(q, "id") != null) IO.Line(new Obj("id", Json.Get(q, "id"), "ok", true)); continue; } // no waiting: the key is being held now
+        if (op == "power" || op == "cap") { Answer(q, op); continue; } // in the order they were asked: "low" then "normal" must end up normal
         ThreadPool.QueueUserWorkItem(delegate { Answer(q, op); });
       }
+      Power.PutBack();
     }
     static void Answer(IDictionary<string, object> q, string op) {
       object id = Json.Get(q, "id");
@@ -62,9 +69,11 @@ namespace PaneApp {
         case "front": return Front(Win.GetForegroundWindow());
         case "activate": return new Obj("ok", Win.Activate(new IntPtr((long)Json.N(q, "hwnd"))));
         case "polite": return new Obj("ok", SetPropW(new IntPtr((long)Json.N(q, "hwnd")), "NonRudeHWND", new IntPtr(1)));
+        case "frames": return new Obj("frames", Frames((uint)Json.N(q, "pid")));
         case "apps": return new Obj("apps", Apps());
         case "close": return new Obj("n", Close((uint)Json.N(q, "pid")));
-        case "stats": return Stats.Look();
+        case "stats": return Stats.Look(Json.B(q, "brief"));
+        case "line": return new Obj("line", Stats.Line((uint)Json.N(q, "pid")));
         case "slow": return Stats.Slow();
         case "media": return Media.State(Json.S(q, "app"), Json.S(q, "have")).Result;
         case "mediaDo": return Media.Do(Json.S(q, "app"), Json.S(q, "cmd"), (int)Json.N(q, "times", 1)).Result;
@@ -73,7 +82,8 @@ namespace PaneApp {
         case "restart": Restart(); return new Obj("ok", true);
         case "power": return new Obj("ok", Power.Set(Json.A(q, "pids"), Json.S(q, "how")));
         case "sound": return Sound(Json.A(q, "pids"), Json.Get(q, "v") == null ? -1 : Json.N(q, "v"));
-        case "proxy": return Proxy.Do(q);
+        case "cap": return new Obj("ok", Power.Cap(Json.Get(q, "caps") as IDictionary<string, object>));
+        case "trim": return new Obj("ok", Power.Trim(Json.A(q, "pids")));
         case "chime": return new Obj("ok", PlaySoundW(Json.S(q, "name", "Notification.Default"), IntPtr.Zero, 0x10001 | 2)); // an alias, without waiting, nothing if there's none
         default: throw new Exception("pane-desk doesn't know " + op);
       }
@@ -82,6 +92,18 @@ namespace PaneApp {
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern bool PlaySoundW(string name, IntPtr m, uint f);
 
     // ---------- apps ----------
+    static List<object> Frames(uint not) {
+      var all = new List<object>();
+      Win.EnumWindows(delegate(IntPtr h, IntPtr l) {
+        if (!Win.IsWindowVisible(h) || Win.IsIconic(h) || Win.Cloaked(h) || Win.Pid(h) == not || (Win.Ex(h) & Win.WS_EX_TRANSPARENT) != 0) return true;
+        string c = Win.Class(h);
+        if (c == "Progman" || c == "WorkerW") return true; // the desktop: that's the whole screen
+        RECT r = Win.Frame(h);
+        if (r.W >= 24 && r.H >= 24) all.Add(new Obj("x", r.l, "y", r.t, "w", r.W, "h", r.H, "title", Win.Title(h)));
+        return true;
+      }, IntPtr.Zero);
+      return all;
+    }
     static Obj Front(IntPtr h) {
       if (h == IntPtr.Zero) return new Obj("pid", 0);
       uint pid = Win.AppPid(h);
@@ -152,35 +174,97 @@ namespace PaneApp {
     [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr p, uint c);
     [StructLayout(LayoutKind.Sequential)] struct THROTTLE { public uint Version, ControlMask, StateMask; }
     [DllImport("kernel32.dll")] static extern bool SetProcessInformation(IntPtr p, int cls, ref THROTTLE t, int n);
+    [DllImport("kernel32.dll")] static extern uint GetPriorityClass(IntPtr p);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr sec, string name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr p);
+    [StructLayout(LayoutKind.Sequential)] struct RATE { public uint Flags, Rate; }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, ref RATE r, int n);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, byte[] b, int n);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool DuplicateHandle(IntPtr from, IntPtr h, IntPtr to, out IntPtr copy, uint access, bool inherit, uint how);
+    [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr p, out long born, out long gone, out long kernel, out long user);
+    [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr p);
+
+    // Windows gives a program's number to another one once it has ended, so what's remembered goes by when it
+    // started too.
+    static long Born(IntPtr p) { long b, x, y, z; return GetProcessTimes(p, out b, out x, out y, out z) ? b : 0; }
+    class Was { public long Born; public uint Class; }
+    static readonly Dictionary<uint, Was> was = new Dictionary<uint, Was>(); // how each was before Pane changed it
     // "low" is what Task Manager calls efficiency mode: it runs last, and on the cores that use less power.
+    // "keep" tells Windows not to do that by itself to an app that's behind others.
     public static int Set(object[] pids, string how) {
       int n = 0;
       foreach (object o in pids) {
-        IntPtr p = Win.OpenProcess(0x0200 | 0x1000, false, Convert.ToUInt32(o));
-        if (p == IntPtr.Zero) continue;
+        uint pid = Convert.ToUInt32(o);
+        IntPtr p = Win.OpenProcess(0x0200 | 0x1000, false, pid);
+        if (p == IntPtr.Zero) { was.Remove(pid); continue; }
         try {
+          long born = Born(p);
+          Was w;
+          if (!was.TryGetValue(pid, out w) || w.Born != born) { w = new Was { Born = born, Class = GetPriorityClass(p) }; if (how != "normal") was[pid] = w; else w = null; }
           var t = new THROTTLE { Version = 1, ControlMask = how == "normal" ? 0u : 1u, StateMask = how == "low" ? 1u : 0u };
           SetProcessInformation(p, 4, ref t, Marshal.SizeOf(typeof(THROTTLE)));
-          if (SetPriorityClass(p, how == "low" ? 0x40u : how == "high" ? 0x8000u : 0x20u)) n++; // idle, above normal, normal
+          uint before = w == null || w.Class == 0 ? 0x20u : w.Class; // never seen before: normal, which is what a Pane that crashed would have left
+          if (SetPriorityClass(p, how == "low" ? 0x40u : how == "high" ? 0x8000u : before)) n++; // idle, above normal, as it was
+          if (how == "normal") was.Remove(pid);
         } finally { Win.CloseHandle(p); }
       }
       return n;
     }
-  }
 
-  static class Proxy {
-    const string KEY = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-    [DllImport("wininet.dll")] static extern bool InternetSetOptionW(IntPtr h, int o, IntPtr b, int n);
-    public static Obj Do(IDictionary<string, object> q) {
-      using (var k = Registry.CurrentUser.CreateSubKey(KEY)) {
-        if (Json.Get(q, "on") != null) {
-          if (Json.Get(q, "server") != null) k.SetValue("ProxyServer", Json.S(q, "server"));
-          if (Json.Get(q, "skip") != null) k.SetValue("ProxyOverride", Json.S(q, "skip"));
-          k.SetValue("ProxyEnable", Json.B(q, "on") ? 1 : 0, RegistryValueKind.DWord);
-          InternetSetOptionW(IntPtr.Zero, 39, IntPtr.Zero, 0); InternetSetOptionW(IntPtr.Zero, 37, IntPtr.Zero, 0); // tell apps it changed
-        }
-        return new Obj("on", Convert.ToInt32(k.GetValue("ProxyEnable", 0)) != 0, "server", k.GetValue("ProxyServer", "") as string, "skip", k.GetValue("ProxyOverride", "") as string, "auto", k.GetValue("AutoConfigURL", "") as string);
+    // A real limit, kept by Windows itself: each program goes in a job of its own that may use only so much of the
+    // processor. A program can't leave its job, so "no limit" is the same job with its limit off. What the program
+    // starts isn't in its job (it would share the limit), so Pane gives each of those its own.
+    //
+    // A job is found again by its name, and the name goes when nobody holds the job open. So the program is given
+    // a hold on its own job: if this ends without tidying up, the next one can still find the job and lift the limit.
+    class Held { public IntPtr Job; public long Born; public double Pct; }
+    static readonly Dictionary<uint, Held> held = new Dictionary<uint, Held>();
+    static bool Limit(IntPtr job, double pct) {
+      var r = new RATE { Flags = pct > 0 ? 5u : 0u, Rate = pct > 0 ? (uint)Math.Max(1, Math.Min(10000, Math.Round(pct * 100))) : 0u }; // on, and never over it
+      return SetInformationJobObject(job, 15, ref r, Marshal.SizeOf(typeof(RATE)));
+    }
+    public static int Cap(IDictionary<string, object> caps) {
+      int n = 0;
+      if (caps == null) return 0;
+      foreach (var c in caps) {
+        uint pid; if (!uint.TryParse(c.Key, out pid)) continue;
+        double pct = Convert.ToDouble(c.Value);
+        IntPtr p = Win.OpenProcess(0x0100 | 0x0001 | 0x0040 | 0x1000, false, pid);
+        Held h;
+        if (p == IntPtr.Zero) { if (held.TryGetValue(pid, out h)) { Win.CloseHandle(h.Job); held.Remove(pid); } continue; }
+        try {
+          long born = Born(p);
+          if (held.TryGetValue(pid, out h) && h.Born != born) { Win.CloseHandle(h.Job); held.Remove(pid); h = null; }
+          if (h == null) {
+            IntPtr job = CreateJobObjectW(IntPtr.Zero, "Local\\PanePlugin-" + pid + "-" + born); // or the one already there
+            bool there = Marshal.GetLastWin32Error() == 183;
+            if (job == IntPtr.Zero) continue;
+            if (!there) {
+              var rules = new byte[144]; rules[17] = 0x10; // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: what it starts isn't in the job
+              if (pct <= 0 || !SetInformationJobObject(job, 9, rules, rules.Length) || !AssignProcessToJobObject(job, p)) { Win.CloseHandle(job); if (pct <= 0) n++; continue; }
+              IntPtr hold; DuplicateHandle(GetCurrentProcess(), job, p, out hold, 0, false, 2);
+            }
+            held[pid] = h = new Held { Job = job, Born = born };
+          }
+          if (Limit(h.Job, pct)) { h.Pct = pct; n++; }
+        } finally { Win.CloseHandle(p); }
       }
+      return n;
+    }
+    public static int Trim(object[] pids) {
+      int n = 0;
+      foreach (object o in pids) {
+        IntPtr p = Win.OpenProcess(0x0100 | 0x1000, false, Convert.ToUInt32(o));
+        if (p == IntPtr.Zero) continue;
+        if (EmptyWorkingSet(p)) n++;
+        Win.CloseHandle(p);
+      }
+      return n;
+    }
+    public static void PutBack() {
+      foreach (var h in held.Values) Limit(h.Job, 0);
+      Set(was.Keys.Select(delegate(uint pid) { return (object)pid; }).ToArray(), "normal");
     }
   }
 
@@ -275,7 +359,7 @@ namespace PaneApp {
     [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out POWER p);
     [DllImport("kernel32.dll")] static extern bool GetLogicalProcessorInformationEx(int rel, IntPtr buf, ref int len);
 
-    class Seen { public long Born; public string Exe; public bool Mine; public int Session; }
+    class Seen { public long Born; public string Exe; public bool Mine; public int Session; public string Part; }
     static readonly Dictionary<uint, Seen> seen = new Dictionary<uint, Seen>();
     static readonly int me = Process.GetCurrentProcess().SessionId;
     static readonly object gate = new object();
@@ -305,9 +389,9 @@ namespace PaneApp {
             Seen s;
             if (!seen.TryGetValue(pid, out s) || s.Born != born) {
               int session = Marshal.ReadInt32(p, 0x64);
-              s = seen[pid] = new Seen { Born = born, Exe = Win.Exe(pid) ?? name, Session = session, Mine = session == me && CanEnd(pid) };
+              s = seen[pid] = new Seen { Born = born, Exe = Win.Exe(pid) ?? name, Session = session, Mine = session == me && CanEnd(pid), Part = session == me ? Part(pid) : null };
             }
-            list.Add(new object[] { pid, (uint)Marshal.ReadInt64(p, 0x58), s.Mine ? 1 : 0, Math.Round((Marshal.ReadInt64(p, 0x28) + Marshal.ReadInt64(p, 0x30)) / 1e7, 2), mem, rd, wr, s.Exe });
+            list.Add(new object[] { pid, (uint)Marshal.ReadInt64(p, 0x58), s.Mine ? 1 : 0, Math.Round((Marshal.ReadInt64(p, 0x28) + Marshal.ReadInt64(p, 0x30)) / 1e7, 2), mem, rd, wr, s.Exe, Math.Round(born / 1e7), s.Part });
           }
           int next = Marshal.ReadInt32(p, 0);
           if (next == 0) break;
@@ -316,6 +400,30 @@ namespace PaneApp {
         foreach (uint gone in seen.Keys.Where(delegate(uint k) { return !live.Contains(k); }).ToList()) seen.Remove(gone);
         return list;
       } finally { Marshal.FreeHGlobal(buf); }
+    }
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr p, int cls, IntPtr buf, int len, out int need);
+    // Browsers and Electron apps are one program running many times. The one drawing a page was started with
+    // --type=renderer, the one for graphics with --type=gpu-process.
+    static string Part(uint pid) {
+      string line = Line(pid);
+      int at = line == null ? -1 : line.IndexOf(" --type=", StringComparison.Ordinal);
+      if (at < 0) return null;
+      int end = line.IndexOf(' ', at + 8);
+      string part = (end < 0 ? line.Substring(at + 8) : line.Substring(at + 8, end - at - 8)).Trim('"');
+      return part.Length > 0 && part.Length < 40 ? part : null;
+    }
+    public static string Line(uint pid) {
+      IntPtr h = Win.OpenProcess(0x1000, false, pid);
+      if (h == IntPtr.Zero) return null;
+      IntPtr b = IntPtr.Zero;
+      try {
+        int need; NtQueryInformationProcess(h, 60, IntPtr.Zero, 0, out need);
+        if (need < 16 || need > 1 << 17) return null;
+        b = Marshal.AllocHGlobal(need);
+        if (NtQueryInformationProcess(h, 60, b, need, out need) != 0) return null;
+        return Marshal.PtrToStringUni(Marshal.ReadIntPtr(b, 8), (ushort)Marshal.ReadInt16(b, 0) / 2);
+      } catch { return null; }
+      finally { if (b != IntPtr.Zero) Marshal.FreeHGlobal(b); Win.CloseHandle(h); }
     }
     static bool CanEnd(uint pid) { IntPtr h = Win.OpenProcess(1, false, pid); if (h == IntPtr.Zero) return false; Win.CloseHandle(h); return true; }
 
@@ -353,10 +461,11 @@ namespace PaneApp {
 
     static PerformanceCounter diskRead, diskWrite;
     static bool diskTried;
-    public static Obj Look() {
+    public static Obj Look(bool brief) {
       lock (gate) {
         double rd, wr, squeezed;
         var procs = Procs(out rd, out wr, out squeezed);
+        if (brief) return new Obj("procs", procs);
         var m = new MEMX(); GlobalMemoryStatusEx(m);
         PERF p; GetPerformanceInfo(out p, Marshal.SizeOf(typeof(PERF)));
         double page = p.PageSize.ToUInt64();

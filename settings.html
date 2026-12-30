@@ -238,6 +238,15 @@
   /* It sits last in the page: Electron applies drag and no-drag areas in page order, so anything
      earlier would be painted over by the draggable page underneath and stop taking clicks. */
   .switcher { position: fixed; top: 9px; right: 16px; z-index: 10; -webkit-app-region: no-drag; display: flex; align-items: center; gap: 8px; }
+  /* Windows: the window's own two buttons sit in the corner, the same chunky keys as Tweak's editor has. */
+  [data-os="win"] .switcher { right: 88px; }
+  .wbtns { position: fixed; top: 9px; right: 14px; z-index: 11; -webkit-app-region: no-drag; display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--well); transition: opacity 200ms ease; }
+  .wbtn { width: 28px; height: 26px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-2); transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 200ms var(--bouncy); }
+  .wbtn svg { width: 12px; height: 12px; }
+  .wbtn:hover { background: var(--card); color: var(--ink); box-shadow: 0 2px 0 var(--card-lip); }
+  .wbtn.x:hover { background: #F7D3DC; color: #8A2343; box-shadow: 0 2px 0 #E3A5B5; }
+  .wbtn:active { transform: translateY(1px) scale(0.94); box-shadow: none; }
+  .idle .wbtns { opacity: 0.6; }
   /* Check for updates: beside the tool button in the title bar strip, which the pages keep clear (their 48px top padding). */
   .check-btn {
     height: 30px; padding: 0 12px 0 9px; border-radius: 15px; display: inline-flex; align-items: center; gap: 6px;
@@ -1272,7 +1281,7 @@
       <ul>
         <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg></span><span><b>Try it</b> shows the Away screen for a moment. Any key or click closes it.</span></li>
         <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="2"/><path d="M8 18h3M20 8v9a2 2 0 0 1-2 2h-5"/></svg></span><span>Your note shows on <b>every screen</b>, with the glow you pick.</span></li>
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span><span>Away’s keys work <b>without Accessibility</b>. It doesn’t lock your Mac, and the screen stays on until you come back.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span><span><span class="mac">Away’s keys work <b>without Accessibility</b>. </span>It doesn’t lock your Mac, and the screen stays on until you come back.</span></li>
       </ul>
     </div>
   </section>
@@ -1786,7 +1795,7 @@
     <p class="mtext" id="moreText"></p>
     <dl class="mfacts">
       <dt>Opens with</dt><dd id="moreOpens"></dd>
-      <dt>Needs</dt><dd id="moreNeeds"></dd>
+      <dt class="mac">Needs</dt><dd id="moreNeeds" class="mac"></dd>
       <dt>Where from</dt><dd id="moreFrom"></dd>
     </dl>
     <p class="msay" id="moreSay" aria-live="polite"></p>
@@ -1823,6 +1832,10 @@
       <button class="pill" id="demoReplay">Replay</button>
     </div>
   </div>
+</div>
+<div class="wbtns win">
+  <button class="wbtn" id="winMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 6h7"/></svg></button>
+  <button class="wbtn x" id="winClose" title="Close" aria-label="Close"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg></button>
 </div>
 <div class="switcher" id="switcher">
   <button class="check-btn" id="checkUpdates" title="Check for updates"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 6.4A5.4 5.4 0 0 0 3.3 4.9M2.8 9.6a5.4 5.4 0 0 0 9.9 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 1.8v3.4h3.4M13 14.2v-3.4H9.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Check for updates</button>
@@ -1861,6 +1874,7 @@
 <div class="grip corner top-right" data-edge="top-right" aria-hidden="true"></div>
 <div class="grip corner bottom-left" data-edge="bottom-left" aria-hidden="true"></div>
 <div class="grip corner bottom-right" data-edge="bottom-right" aria-hidden="true"></div>
+<script src="platform.js"></script>
 <script src="wheel.js"></script>
 <script src="tools.js"></script>
 <script src="settings.js"></script>

@@ -31,7 +31,7 @@ document.querySelectorAll('#debugPage .picks').forEach((group) => {
   });
 });
 
-const debugTrigger = () => (S.debug.mode === 'shortcut' ? S.debug.keys.symbols.join('')
+const debugTrigger = () => (S.debug.mode === 'shortcut' ? Platform.keys(S.debug.keys.symbols)
   : S.debug.mode === 'hold' ? `and hold ${keyText(S.debug.key)}` : `${keyText(S.debug.key)} twice`);
 function updateDebugStatus() {
   if (!S?.debug) return;
@@ -46,8 +46,8 @@ function updateDebugStatus() {
   document.getElementById('debugStatus').classList.toggle('ready', ready);
   swapText(document.getElementById('debugStatusText'), !on
     ? 'Off.'
-    : ready ? `On. Press ${debugTrigger()} to check your Mac.`
-      : shortcut ? `${S.debug.keys.symbols.join('')} is taken by another app. Pick other keys.`
+    : ready ? `On. Press ${debugTrigger()} to check your ${Platform.say('Mac')}.`
+      : shortcut ? `${Platform.keys(S.debug.keys.symbols)} is taken by another app. Pick other keys.`
         : status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
   if (shortcut) document.querySelector('#debugPage .access')?.classList.remove('open');
 }
@@ -80,7 +80,7 @@ async function checkDebugHealth() {
   document.getElementById('debugHealth').className = `row dhealth ${h.level}`;
   document.getElementById('debugHealthScore').textContent = h.score;
   document.getElementById('debugHealthScore').title = 'Health, out of 100';
-  document.getElementById('debugHealthText').textContent = `${h.answer}${h.reasons.length ? ` ${h.reasons.slice(0, 2).join(', ')}.` : ''}`;
+  document.getElementById('debugHealthText').textContent = Platform.say(`${h.answer}${h.reasons.length ? ` ${h.reasons.slice(0, 2).join(', ')}.` : ''}`);
 }
 setInterval(checkDebugHealth, 10000);
 new MutationObserver(() => checkDebugHealth()).observe(document.getElementById('debugPage'), { attributes: true, attributeFilter: ['hidden'] });

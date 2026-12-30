@@ -1,6 +1,9 @@
 // Tweak's file work, apart from its windows: what kind of file something is, reading it for the editor,
 // and writing the edited version back (in place, renamed to a new type, or as a copy).
 //
+// Windows has none of the Mac's tools below. There, pictures go through Pane's helper (pane-files.exe, which asks
+// Windows' own imaging) and words and ZIPs through tweak-pack.js.
+//
 // Pictures are drawn and encoded in the editor (a canvas); macOS's sips turns them into types a canvas
 // can't write (HEIC, TIFF, GIF…). Words go through textutil for Word, RTF and OpenDocument files.
 // Video and sound go through native/pane-files (AVFoundation).
@@ -11,25 +14,31 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { pipeline } = require('stream/promises');
 
-const IMAGE = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'avif', 'ico', 'icns', 'psd', 'tga', 'jp2'];
+const Pack = require('./tweak-pack.js');
+const WIN = process.platform === 'win32';
+// What Windows can't open or write. (HEIC opens with Microsoft's free extension, but nothing free writes it.)
+const only = (list, not) => (WIN ? list.filter((x) => !not.includes(x)) : list);
+
+const IMAGE = only(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'avif', 'ico', 'icns', 'psd', 'tga', 'jp2'], ['psd', 'tga', 'jp2']);
 const BROWSER_IMAGE = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'ico']; // the editor can read these as they are
 const VIDEO = ['mp4', 'mov', 'm4v', '3gp'];
 const AUDIO = ['mp3', 'm4a', 'wav', 'aiff', 'aif', 'caf', 'aac', 'flac'];
-const RICH = ['rtf', 'doc', 'docx', 'odt', 'webarchive', 'wordml'];
+const RICH = only(['rtf', 'doc', 'docx', 'odt', 'webarchive', 'wordml'], ['doc', 'webarchive']);
 const TEXT = ['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'html', 'htm', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'rb', 'go', 'rs',
   'java', 'kt', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'sh', 'zsh', 'bash', 'xml', 'svg', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',
   'log', 'sql', 'env', 'gitignore', 'plist', 'tex', 'srt', 'vtt', 'lua', 'r', 'dart', 'vue', 'svelte', 'scss', 'less'];
-const NOT_YET = { webm: 'WebM video', mkv: 'MKV video', avi: 'AVI video', pdf: 'PDF', zip: 'archive', dmg: 'disk image', pages: 'Pages document', key: 'Keynote deck', numbers: 'Numbers sheet' };
+const NOT_YET = { webm: 'WebM video', mkv: 'MKV video', avi: 'AVI video', pdf: 'PDF', zip: 'archive', dmg: 'disk image', pages: 'Pages document', key: 'Keynote deck', numbers: 'Numbers sheet',
+  ...(WIN ? { doc: 'Word 97 document', webarchive: 'web archive', psd: 'Photoshop file', tga: 'TGA picture', jp2: 'JPEG 2000 picture' } : {}) };
 
 // What the "Save as" menu offers for each kind. Video can also become just its sound.
 const FORMATS = {
-  image: ['png', 'jpg', 'webp', 'heic', 'avif', 'tiff', 'gif', 'bmp', 'ico', 'pdf'],
+  image: only(['png', 'jpg', 'webp', 'heic', 'avif', 'tiff', 'gif', 'bmp', 'ico', 'pdf'], ['heic', 'avif']),
   video: ['mp4', 'mov', 'm4v', 'gif', 'm4a', 'wav', 'aiff', 'caf'],
   audio: ['m4a', 'wav', 'aiff', 'caf'],
   text: ['txt', 'md', 'json', 'csv', 'html', 'xml', 'yaml', 'js', 'css', 'py', 'rtf', 'docx', 'odt', 'pdf', 'zip'],
 };
-const TEXTUTIL_OUT = { rtf: 'rtf', docx: 'docx', doc: 'doc', odt: 'odt', webarchive: 'webarchive', wordml: 'wordml' };
-const SIPS_OUT = { icns: 'icns', heic: 'heic', avif: 'avif', tiff: 'tiff', tif: 'tiff', gif: 'gif', bmp: 'bmp', ico: 'ico', pdf: 'pdf', jp2: 'jp2', psd: 'psd', tga: 'tga' };
+const TEXTUTIL_OUT = WIN ? { rtf: 'rtf', docx: 'docx', odt: 'odt' } : { rtf: 'rtf', docx: 'docx', doc: 'doc', odt: 'odt', webarchive: 'webarchive', wordml: 'wordml' };
+const SIPS_OUT = WIN ? { icns: 'icns', tiff: 'tiff', tif: 'tiff', gif: 'gif', bmp: 'bmp', ico: 'ico', pdf: 'pdf' } : { icns: 'icns', heic: 'heic', avif: 'avif', tiff: 'tiff', tif: 'tiff', gif: 'gif', bmp: 'bmp', ico: 'ico', pdf: 'pdf', jp2: 'jp2', psd: 'psd', tga: 'tga' };
 const LABEL = {
   png: 'PNG image', jpg: 'JPEG image', jpeg: 'JPEG image', webp: 'WebP image', heic: 'HEIC photo', heif: 'HEIF photo', avif: 'AVIF image',
   tiff: 'TIFF image', tif: 'TIFF image', gif: 'GIF', bmp: 'Bitmap', ico: 'Icon', icns: 'Mac icon', psd: 'Photoshop file', pdf: 'PDF',
@@ -39,6 +48,9 @@ const LABEL = {
   css: 'Stylesheet', js: 'JavaScript', ts: 'TypeScript', py: 'Python', xml: 'XML', svg: 'SVG drawing', yaml: 'YAML', yml: 'YAML',
   rtf: 'Rich text', doc: 'Word 97 document', docx: 'Word document', odt: 'OpenDocument text', webarchive: 'Web archive',
 };
+
+// Files a folder keeps for the computer, not for you.
+const isHidden = (name) => name.startsWith('.') || (WIN && /^(desktop\.ini|thumbs\.db|\$.*|ntuser.*)$/i.test(name));
 
 const extOf = (file) => {
   const base = path.basename(file);
@@ -81,8 +93,11 @@ function kindOf(file, { dir = false } = {}) {
 
 function run(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024, ...opts }, (err, stdout, stderr) => {
-      if (err) reject(new Error((stderr || err.message || '').toString().trim().split('\n').pop() || 'Failed'));
+    execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true, ...opts }, (err, stdout, stderr) => {
+      let said = null; // Pane's own helper says what went wrong
+      if (err && WIN) try { said = JSON.parse(String(stdout).trim().split('\n').pop()).error; } catch {}
+      if (said) reject(new Error(said));
+      else if (err) reject(new Error((stderr || err.message || '').toString().trim().split('\n').pop() || 'Failed'));
       else resolve(stdout);
     });
   });
@@ -94,6 +109,10 @@ const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'im
 // Pictures that can hold more than one frame: an animation's frames, an icon's sizes, a TIFF's pages.
 const MULTI_READ = ['gif', 'png', 'webp', 'tif', 'tiff', 'icns', 'ico', 'heic', 'heif', 'avif'];
 async function readFrames(file, helper) {
+  if (WIN && extOf(file) === 'icns') {
+    const all = Pack.icnsPictures(await fsp.readFile(file));
+    return all.length > 1 ? { frames: all.map((p) => ({ ...p, bytes: Uint8Array.from(p.bytes).buffer, delay: 0 })), loop: 0, partial: false, count: all.length } : null;
+  }
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-tweak-frames-'));
   try {
     const r = JSON.parse(String(await run(helper, ['frames', file, dir])).trim().split('\n').pop());
@@ -115,23 +134,30 @@ async function load(file, { helper } = {}) {
     ok: k.ok, why: k.why || null, size: st.size, mtime: st.mtimeMs, ctime: st.birthtimeMs, url: require('url').pathToFileURL(file).href,
   };
   if (!k.ok || k.kind === 'dir') return info;
-  if (k.kind === 'image') {
+  if (k.kind === 'image' && WIN && k.ext === 'icns') {
+    info.image = `data:image/png;base64,${Pack.icnsPictures(await fsp.readFile(file)).pop().bytes.toString('base64')}`;
+    Object.assign(info, await readFrames(file).then((m) => (m ? { frames: m.frames, loop: 0, partialFrames: false, frameCount: m.count } : null)));
+  } else if (k.kind === 'image') {
     let src = file, mime = MIME[k.ext];
     if (!BROWSER_IMAGE.includes(k.ext)) { // HEIC, TIFF, PSD…: sips makes a PNG the editor can draw
       src = tmpFile('png');
-      await run('/usr/bin/sips', ['-s', 'format', 'png', file, '--out', src]);
+      if (WIN) await run(helper, ['image', JSON.stringify({ input: file, output: src, type: 'png' })]);
+      else await run('/usr/bin/sips', ['-s', 'format', 'png', file, '--out', src]);
       mime = 'image/png';
     }
-    info.image = `data:${mime};base64,${(await fsp.readFile(src)).toString('base64')}`;
+    const bytes = await fsp.readFile(src);
+    info.image = `data:${mime};base64,${bytes.toString('base64')}`;
     if (src !== file) fsp.rm(src, { force: true }).catch(() => {});
-    if (helper && MULTI_READ.includes(k.ext)) {
+    // Windows can't take apart moving PNG, WebP and AVIF pictures, but the editor can (edit.js, movingFrames).
+    if (WIN && ['png', 'webp', 'avif'].includes(k.ext)) info.moving = Pack.moves(bytes, k.ext) ? mime : null;
+    else if (helper && MULTI_READ.includes(k.ext)) {
       const m = await readFrames(file, helper);
       if (m) Object.assign(info, { frames: m.frames, loop: m.loop, partialFrames: m.partial, frameCount: m.count });
     }
   } else if (k.kind === 'text') {
     info.text = await fsp.readFile(file, 'utf8');
   } else if (k.kind === 'rich') {
-    info.text = (await run('/usr/bin/textutil', ['-convert', 'txt', '-stdout', file])).toString();
+    info.text = WIN ? Pack.readWords(await fsp.readFile(file), k.ext) : (await run('/usr/bin/textutil', ['-convert', 'txt', '-stdout', file])).toString();
   }
   info.formats = FORMATS[k.kind === 'rich' ? 'text' : k.kind].slice();
   // The file's own type is always offered (a .ts stays a .ts), first among its kind.
@@ -142,7 +168,7 @@ async function load(file, { helper } = {}) {
 }
 
 // What the editor needs to list several files: no contents yet, only what each one is, and how big pictures are.
-async function meta(files) {
+async function meta(files, { helper } = {}) {
   const list = await Promise.all(files.map(async (file) => {
     let st = null;
     try { st = await fsp.stat(file); } catch { return { path: file, name: path.basename(file), stem: stem(file), end: '', kind: 'other', label: 'Missing', missing: true, size: 0 }; }
@@ -156,6 +182,13 @@ async function meta(files) {
     };
   }));
   const pics = list.filter((f) => f.kind === 'image');
+  if (WIN) {
+    for (let i = 0; i < pics.length; i += 60) {
+      const some = pics.slice(i, i + 60), said = await run(helper, ['sizes', ...some.map((f) => f.path)]).catch(() => '');
+      String(said).split(/\r?\n/).forEach((line, j) => { const m = /^(\d+) (\d+)$/.exec(line.replace(/"/g, '')); if (m && some[j]) { some[j].w = +m[1]; some[j].h = +m[2]; } });
+    }
+    return list;
+  }
   for (let i = 0; i < pics.length; i += 60) {
     const some = pics.slice(i, i + 60);
     // sips carries on past a file it can't read, so what it did say is used even when it ends in an error.
@@ -223,19 +256,19 @@ async function renameAll(jobs) {
 // ---------- folders ----------
 // What's in a folder, one level down, for the editor's Finder-like views. Hidden files stay hidden.
 async function list(dir, { hidden = false, max = 3000 } = {}) {
-  const ents = (await fsp.readdir(dir, { withFileTypes: true })).filter((d) => hidden || !d.name.startsWith('.'));
+  const ents = (await fsp.readdir(dir, { withFileTypes: true })).filter((d) => hidden || !isHidden(d.name));
   const out = await Promise.all(ents.slice(0, max).map(async (d) => {
     const p = path.join(dir, d.name);
     let st = null;
-    try { st = await fsp.stat(p); } catch {}
+    try { st = await fsp.stat(p); } catch { if (WIN) return null; } // old names Windows keeps for old programs ("My Music"), closed to everyone
     const isDir = st ? st.isDirectory() : d.isDirectory();
     // Apps and other bundles are folders on disk but files to everyone: they open as themselves, not inside.
     const bundle = isDir && /\.(app|bundle|framework|pkg|photoslibrary|rtfd)$/i.test(d.name);
     const k = kindOf(p, { dir: isDir && !bundle });
     return { name: d.name, path: p, dir: isDir && !bundle, size: st && !isDir ? st.size : null, mtime: st?.mtimeMs ?? null, ctime: st?.birthtimeMs ?? null, kind: k.kind, label: bundle ? 'Package' : k.label, ext: k.ext, ok: bundle ? false : k.ok };
   }));
-  out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-  return { entries: out, more: ents.length > max };
+  const seen = out.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  return { entries: seen, more: ents.length > max };
 }
 // Everything under a folder, counted: files, folders, bytes and kinds. Huge folders stop early and say so.
 async function dirStats(dir, { maxEntries = 40000, maxMs = 2500 } = {}) {
@@ -248,9 +281,9 @@ async function dirStats(dir, { maxEntries = 40000, maxMs = 2500 } = {}) {
     const d = queue.shift();
     let ents;
     try { ents = await fsp.readdir(d, { withFileTypes: true }); } catch { continue; }
-    if (first) { s.top = ents.filter((e) => !e.name.startsWith('.')).length; first = false; }
+    if (first) { s.top = ents.filter((e) => !isHidden(e.name)).length; first = false; }
     await Promise.all(ents.map(async (e) => {
-      if (e.name.startsWith('.')) return;
+      if (isHidden(e.name)) return;
       const p = path.join(d, e.name);
       if (e.isDirectory()) { s.folders++; queue.push(p); return; }
       if (e.isSymbolicLink()) return;
@@ -273,7 +306,12 @@ function freeName(dir, base, ext, except) {
   }
   return name(Date.now());
 }
-const cleanStem = (s, fallback) => String(s || '').replace(/[/:\u0000]/g, '-').replace(/^\.+/, '').trim().slice(0, 200) || fallback;
+function cleanStem(s, fallback) {
+  const name = String(s || '').replace(WIN ? /[\\/:*?"<>|\u0000-\u001f]/g : /[/:\u0000]/g, '-').replace(/^\.+/, '').trim().slice(0, 200);
+  if (!WIN) return name || fallback;
+  // Names Windows keeps for itself, and endings it drops without a word.
+  return name.replace(/[. ]+$/, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1_') || fallback;
+}
 
 // Where the edit lands, and what happens to the original.
 //   copy: a new file beside it ("Photo copy.png"), the original stays.
@@ -296,7 +334,12 @@ function plan(src, { stem: newStem, ext, copy }) {
 // `onlyIfSmaller`: it was only being squeezed, so if that didn't help, nothing changes (and the answer is null).
 async function settle(src, tmp, p, { trash, trashItem, onlyIfSmaller }) {
   if (onlyIfSmaller && (await fsp.stat(tmp)).size >= (await fsp.stat(src)).size) { await fsp.rm(tmp, { force: true }); return null; }
-  if (p.inPlace) {
+  if (p.inPlace && WIN && trash) {
+    // The Recycle Bin remembers where a file came from, so the old version has to go there itself, not a copy of it
+    // from somewhere else: "Restore" then puts it back here. The new one takes its place, and its creation date.
+    await trashItem(src);
+    await fsp.rename(tmp, src);
+  } else if (p.inPlace) {
     if (trash) {
       const keep = path.join(await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-tweak-old-')), path.basename(src));
       await fsp.copyFile(src, keep, fs.constants.COPYFILE_FICLONE); // a clone on APFS: instant, whatever the size
@@ -324,6 +367,11 @@ async function encodeImage(out, { bytes, frames, loop, encoded, ext, quality }, 
   if (frames?.length > 1) {
     const type = MULTI_OUT[ext];
     if (!type) throw new Error(`Pane can’t write frames into a .${ext} picture.`);
+    if (WIN && !['gif', 'tiff'].includes(type)) {
+      const list = frames.map((f) => ({ ...f, bytes: Buffer.from(f.bytes) }));
+      await fsp.writeFile(out, type === 'png' ? Pack.apng(list, loop) : type === 'ico' ? Pack.ico(list.map((f) => f.bytes)) : type === 'icns' ? Pack.icns(list) : await opts.printPictures(list));
+      return;
+    }
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-tweak-asm-'));
     try {
       const list = await Promise.all(frames.map(async (f, i) => {
@@ -341,6 +389,7 @@ async function encodeImage(out, { bytes, frames, loop, encoded, ext, quality }, 
   if (native === encoded) { await fsp.writeFile(out, buf); return; }
   const fmt = SIPS_OUT[ext];
   if (!fmt) throw new Error(`Pane can’t write .${ext} pictures.`);
+  if (WIN) return writeOnWindows(out, buf, fmt, quality, opts);
   const png = tmpFile('png');
   await fsp.writeFile(png, buf);
   try {
@@ -350,6 +399,19 @@ async function encodeImage(out, { bytes, frames, loop, encoded, ext, quality }, 
     if (fmt === 'tiff') args.push('-s', 'formatOptions', 'lzw'); // squeezed, losing nothing
     await run('/usr/bin/sips', [...args, png, '--out', out]);
   } finally { fsp.rm(png, { force: true }).catch(() => {}); }
+}
+async function writeOnWindows(out, png, fmt, quality, opts) {
+  if (fmt === 'pdf') return fsp.writeFile(out, await opts.printPictures([{ bytes: png, dpi: 72 }]));
+  if (fmt === 'ico' || fmt === 'icns') {
+    // An icon's picture is one of a few sizes: the nearest, no bigger than it was unless it's tiny.
+    const { w, h } = Pack.sizeOf(png), big = Math.max(w, h);
+    const to = fmt === 'ico' ? Math.min(256, big) : [...Pack.ICNS_SIZES].reverse().find((n) => n <= big) || 16;
+    const img = big === to ? png : require('electron').nativeImage.createFromBuffer(png).resize(w >= h ? { width: to, quality: 'best' } : { height: to, quality: 'best' }).toPNG();
+    return fsp.writeFile(out, fmt === 'ico' ? Pack.ico([img]) : Pack.icns([{ bytes: img, dpi: 72 }]));
+  }
+  const tmp = tmpFile('png');
+  await fsp.writeFile(tmp, png);
+  try { await run(opts.helper, ['image', JSON.stringify({ input: tmp, output: out, type: fmt, quality })]); } finally { fsp.rm(tmp, { force: true }).catch(() => {}); }
 }
 async function saveImage(src, job, p, opts) {
   const tmp = sideTmp(p.dest, job.ext);
@@ -368,11 +430,27 @@ async function estimateImage(job, opts) {
 // A file packed into a ZIP. `level` is 1 (quick) to 9 (smallest). The inside keeps the file's own name.
 async function zipInto(out, inner, level) {
   await fsp.rm(out, { force: true });
+  if (WIN) {
+    const isDir = (await fsp.stat(inner)).isDirectory(), name = path.basename(inner);
+    return Pack.zip(out, isDir ? [{ name, dir: true }, ...(await Pack.under(inner, `${name}/`))] : [{ name, file: inner }], clampLevel(level));
+  }
   await run('/usr/bin/zip', ['-q', '-j', '-X', `-${clampLevel(level)}`, out, inner]);
 }
 // Several files and folders in one ZIP. They're gathered (cloned, on APFS) in one place first, so files with the same
 // name from different folders can sit side by side.
 async function zipMany(out, files, level) {
+  if (WIN) {
+    const tmp = sideTmp(out, 'zip'), had = new Set(), entries = [];
+    for (const f of files) {
+      const base = path.basename(f), dot = base.lastIndexOf('.'), at = dot > 0 ? dot : base.length;
+      let name = base;
+      for (let n = 2; had.has(name.toLowerCase()); n++) name = `${base.slice(0, at)} ${n}${base.slice(at)}`;
+      had.add(name.toLowerCase());
+      if ((await fsp.stat(f)).isDirectory()) entries.push({ name, dir: true }, ...(await Pack.under(f, `${name}/`))); else entries.push({ name, file: f });
+    }
+    try { await Pack.zip(tmp, entries, clampLevel(level)); await fsp.rename(tmp, out); } finally { fsp.rm(tmp, { force: true }).catch(() => {}); }
+    return;
+  }
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-tweak-zip-'));
   const tmp = sideTmp(out, 'zip');
   try {
@@ -400,7 +478,9 @@ function zipEstimate(buf, name, level, total = buf.length) {
 // ---------- words ----------
 function escapeHtml(s) { return s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); }
 async function writeText(tmp, text, ext, opts) {
-    if (TEXTUTIL_OUT[ext]) {
+    if (WIN && TEXTUTIL_OUT[ext]) {
+      await Pack.writeWords(tmp, text, ext);
+    } else if (TEXTUTIL_OUT[ext]) {
       const txt = tmpFile('txt');
       await fsp.writeFile(txt, text, 'utf8');
       try { await run('/usr/bin/textutil', ['-convert', TEXTUTIL_OUT[ext], '-output', tmp, txt]); } finally { fsp.rm(txt, { force: true }).catch(() => {}); }
@@ -435,7 +515,7 @@ function saveMedia(src, { ops, ext }, p, opts) {
   const tmp = sideTmp(p.dest, ext);
   return new Promise((resolve, reject) => {
     const job = { input: src, output: tmp, format: ext, ...ops };
-    const child = spawn(opts.helper, ['media', JSON.stringify(job)]);
+    const child = spawn(opts.helper, ['media', JSON.stringify(job)], { windowsHide: true });
     let last = null, buf = '';
     child.stdout.on('data', (d) => {
       buf += d;

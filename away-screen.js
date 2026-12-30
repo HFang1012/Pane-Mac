@@ -14,6 +14,7 @@ const SPOTS = [
 const awayFor = (t) => { const span = Tools.awayFor(Date.now() - t); return span ? `Away for ${span}` : 'Just stepped away'; };
 
 scrawl.invoke('away:init').then((a) => {
+  if (a.photo) { $('still').src = a.photo; $('still').hidden = false; } // Windows: what the screen looked like
   document.body.classList.toggle('no-pointer', !!a.hidePointer);
   $('cup').innerHTML = Tools.glyph('away', 64, { icon: a.icon, mood: a.mood.id });
   document.body.style.setProperty('--dot', a.mood.icon.mainLip);

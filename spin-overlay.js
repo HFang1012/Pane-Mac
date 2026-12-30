@@ -46,7 +46,7 @@
     const noList = !view.total && app !== 'other';
     const listHint = app === 'spotify' && !st.linked ? 'Link Spotify in Pane to see your queue' : 'No songs to show';
     const plNote = { link: 'Link Spotify in Pane to pick playlists', closed: `Open ${appName} to pick a playlist`, none: 'No playlists yet',
-      unsupported: 'Playlists need Spotify or Music', denied: `Allow Pane to control ${appName}`, failed: 'Couldn’t get your playlists', loading: 'Looking for playlists…' }[view.plNote];
+      unsupported: Platform.isWin ? 'Playlists need Spotify' : 'Playlists need Spotify or Music', denied: `Allow Pane to control ${appName}`, failed: 'Couldn’t get your playlists', loading: 'Looking for playlists…' }[view.plNote];
     if (hover === 0) { sub = title !== 'Nothing playing' ? title : ''; title = playing ? 'Pause' : 'Play'; }
     else if (hover === Spin.SLICE.lists) { title = 'Playlists'; sub = plNote || (view.plName ? `Playing ${view.plName}` : 'Slide out to pick one'); }
     else if (hover === 1) { title = 'Next'; sub = view.up[0] ? view.up[0].title : noList ? listHint : ''; }

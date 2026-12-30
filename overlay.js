@@ -85,6 +85,12 @@ function traveled(points) {
   for (let i = 1; i < points.length; i++) d += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
   return d;
 }
+// The pen came up somewhere Pane couldn't see (Windows' lock screen): the line it was on isn't kept.
+function forget() {
+  ring.classList.remove('down');
+  live = null;
+  redraw();
+}
 function finish() {
   ring.classList.remove('down');
   if (!live) return;
@@ -431,6 +437,7 @@ scrawl.on('pen:down', (p) => {
   begin(at.x, at.y);
 });
 scrawl.on('pen:up', () => { if (penKey) { penKey = false; finish(); } });
+scrawl.on('pen:cancel', () => { if (penKey) { penKey = false; forget(); } });
 scrawl.on('menu:open', (m) => {
   state = { activeTool: m.activeTool, visible: m.visible, settings: m.settings };
   openWheel(m);

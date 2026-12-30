@@ -22,7 +22,7 @@ const path = require('path');
 const REPO = 'HFang1012/Pane-Mac';
 const SCHEME = 'pane';
 // What a tool's pages may use from Pane itself.
-const SHARED = new Set(['base.css', 'tools.js']);
+const SHARED = new Set(['base.css', 'platform.js', 'tools.js']);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json',
   '.apng': 'image/apng', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.cur': 'image/x-icon',
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' };
@@ -107,8 +107,9 @@ async function download(id, onProgress = () => {}) {
 
 // ---------- running ----------
 const loaded = new Map(); // id -> Map(name -> bytes), for the tools that are running
-// Runs the tool's main.js from its checked bytes. `require('./x.js')` inside it finds the tool's own files;
-// anything else (electron, node's modules) is Pane's.
+// Runs the tool's main.js from its checked bytes. `require('./x.js')` inside it finds the tool's own files,
+// `require('pane:platform')` one of Pane's (PARTS), and anything else (electron, node's modules) is Pane's too.
+const PARTS = { 'pane:platform': './platform.js', 'pane:system': './system.js', 'pane:debug-win': './debug-win.js' };
 function load(id, bytes) {
   const made = new Map();
   const run = (name) => {
@@ -119,7 +120,7 @@ function load(id, bytes) {
     m.filename = m.id;
     m.paths = [];
     made.set(name, m);
-    m.require = (want) => (want.startsWith('./') ? run(want.slice(2)) : require(want));
+    m.require = (want) => (want.startsWith('./') ? run(want.slice(2)) : require(PARTS[want] || want));
     m._compile(buf.toString('utf8'), m.filename);
     m.loaded = true;
     return m.exports;

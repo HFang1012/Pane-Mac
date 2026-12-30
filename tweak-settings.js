@@ -28,7 +28,7 @@ function updateTweakStatus() {
   document.getElementById('tweakPage').classList.toggle('off', !on);
   // Pointing at files needs Accessibility either way; a shortcut also has to be free.
   const shortcut = S.tweak.mode === 'shortcut';
-  const keys = S.tweak.keys.symbols.join('');
+  const keys = Platform.keys(S.tweak.keys.symbols);
   const ready = on && status.listening && (!shortcut || status.tweakKey);
   document.getElementById('tweakStatus').classList.toggle('ready', ready);
   swapText(document.getElementById('tweakStatusText'), !on
@@ -41,7 +41,7 @@ let tweakStarted = false;
 function updateTweak() {
   if (!S?.tweak) return;
   if (!tweakStarted) { tweakStarted = true; tweakShortcut.render(S.tweak.keys.symbols, { pop: true }); }
-  document.getElementById('tweakLede').textContent = `${S.tweak.mode === 'shortcut' ? 'Press the Tweak keys' : 'Double-tap the Tweak key'} and point at a file on your desktop, in Finder, or in an app’s Open dialog. Click it to crop, trim, cut or rewrite it, change its type, and save it back. Drag around several, or ⌘-click them, to edit them all together.`;
+  document.getElementById('tweakLede').textContent = Platform.say(`${S.tweak.mode === 'shortcut' ? 'Press the Tweak keys' : 'Double-tap the Tweak key'} and point at a file on your desktop, in Finder, or in an app’s Open dialog. Click it to crop, trim, cut or rewrite it, change its type, and save it back. Drag around several, or ⌘-click them, to edit them all together.`);
   document.getElementById('tweakCopy').setAttribute('aria-checked', !!S.tweak.copy);
   document.getElementById('tweakTrash').setAttribute('aria-checked', S.tweak.trash !== false);
   updateTweakStatus();

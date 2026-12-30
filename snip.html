@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="jot">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>Jot</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: var(--font); user-select: none; cursor: crosshair; }
+  #photo { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* The part you've picked stays clear; everything around it dims. */
+  #hole {
+    position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(10, 26, 32, 0);
+    transition: box-shadow 220ms ease, opacity 140ms ease;
+  }
+  .go #hole { box-shadow: 0 0 0 9999px rgba(10, 26, 32, 0.42); }
+  #hole::after { content: ""; position: absolute; inset: -3px; border-radius: 11px; border: 3px solid var(--accent); opacity: 0; transition: opacity 140ms ease; }
+  #hole.on::after { opacity: 1; }
+  #hole.window { transition: left 220ms var(--smooth), top 220ms var(--smooth), width 220ms var(--smooth), height 220ms var(--smooth), box-shadow 220ms ease; }
+  #tip {
+    position: absolute; left: 50%; top: 26px; transform: translate(-50%, -14px); opacity: 0; padding: 9px 16px; border-radius: 18px; background: var(--card); color: var(--ink);
+    box-shadow: 0 4px 0 var(--card-lip), 0 14px 30px -10px rgba(10, 26, 32, 0.5); font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none;
+    transition: opacity 180ms ease, transform 420ms var(--bouncy);
+  }
+  .go #tip { opacity: 1; transform: translate(-50%, 0); }
+  .go.busy #tip { opacity: 0; transform: translate(-50%, -14px); }
+  #size { position: absolute; padding: 3px 9px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 120ms ease; pointer-events: none; }
+  #size.on { opacity: 1; }
+  .leave { opacity: 0; transition: opacity 130ms ease; }
+</style>
+</head>
+<body>
+<img id="photo" alt="" draggable="false">
+<div id="hole"></div>
+<div id="size"></div>
+<div id="tip">Drag over what you want, or click a window. Esc cancels.</div>
+<script src="snip.js"></script>
+</body>
+</html>

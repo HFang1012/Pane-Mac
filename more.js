@@ -29,6 +29,7 @@ const ABOUT = {
   },
   plugin: {
     text: 'Click any app and a plug lands on the corner of its window. Use it to hold the app to a share of your processor, memory or network, boost its volume up to 200%, give it a network of its own, or blur everything else while you work in it. Unplug it and the app is back to normal.',
+    win: 'Click any app and a plug lands on the corner of its window. Use it to hold the app to a share of your processor, memory or network, set its volume, give it a network of its own, or dim everything else while you work in it. Unplug it and the app is back to normal.',
     needs: 'Accessibility, so your click picks an app instead of landing in it.',
   },
   mouse: {
@@ -44,6 +45,7 @@ const ABOUT = {
     needs: 'Accessibility, to click and press keys for you, and to hear its own keys.',
   },
 };
+// (`win`: what it says on Windows, where a line differs in more than its words. Windows asks for none of `needs`.)
 const board = document.getElementById('board');
 const mcard = document.getElementById('moreCard');
 const mslot = document.getElementById('moreSlot');
@@ -61,13 +63,13 @@ function opensWith(id) {
   if (id === 'scrawl') return `${S.wheelMode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(S.hotkey)}`;
   if (id === 'pulse') { // no one key: each profile has its own
     const k = S.pulse?.profiles.find((p) => p.on && p.trigger)?.trigger;
-    return S.pulse ? (k ? `Press ${k.symbols.join('')}` : 'Start a profile on its page') : 'Press F6';
+    return S.pulse ? (k ? `Press ${Platform.keys(k.symbols)}` : 'Start a profile on its page') : 'Press F6';
   }
   const t = S[id] || Tools.find(id);
   if (id === 'spin') return `${t.mode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(t.key)}`;
   if (t.mode === 'double') return `Tap ${keyText(t.key)} twice`;
   if (t.mode === 'hold') return `Hold ${keyText(t.key)}`;
-  return `Press ${t.keys.symbols.join('')}`;
+  return `Press ${Platform.keys(t.keys.symbols)}`;
 }
 
 // ---------- the board ----------
@@ -129,7 +131,7 @@ function pick(id, ask = false) {
     document.getElementById('moreGlyph').innerHTML = Tools.glyph(id, 26);
     document.getElementById('moreName').textContent = t.name;
     document.getElementById('moreBlurb').textContent = t.blurb;
-    document.getElementById('moreText').textContent = ABOUT[id].text;
+    document.getElementById('moreText').textContent = (Platform.isWin && ABOUT[id].win) || Platform.say(ABOUT[id].text);
     document.getElementById('moreNeeds').textContent = ABOUT[id].needs;
     if (moreOn) mountDemo(mslot, id);
   }

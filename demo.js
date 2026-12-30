@@ -46,7 +46,7 @@ function moveCursor(x, y, ms = 600) {
 
 // ---------- keys and words ----------
 function setKeys(keys) {
-  keysEl.innerHTML = keys.map((k) =>
+  keysEl.innerHTML = keys.map((k) => ({ ...k, sym: Platform.say(k.sym) })).map((k) =>
     `<div class="dkey" data-k="${k.id}"><span class="cap${k.sym.length > 1 ? ' word' : ''}">${k.sym}</span><small>${k.label}</small></div>`).join('');
 }
 function press(ids, down) {
@@ -55,7 +55,7 @@ function press(ids, down) {
 function say(i, total, text) {
   stepEl.innerHTML = '';
   const span = document.createElement('span');
-  span.textContent = text;
+  span.textContent = Platform.say(text);
   stepEl.appendChild(span);
   dotsEl.innerHTML = Array.from({ length: total }, (_, k) => `<span class="${k === i ? 'on' : k < i ? 'done' : ''}"></span>`).join('');
 }
@@ -156,7 +156,7 @@ function playAway() {
   const names = tap ? tapKeys.map((k) => k.name) : a.keys.name.split(' ');
   setKeys(syms.map((sym, i) => ({ id: `k${i}`, sym, label: names[i] || '' })));
   const all = syms.map((_, i) => `k${i}`);
-  const combo = syms.join('');
+  const combo = Platform.keys(syms);
   document.getElementById('stageMsg').textContent = a.message.trim() || Tools.DEFAULT_MESSAGE;
   const since = document.getElementById('stageSince');
   since.hidden = !a.showTime;
@@ -205,7 +205,7 @@ function openKeys(t, label) {
   const list = how === 'shortcut' ? t.keys.symbols.map((sym, i) => ({ sym, name: t.keys.name.split(' ')[i] || '' })) : (t.key.keys || [t.key]).map((k) => ({ sym: k.symbol, name: label }));
   const keys = list.map((k, i) => ({ id: `k${i}`, sym: k.sym, label: how === 'shortcut' ? k.name : k.name }));
   const ids = keys.map((k) => k.id);
-  const combo = list.map((k) => k.sym).join('');
+  const combo = Platform.keys(list.map((k) => k.sym));
   const verb = how === 'double' ? `Tap ${combo} twice` : how === 'hold' ? `Hold ${combo}` : `Press ${combo}`;
   // Press them the way that opens the tool, landing on `at` ms.
   const go = (at) => {
@@ -382,7 +382,7 @@ function playDebug() {
     panel = add(`<div class="sd-panel bad dl-pop"><div class="top">${Tools.glyph('debug', 14)}Debug</div>
       <div class="v"><span></span><b>Chrome is working hard</b></div>
       <div class="rings">${rings.map(() => '<svg viewBox="0 0 40 40"><circle class="t" cx="20" cy="20" r="15"/><circle class="val" cx="20" cy="20" r="15" pathLength="100" stroke-dashoffset="100"/></svg>').join('')}</div>
-      <div class="fix">88% of your Mac <b>Quit Chrome</b></div></div>`, p.x, p.y + 10);
+      <div class="fix">88% of your ${Platform.say('Mac')} <b>Quit Chrome</b></div></div>`, p.x, p.y + 10);
     requestAnimationFrame(() => panel?.querySelectorAll('.val').forEach((c, i) => c.setAttribute('stroke-dashoffset', i ? rings[i] : 8)));
   });
   later(2700 + o.wait, () => {
@@ -575,7 +575,7 @@ function playPulse() {
   const c = () => ({ x: win.offsetLeft + tgt.offsetLeft + tgt.offsetWidth / 2, y: win.offsetTop + tgt.offsetTop + tgt.offsetHeight / 2 });
   let tag = null, n = 0;
   placeCursor(W * 0.12, H * 0.8);
-  say(0, total, `Point at what to click, and press ${sym.join('')}.`);
+  say(0, total, `Point at what to click, and press ${Platform.keys(sym)}.`);
   later(300, () => { const q = c(); moveCursor(q.x - 4, q.y + 2, 800); });
   later(1500, () => press(ids, true));
   later(1720, () => press(ids, false));
@@ -595,7 +595,7 @@ function playPulse() {
     tag.querySelector('b').textContent = name;
   });
   for (let i = 0; i < 34; i++) later(1800 + i * 110, tap);
-  later(5400, () => say(2, total, `Press ${sym.join('')} again to stop. Esc stops everything.`));
+  later(5400, () => say(2, total, `Press ${Platform.keys(sym)} again to stop. Esc stops everything.`));
   later(5600, () => press(ids, true));
   later(5820, () => { press(ids, false); out(tag); tag = null; });
   later(8800, () => play());

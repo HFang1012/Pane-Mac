@@ -15,12 +15,15 @@
   --accent-ink: #B54563; /* pink dark enough for text */
   --peach: #A9C1EC;      /* secondary glyph color (sky, for Scrawl) */
   --peach-lip: #7F9BD1;
-  --font: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  --font: ui-rounded, "SF Pro Rounded", Nunito, "Segoe UI Variable Display", system-ui, sans-serif;
 
   /* Springs sampled from a damped oscillator (ζ 0.5 and 0.78). */
   --bouncy: linear(0, 0.055, 0.192, 0.373, 0.565, 0.745, 0.898, 1.016, 1.098, 1.144, 1.162, 1.158, 1.138, 1.11, 1.079, 1.049, 1.023, 1.002, 0.987, 0.978, 0.974, 0.974, 0.976, 0.981, 0.986, 0.991, 0.995, 0.999, 1);
   --smooth: linear(0, 0.067, 0.217, 0.391, 0.558, 0.7, 0.811, 0.893, 0.95, 0.985, 1.006, 1.016, 1.02, 1.019, 1.016, 1.013, 1.01, 1.007, 1.004, 1.003, 1.001, 1, 1);
 }
+
+/* What's only for a Mac, or only for Windows (platform.js says which this is). */
+[data-os="win"] .mac, [data-os="mac"] .win { display: none !important; }
 
 /* Away's theme: warm oat paper, plum graphite, lilac with apricot. */
 [data-theme="away"] {

@@ -61,7 +61,7 @@ async function startCompose() {
   own.addEventListener('pointerdown', () => { custom = true; requestAnimationFrame(() => ownIn.focus()); });
   ownIn.addEventListener('focus', () => { custom = true; if (!ownIn.value) ownIn.value = minutes; ownIn.select(); pick(Number(ownIn.value) || minutes); });
   ownIn.addEventListener('input', () => { const v = Math.round(Number(ownIn.value)); if (v >= 1 && v <= 1440) pick(v); });
-  ownIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.metaKey) { e.preventDefault(); text.focus(); } });
+  ownIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !Platform.cmd(e)) { e.preventDefault(); text.focus(); } });
 
   function pick(m) {
     minutes = Math.max(1, Math.min(1440, m));
@@ -116,7 +116,7 @@ async function startCompose() {
   $('modeIn').addEventListener('click', () => setMode('in'));
   $('modeAt').addEventListener('click', () => { setMode('at'); atIn.focus(); });
   atIn.addEventListener('input', showAt);
-  atIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.metaKey) { e.preventDefault(); text.focus(); } });
+  atIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !Platform.cmd(e)) { e.preventDefault(); text.focus(); } });
 
   thumb.style.transition = 'none';
   requestAnimationFrame(() => { setMode(mode); requestAnimationFrame(() => { thumb.style.transition = ''; }); });
@@ -154,7 +154,7 @@ async function startCompose() {
   });
 
   // ---------- the line beside Send ----------
-  const HINT = '<kbd>⌘</kbd><kbd>↩</kbd> to send';
+  const HINT = Platform.say('<kbd>⌘</kbd><kbd>↩</kbd> to send');
   let hintT = 0;
   let sure = false; // Esc pressed once on a note with something in it
   function say(msg, warn) {

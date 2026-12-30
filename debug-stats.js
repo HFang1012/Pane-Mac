@@ -5,6 +5,8 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+// On Windows the looking and the fixing are asked of Windows (debug-win.js). What's made of it is the same here.
+const Win = process.platform === 'win32' ? require('./debug-win.js') : null;
 
 const run = (cmd, args, timeout = 4000) => new Promise((resolve) => {
   execFile(cmd, args, { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, out) => resolve(err ? '' : String(out)));
@@ -34,6 +36,7 @@ function parseApps(text) {
 
 // The app in front right now: { pid, bundle, name, path } or null.
 async function frontApp() {
+  if (Win) return Win.frontApp();
   const asn = (await run('lsappinfo', ['front'])).trim();
   if (!asn) return null;
   const out = await run('lsappinfo', ['info', '-only', 'pid', '-only', 'bundleid', '-only', 'name', '-only', 'bundlepath', asn]);
@@ -69,7 +72,7 @@ function parsePs(text) {
 
 // Everything that isn't an app, sorted into a few plain categories. Checked in order; the first match wins.
 // `passes`: it finishes on its own, so waiting is the fix. `byPath`: matched on where the program lives.
-const CATEGORIES = [
+const CATEGORIES = Win ? Win.CATEGORIES : [
   { id: 'kernel', label: 'macOS core', about: 'runs the heart of macOS. When your Mac is hot it also slows things down on purpose to cool off', match: /^kernel_task$/ },
   { id: 'helpers', label: 'Helpers from your apps', about: 'are background parts of apps you installed (updaters, sync, login items)', byPath: (exe) => !exe.startsWith('/System/') && /\/([^/]+)\.app\//.exec(exe)?.[1] },
   { id: 'screen', label: 'Screen & windows', about: 'draws every window and animation on your screens', match: /^(WindowServer|Dock|WindowManager|NotificationCenter|ControlCenter|SystemUIServer|Wallpaper.*|loginwindow|universalaccessd)$/ },
@@ -87,8 +90,9 @@ const CATEGORIES = [
 ];
 const CAT_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 // Which category a process falls in, and the name to show for it inside that category.
+const baseName = Win ? Win.base : (exe) => path.basename(exe);
 function categorize(exe) {
-  const name = path.basename(exe);
+  const name = baseName(exe);
   for (const c of CATEGORIES) {
     const hit = c.byPath?.(exe);
     if (hit) return { cat: c, name: hit };
@@ -109,7 +113,7 @@ const S = {
 };
 const PROC_HISTORY = 30;
 // Processes Pane never offers to end, even when they're yours: macOS needs them to keep running.
-const PROTECTED = /^(launchd|loginwindow|WindowServer|kernel_task|UserEventAgent|cfprefsd|distnoted|lsd|tccd|secd|securityd|trustd|notifyd|opendirectoryd|logd|runningboardd)$/;
+const PROTECTED = Win ? Win.PROTECTED : /^(launchd|loginwindow|WindowServer|kernel_task|UserEventAgent|cfprefsd|distnoted|lsd|tccd|secd|securityd|trustd|notifyd|opendirectoryd|logd|runningboardd)$/;
 const MY_UID = typeof process.getuid === 'function' ? process.getuid() : -1;
 
 function cpuTotals() {
@@ -167,12 +171,25 @@ function refreshFootprints() {
   return foot.pending;
 }
 async function footprints() {
+  if (Win) return new Map(); // each look has them already
   if (!foot.map) await refreshFootprints(); // the very first look waits for it, so numbers never jump
   else if (Date.now() - foot.at > FOOT_MS) refreshFootprints();
   return foot.map || new Map();
 }
 // Started the moment Debug is asked to open, so it's ready by the time the panel has loaded.
-function warm() { if (!foot.map) refreshFootprints(); }
+function warm() {
+  if (Win) return void prime();
+  if (!foot.map) refreshFootprints();
+}
+// Windows has no "average so far" to show at first, only totals. A look taken early gives the first one something
+// to be measured from.
+async function prime() {
+  const L = await look().catch(() => null), now = Date.now();
+  if (!L || (S.prev && now - S.prev.at < 15000)) return;
+  S.prev = { at: now, times: timesOf(L.procs), cpus: cpuTotals() };
+  speeds(L.io, now);
+}
+const timesOf = (procs) => new Map([...procs.values()].map((p) => [p.pid, p.time]));
 
 // ---------- graphics, network and disk: running totals, turned into speeds ----------
 // Each is read twice over: once for the whole Mac (netstat, the storage driver, the GPU's own busy %), and
@@ -268,7 +285,7 @@ function speeds(c, now) {
     per: {
       down: per(c.perNet, p?.perNet, 0), up: per(c.perNet, p?.perNet, 1),
       read: per(c.perDisk, p?.perDisk, 0), write: per(c.perDisk, p?.perDisk, 1),
-      gpu: per(c.perGpu, p?.perGpu), // nanoseconds of GPU work a second
+      gpu: c.gpuNow || per(c.perGpu, p?.perGpu), // nanoseconds of GPU work a second
       net: c.hasPerNet, disk: c.hasPerDisk, diskSeen: new Set(c.perDisk.keys()),
     },
   };
@@ -356,7 +373,7 @@ async function heat() {
 function heatNow(h, thermal) {
   const state = ['nominal', 'fair', 'serious', 'critical'].includes(thermal) ? thermal : null;
   const throttled = !!h?.pmsetHot || state === 'serious' || state === 'critical';
-  return { state, throttled, warm: state === 'fair', limit: h?.limit ?? 100 };
+  return { state, throttled, warm: state === 'fair', limit: h?.limit ?? 100, unknown: !h && !state };
 }
 
 // Apps keeping the Mac awake (a video playing, a download). "Created for PID" names the app behind
@@ -397,9 +414,9 @@ async function slowStats() {
 
 const push = (arr, v) => { arr.push(v); if (arr.length > HISTORY) arr.shift(); return arr; };
 
-// One look at the whole Mac. `selfPids` are Pane's own processes (kept apart, as "Pane").
-async function sample({ selfPid, thermal, display } = {}) {
-  startTicker();
+// Everything one look is made from, asked all at once.
+async function look(selfPid) {
+  if (Win) return Win.look(selfPid);
   const [psOut, appsOut, mem, slow, gpuOut, feet, io, chipNow, front] = await Promise.all([
     run('ps', ['-Axo', 'pid=,ppid=,uid=,pcpu=,time=,rss=,comm=']),
     run('lsappinfo', ['list']),
@@ -412,10 +429,13 @@ async function sample({ selfPid, thermal, display } = {}) {
     chip(),
     frontApp(),
   ]);
-  const gpuPids = new Set(gpuOut.split('\n').map(Number).filter(Boolean));
+  return { procs: parsePs(psOut), apps: parseApps(appsOut), mem, slow, gpuPids: new Set(gpuOut.split('\n').map(Number).filter(Boolean)), feet, io, chip: chipNow, front, exact: feet.size > 0 };
+}
+// One look at the whole Mac. `selfPids` are Pane's own processes (kept apart, as "Pane").
+async function sample({ selfPid, thermal, display } = {}) {
+  startTicker();
+  const { procs, apps, mem, slow, gpuPids, feet, io, chip: chipNow, front, exact } = await look(selfPid);
   const now = Date.now();
-  const procs = parsePs(psOut);
-  const apps = parseApps(appsOut);
   const cores = os.cpus().length || 1;
   const totals = cpuTotals();
   const memOf = (p) => feet.get(p.pid) ?? p.rss; // its footprint; RSS only for a process newer than top's last look
@@ -434,26 +454,32 @@ async function sample({ selfPid, thermal, display } = {}) {
   if (fresh) {
     const di = totals.idle - prev.cpus.idle, dtot = totals.total - prev.cpus.total;
     total = dtot > 0 ? Math.max(0, Math.min(100, (1 - di / dtot) * 100)) : 0;
+  } else if (Win) {
+    total = tick.buf[tick.buf.length - 1]?.v || 0;
   } else {
     total = Math.min(100, [...procs.values()].reduce((s, p) => s + p.pcpu, 0) / cores);
   }
-  S.prev = { at: now, times: new Map([...procs.values()].map((p) => [p.pid, p.time])), cpus: totals };
+  S.prev = { at: now, times: timesOf(procs), cpus: totals };
   push(S.history, Math.round(total * 10) / 10);
   // The 1-second trail, with this look's number as its newest point.
   const cpuTrail = trailOf([...tick.buf.filter((p) => p.t < now - 400), { t: now, v: Math.round(total * 10) / 10 }], now);
 
-  // Which app each process belongs to: inside its .app bundle, or a child of it.
+  // Which app each process belongs to: inside its .app bundle (on Windows, its folder), or a child of it.
   const byPid = new Map(apps.map((a) => [a.pid, a]));
-  const roots = apps.filter((a) => a.path).sort((a, b) => b.path.length - a.path.length);
+  const roots = apps.filter((a) => a.path).sort((a, b) => b.path.length - a.path.length)
+    .map((a) => ({ app: a, exe: Win ? a.path : null, dir: Win ? Win.folder(a.path) : `${a.path}/` }));
   const safari = apps.find((a) => a.bundle === 'com.apple.Safari');
   const owner = (p) => {
     if (byPid.has(p.pid)) return byPid.get(p.pid);
-    const inside = roots.find((a) => p.exe.startsWith(`${a.path}/`));
-    if (inside) return inside;
+    const inside = roots.find((r) => p.exe === r.exe || (r.dir && p.exe.startsWith(r.dir)));
+    if (inside) return inside.app;
     let q = p;
     for (let i = 0; i < 8 && q && q.ppid > 1; i++) {
+      const up = procs.get(q.ppid);
+      // Windows hands a finished program's number to a new one, which then looks like the parent of its children.
+      if (Win && (!up || up.born > q.born || Win.startsAll(up.exe))) break;
       if (byPid.has(q.ppid)) return byPid.get(q.ppid);
-      q = procs.get(q.ppid);
+      q = up;
     }
     if (safari && /com\.apple\.WebKit\.(WebContent|Networking|GPU)/.test(p.exe)) return safari;
     return null;
@@ -544,11 +570,11 @@ async function sample({ selfPid, thermal, display } = {}) {
   const procsTop = topProcesses(procs, now, { front, selfPid, blockersByPid });
 
   const snap = {
-    at: now, cores, uptime: os.uptime(), chip: chipNow, load: os.loadavg().map((v) => Math.round(v * 100) / 100),
+    at: now, cores, uptime: os.uptime(), chip: chipNow, load: Win ? null : os.loadavg().map((v) => Math.round(v * 100) / 100),
     cpu: { total: Math.round(total), history: [...S.history], trail: cpuTrail },
     mem, battery: slow.battery, disk: slow.disk, heat: heatNow(slow.heat, thermal),
     live: { gpu: L.gpu, gpuMem: L.gpuMem, down: L.down, up: L.up, read: L.read, write: L.write }, display: display || null, procCount: procs.size,
-    apps: list, appCount: apps.length, memExact: feet.size > 0,
+    apps: list, appCount: apps.length, memExact: exact,
     procs: procsTop, frontKey: front ? front.bundle || front.name : null,
   };
   snap.health = health(snap);
@@ -588,11 +614,11 @@ function topProcesses(procs, now, { front, selfPid, blockersByPid }) {
     const { cat, name } = categorize(p.exe);
     const awake = a ? (blockersByPid.get(a.pid) || []).length > 0 : false;
     rows.push({
-      pid: p.pid, exe: p.exe, name: path.basename(p.exe), cat: cat.id, catLabel: cat.label, passes: !!cat.passes,
+      pid: p.pid, exe: p.exe, part: p.part || null, name: Win ? Win.label(p) : baseName(p.exe), cat: cat.id, catLabel: cat.label, passes: !!cat.passes,
       helperOf: a ? null : cat.id === 'helpers' ? name : null,
       ownerKey: a ? a.bundle || a.name : null, ownerName: a?.name || null, ownerPid: a?.pid || null, main: !!a && a.pid === p.pid,
       self: p.pid === selfPid || p.ppid === selfPid || a?.pid === selfPid,
-      mine: p.uid === MY_UID, protected: PROTECTED.test(path.basename(p.exe)),
+      mine: p.uid === MY_UID, protected: PROTECTED.test(baseName(p.exe)),
       cpu: Math.round(p.cpuNow), avg: Math.round(avg), steady, busyFor: h.since ? Math.round((now - h.since) / 1000) : 0,
       idle: !!a && !!front && a.pid !== front.pid && !awake,
       cpuTime: Math.round(p.time), chronic: uptime > 3600 && p.time > uptime * 0.2 && !['kernel', 'screen'].includes(cat.id),
@@ -736,6 +762,7 @@ async function endProcess(t, hard, selfPid) {
 }
 
 async function fix(kind, app, { shell, selfPid }) {
+  if (Win) return Win.fix(kind, app, { shell, selfPid });
   if (kind === 'endproc' || kind === 'killproc') return endProcess(app, kind === 'killproc', selfPid);
   const running = app?.pid ? parseApps(await run('lsappinfo', ['list'])).find((a) => a.pid === app.pid) : null;
   const needApp = ['quit', 'force', 'reopen', 'tabs'].includes(kind);

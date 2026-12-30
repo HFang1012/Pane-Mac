@@ -37,6 +37,7 @@
   .wbtn.x:hover { background: #F7D3DC; color: #8A2343; box-shadow: 0 2px 0 #E3A5B5; }
   .wbtn:active { transform: translateY(1px) scale(0.94); box-shadow: none; }
   body.blurred .wbtns { opacity: 0.6; }
+  [data-os="win"] .wbtns { order: 1; flex-direction: row-reverse; margin: 0 0 0 4px; } /* where Windows keeps them */
   .title { display: flex; align-items: baseline; min-width: 0; padding: 3px 4px 3px 9px; border-radius: 9px; transition: background 140ms ease; }
   .title:hover, .title:focus-within { background: var(--well); }
   .title input { border: 0; background: none; outline: none; font-size: 14px; font-weight: 800; padding: 0; min-width: 1ch; max-width: 360px; field-sizing: content; }
@@ -505,6 +506,7 @@
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"><span class="tk" id="toastIcon"></span><span class="m" id="toastMsg"></span><button id="toastBtn" hidden>Show in Finder</button></div>
 <div class="drop" id="drop">Drop to open here</div>
+<script src="platform.js"></script>
 <script src="tools.js"></script>
 <script src="batch.js"></script>
 <script src="edit.js"></script>

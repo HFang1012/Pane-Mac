@@ -18,7 +18,7 @@ document.getElementById('awayPower').addEventListener('click', (e) => {
 function updateAwayStatus() {
   if (!S) return;
   const on = S.away.enabled !== false;
-  const keys = S.away.keys.symbols.join('');
+  const keys = Platform.keys(S.away.keys.symbols);
   const tap = S.away.mode === 'double';
   const power = document.getElementById('awayPower');
   power.classList.toggle('off', !on);

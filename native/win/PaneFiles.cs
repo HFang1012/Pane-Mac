@@ -337,7 +337,7 @@ namespace PaneApp {
             foreach (var g in All(pane).GroupBy(delegate(KeyValuePair<IntPtr, uint> k) { return k.Value; })) {
               string exe = Win.Exe(g.Key);
               if (exe == null) continue;
-              a.Add(new Obj("pid", g.Key, "bundle", exe.ToLowerInvariant(), "name", Win.AppName(exe), "path", exe, "active", g.Key == front, "hidden", g.All(delegate(KeyValuePair<IntPtr, uint> k) { return Win.IsIconic(k.Key); })));
+              a.Add(new Obj("pid", g.Key, "bundle", exe.ToLowerInvariant(), "name", Win.AppName(exe), "path", exe, "active", g.Key == front, "hwnd", g.First().Key.ToInt64(), "hidden", g.All(delegate(KeyValuePair<IntPtr, uint> k) { return Win.IsIconic(k.Key); })));
             }
             r = new Obj("a", a);
           } else if (cmd == "hide") {

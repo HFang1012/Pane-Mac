@@ -98,7 +98,7 @@ scrawl.on('target:picks', ({ count, boxes, band }) => {
   const go = document.getElementById('go');
   go.hidden = document.getElementById('ret').hidden = !count;
   go.textContent = `Edit ${count} file${count === 1 ? '' : 's'}`;
-  document.getElementById('hintText').textContent = count ? '⌘-click to add or remove' : 'Click a file to edit it, or drag around several';
+  document.getElementById('hintText').textContent = count ? Platform.say('⌘-click to add or remove') : 'Click a file to edit it, or drag around several';
   tellPill();
 });
 function tellPill() {

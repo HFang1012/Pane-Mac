@@ -74,6 +74,7 @@ const hot = (a) => recent(a.history) >= 20 || (recent(a.history) * (snap?.cores 
 const mins = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)} hr${sec >= 7200 ? 's' : ''}${Math.round((sec % 3600) / 60) ? ` ${Math.round((sec % 3600) / 60)} min` : ''}` : sec >= 60 ? `${Math.round(sec / 60)} min` : `${sec} s`);
 // "Extreme": most of a core for 10 seconds or more, or pinned at one core like it's stuck.
 const extreme = (p) => !p.self && (p.steady || (p.avg >= 80 && p.busyFor >= 8) || p.avg >= 150);
+const { say, isWin } = Platform;
 const RENDERER = /Helper \([^)]*Renderer\)|com\.apple\.WebKit\.WebContent/;
 const GPUPROC = /Helper \(GPU\)|com\.apple\.WebKit\.GPU/;
 function procSuggestion(p, s) {
@@ -90,26 +91,31 @@ function procSuggestion(p, s) {
   const idleNote = p.idle ? ` while you’re not even using ${owner}` : '';
   const chronicNote = p.chronic ? ` It’s used ${mins(p.cpuTime)} of processor time since your Mac started.` : '';
   // A browser tab (or extension): ending its process just crashes that one tab.
-  if (RENDERER.test(p.name) && owner) {
-    const chromium = CHROMIUM.includes(app?.bundle);
+  if ((p.part === 'renderer' || RENDERER.test(p.name)) && owner && (!isWin || (app && isBrowser(app)))) {
+    const chromium = !!app && isChromium(app);
     return { ...base, title: `A tab in ${owner} is burning the processor`,
-      why: `One tab or extension is using ${pctTxt}${forTxt}${idleNote}.${chromium ? ` Window › Task Manager in ${owner} shows which one.` : ''} Ending it only stops that tab; reload it to get it back.${chronicNote}`,
+      why: `One tab or extension is using ${pctTxt}${forTxt}${idleNote}.${chromium ? ` ${isWin ? `Shift+Esc in ${owner}` : `Window › Task Manager in ${owner}`} shows which one.` : ''} Ending it only stops that tab; reload it to get it back.${chronicNote}`,
       acts: endable ? [end('End that tab', 'That tab shows a crash page until you reload it.'), ...(app ? [lookAct(app)] : [])] : [] };
   }
-  if (GPUPROC.test(p.name) && owner) {
+  if ((p.part === 'gpu-process' || GPUPROC.test(p.name)) && owner) {
     return { ...base, title: `${owner}’s graphics part is working hard`,
       why: `It’s using ${pctTxt}${forTxt}. A video, a game or an animated page usually does it. Ending it makes ${owner} redraw for a second, then it settles.`,
       acts: endable ? [end('Reset its graphics', `${owner} flickers for a moment.`)] : [] };
   }
   switch (p.cat) {
     case 'kernel':
+      if (isWin) {
+        return { ...base, level: 'warn', title: 'Windows itself is working hard',
+          why: `${p.name} is at ${pctTxt}${forTxt}. That’s usually a driver, a drive or the network. Unplug what you don’t need, install updates, and if it stays this busy, restart.`,
+          acts: [{ label: 'Activity Monitor', kind: 'activity', calm: true }, { label: 'Restart…', kind: 'restart', calm: true }] };
+      }
       return { ...base, level: 'warn', title: 'Your Mac is holding itself back to cool off',
         why: `kernel_task is at ${pctTxt}. That isn’t a bug: macOS takes processor time away from apps when the Mac is hot, or charging hard. Quit busy apps, unplug extra displays and give it air.`,
         acts: [{ label: 'Activity Monitor', kind: 'activity', calm: true }] };
     case 'screen':
       return { ...base, level: 'warn', title: `${p.name} is working hard drawing the screen`,
-        why: `It’s at ${pctTxt}${forTxt}. Lots of open windows, a big or high-refresh external display, and see-through effects all add up.${p.name === 'WindowServer' ? '' : ` Restarting ${p.name} is safe; macOS opens it again.`}`,
-        acts: [{ label: 'Reduce motion & transparency', kind: 'open:display', calm: true }, ...(p.name === 'Dock' ? [{ label: 'Restart Dock', kind: 'dock' }] : /^(ControlCenter|SystemUIServer)$/.test(p.name) ? [{ label: 'Fix menu bar', kind: 'menubar' }] : [])] };
+        why: `It’s at ${pctTxt}${forTxt}. Lots of open windows, a big or high-refresh external display, and see-through effects all add up.${p.name === 'WindowServer' || (isWin && p.name !== 'explorer') ? '' : ` Restarting ${p.name} is safe; macOS opens it again.`}`,
+        acts: [{ label: 'Reduce motion & transparency', kind: 'open:display', calm: true }, ...(isWin && p.name === 'explorer' ? [{ label: 'Restart Finder', kind: 'finder' }] : p.name === 'Dock' ? [{ label: 'Restart Dock', kind: 'dock' }] : /^(ControlCenter|SystemUIServer)$/.test(p.name) ? [{ label: 'Fix menu bar', kind: 'menubar' }] : [])] };
     case 'search': {
       const long = p.busyFor >= 20 * 60 || p.chronic;
       return { ...base, level: long ? 'warn' : 'tip', title: long ? `Spotlight has been indexing for ${mins(Math.max(p.busyFor, p.cpuTime))}` : 'Spotlight is indexing your files',
@@ -310,7 +316,7 @@ function stuckLike(a, s) {
 const GB = 1073741824;
 function memLimits(a, s) {
   const t = s.mem.total;
-  return BROWSERS.includes(a.bundle)
+  return isBrowser(a)
     ? { normal: Math.max(4 * GB, t * 0.25), heavy: Math.max(6 * GB, t * 0.35), gpu: Math.max(1.5 * GB, t * 0.06) }
     : { normal: Math.max(2 * GB, t * 0.15), heavy: Math.max(3 * GB, t * 0.25), gpu: Math.max(1.5 * GB, t * 0.06) };
 }
@@ -339,8 +345,9 @@ function appSuggestions(s, a) {
   // Memory. Browsers get a higher bar: every tab is its own little app, so lots of memory is normal for
   // them. And an app's graphics (GPU) part is judged on its own. Each is only flagged once it's too much.
   const lim = memLimits(a, s);
-  const browser = BROWSERS.includes(a.bundle);
-  const tabsAct = { label: 'Close duplicate tabs', kind: 'tabs', app: a, confirm: 'Tabs showing a page that’s already open in another tab will close.' };
+  const browser = isBrowser(a);
+  // Windows has no way to ask a browser about its tabs.
+  const tabsAct = isWin ? null : { label: 'Close duplicate tabs', kind: 'tabs', app: a, confirm: 'Tabs showing a page that’s already open in another tab will close.' };
   const reopenAct = { label: `Reopen ${short(a.name)}`, kind: 'reopen', app: a, confirm: cfg?.confirm ? 'It quits, then opens again.' : null };
   const tight = s.mem.pressure !== 'normal';
   if (a.mem > lim.heavy) {
@@ -348,16 +355,16 @@ function appSuggestions(s, a) {
       id: `mem:${a.key}`, level: 'warn',
       title: `${short(a.name)} is using too much memory`,
       why: `About ${bytes(a.mem)}, more than ${browser ? 'even a busy browser needs' : 'it should'}. ${browser ? 'Closing tabs you’re done with, or reopening it, frees it up.' : 'Apps build up memory over time. Reopening it starts it fresh.'}`,
-      acts: browser ? [tabsAct, reopenAct] : [reopenAct],
+      acts: browser && tabsAct ? [tabsAct, reopenAct] : [reopenAct],
     });
   } else if (a.mem > lim.normal) {
     out.push({
       id: `mem:${a.key}`, level: tight ? 'warn' : 'tip',
       title: `${short(a.name)} is using a lot of memory`,
       why: browser
-        ? `About ${bytes(a.mem)}. Every tab uses memory, even ones you can’t see. ${CHROMIUM.includes(a.bundle) ? `To find the heaviest, open Window › Task Manager in ${short(a.name)}.` : 'Closing ones you’re done with helps.'}`
+        ? `About ${bytes(a.mem)}. Every tab uses memory, even ones you can’t see. ${isChromium(a) ? `To find the heaviest, ${isWin ? 'press Shift+Esc' : 'open Window › Task Manager'} in ${short(a.name)}.` : 'Closing ones you’re done with helps.'}`
         : `About ${bytes(a.mem)}. Apps build up memory over time. Reopening it starts it fresh.`,
-      acts: browser ? [tabsAct] : [reopenAct],
+      acts: !browser ? [reopenAct] : tabsAct ? [tabsAct] : [],
     });
   } else if (browser && a.mem > 1073741824) {
     out.push({
@@ -388,6 +395,9 @@ function appSuggestions(s, a) {
 }
 const CHROMIUM = ['com.google.Chrome', 'com.google.Chrome.beta', 'com.brave.Browser', 'com.microsoft.edgemac', 'company.thebrowser.Browser', 'com.vivaldi.Vivaldi', 'com.operasoftware.Opera'];
 const BROWSERS = [...CHROMIUM, 'com.apple.Safari'];
+// On Windows an app goes by its program's file.
+const isChromium = (a) => (isWin ? /\\(chrome|msedge|brave|vivaldi|opera|arc|thorium|chromium)\.exe$/i.test(a.bundle) : CHROMIUM.includes(a.bundle));
+const isBrowser = (a) => (isWin ? isChromium(a) || /\\(firefox|zen|librewolf|waterfox|floorp)\.exe$/i.test(a.bundle) : BROWSERS.includes(a.bundle));
 
 // ---------- drawing ----------
 // One gauge: how full its ring is (0-100), its name, a word under it, its color, and what sits in the middle.
@@ -535,17 +545,18 @@ function renderLive() {
       tip: `Your screen, not one app: frames this panel got in the last second${hz ? `, on a ${hz} Hz screen` : ''}. ${fps.dropped} dropped. About ${fps.frameMs ? fps.frameMs.toFixed(1) : '–'} ms a frame.` },
     { k: 'Graphics', v: L.gpu == null ? '–' : `${L.gpu}%`, sub: gpuSub, lv: L.gpu == null ? 'good' : lvl(L.gpu, 70, 92),
       tip: a ? `How much of the graphics chip’s (GPU’s) time ${who} is using.` : 'How busy the graphics chip (GPU) is, and the memory its work is holding.' },
-    { k: 'Network', v: `↓ ${rate(L.down)}`, sub: `↑ ${rate(L.up)}`, lv: 'good',
+    a && isWin ? { k: 'Network', v: '–', sub: 'whole PC only', lv: 'good', tip: `Windows only tells programs run as administrator how much each app uses the network, so ${who}’s own isn’t shown. “This PC” has all of it.` }
+      : { k: 'Network', v: `↓ ${rate(L.down)}`, sub: `↑ ${rate(L.up)}`, lv: 'good',
       tip: a ? `What ${who} is downloading (↓) and uploading (↑), across all its parts.` : 'Coming in (↓) and going out (↑), across Wi-Fi, Ethernet and everything else.' },
     { k: 'Disk', v: `R ${rate(L.read)}`, sub: `W ${rate(L.write)}`, lv: 'good',
-      tip: a ? `What ${who} is reading from (R) and writing to (W) your storage.${L.diskPartial ? ' macOS’s protected tasks can’t be seen, so they aren’t counted.' : ''}` : 'Read from (R) and written to (W) your storage.' },
+      tip: a ? `What ${who} is reading from (R) and writing to (W) your storage.${L.diskPartial ? ' macOS’s protected tasks can’t be seen, so they aren’t counted.' : ''}${isWin ? ' What its parts send each other counts too.' : ''}` : 'Read from (R) and written to (W) your storage.' },
   ];
   const box = $('live');
   if (box.children.length !== cells.length) box.innerHTML = cells.map(() => '<div class="cell"><small></small><b></b><span></span></div>').join('');
   cells.forEach((c, i) => {
     const el = box.children[i];
     el.className = `cell ${c.lv}`;
-    el.title = c.tip;
+    el.title = say(c.tip);
     const [k, v, sub] = el.children;
     if (k.textContent !== c.k) k.textContent = c.k;
     if (v.textContent !== c.v) v.textContent = c.v;
@@ -561,17 +572,18 @@ function renderHealth() {
   el.className = `health ${h.level}`;
   $('hScore').textContent = h.score;
   if ($('hLabel').textContent !== h.label) $('hLabel').textContent = h.label;
-  el.title = `Need debugging? ${h.answer}${h.reasons.length ? `\n• ${h.reasons.join('\n• ')}` : ''}`;
-  el.setAttribute('aria-label', `Health ${h.score} out of 100: ${h.label}. ${h.answer}`);
+  el.title = `Need debugging? ${say(h.answer)}${h.reasons.length ? `\n• ${h.reasons.join('\n• ')}` : ''}`;
+  el.setAttribute('aria-label', `Health ${h.score} out of 100: ${h.label}. ${say(h.answer)}`);
 }
 $('health').addEventListener('click', () => { if (view !== 'mac' || picking) { view = 'mac'; picking = false; showAll = false; resetBoxes(); render(); } });
 
 function actHTML(act, sid, k) {
   const id = `${sid}|${k}`;
-  return `<button class="${act.calm ? 'alt' : 'go'}${running.has(id) ? ' busy' : ''}" data-act="${esc(id)}">${esc(act.label)}</button>`;
+  return `<button class="${act.calm ? 'alt' : 'go'}${running.has(id) ? ' busy' : ''}" data-act="${esc(id)}">${esc(say(act.label))}</button>`;
 }
 let current = []; // suggestions on screen, so a click finds its act
 function renderFixes(list) {
+  for (const f of list) { f.title = say(f.title); f.why = say(f.why); }
   current = list;
   const box = $('fixes');
   const shown = list.filter((f) => !dismissed.has(f.id));
@@ -611,6 +623,7 @@ function verdictFor(list, a) {
   return { level: 'good', title: 'Your Mac is running smoothly', sub: snap.battery && !snap.battery.plugged && snap.battery.remaining ? `About ${duration(snap.battery.remaining)} of battery left.` : 'Nothing’s slowing it down right now.' };
 }
 function renderVerdict(v) {
+  v = { ...v, title: say(v.title), sub: say(v.sub) };
   const box = $('verdict');
   box.className = `verdict ${v.level}`;
   if ($('face').dataset.level !== v.level) { $('face').dataset.level = v.level; $('face').innerHTML = FACE[v.level]; }
@@ -623,7 +636,7 @@ function rowHTML(a, i, max) {
   const lv = lvl(share, 15, 35);
   const width = Math.max(share > 0.3 ? 4 : 0, Math.min(100, (share / max) * 100));
   const parts = `${a.procs} part${a.procs === 1 ? '' : 's'}`;
-  const sub = a.system ? 'macOS and your apps’ helpers' : a.awake.length ? 'Keeping your Mac awake' : a.self ? 'That’s us' : a.kind === 'menubar' ? `Menu bar app · ${parts}` : parts;
+  const sub = say(a.system ? 'macOS and your apps’ helpers' : a.awake.length ? 'Keeping your Mac awake' : a.self ? 'That’s us' : a.kind === 'menubar' ? `Menu bar app · ${parts}` : parts);
   const pl = plugFor(a);
   const mark = pl ? `<i class="pm ${pl.on ? esc(pl.status.tone) : 'off'}" title="Plugged in: ${esc(pl.status.detail || pl.status.text)}"></i>` : '';
   return `<button class="rowb" data-key="${esc(a.key)}" data-rk="${esc(a.key)}" style="--d:${i * 30}ms">${appIcon(a)}<span class="nm">${esc(a.name)}${mark}<small>${esc(pl ? `Plugged in · ${pl.on ? pl.status.detail || 'Active' : 'Inactive'}` : sub)}</small></span>
@@ -644,6 +657,7 @@ const CAT_ICON = {
   sound: '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
   network: '<path d="M2.5 9a14 14 0 0 1 19 0M6 12.5a9 9 0 0 1 12 0M9.5 16a4 4 0 0 1 5 0"/><circle cx="12" cy="19" r=".6"/>',
   dev: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
+  services: '<rect x="4" y="4" width="16" height="6.5" rx="2"/><rect x="4" y="13.5" width="16" height="6.5" rx="2"/><path d="M8 7.2v.1M8 16.7v.1"/>', // Windows' own
   other: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
 };
 function partHTML(p, i, max, link) {
@@ -667,7 +681,7 @@ function procRowHTML(p, i, max, link) {
   const where = p.ownerName ? (p.main ? 'The app itself' : `Part of ${short(p.ownerName)}`) : p.helperOf ? `From ${p.helperOf}` : p.catLabel;
   const sub = [where, ...flags].join(' · ');
   const tag = link && p.ownerKey ? `button class="rowb" data-key="${esc(p.ownerKey)}"` : 'div class="rowb static"';
-  const tip = `${p.exe}\npid ${p.pid} · ${p.mine ? 'yours' : 'runs as macOS'} · ${mins(p.cpuTime)} of processor time so far`;
+  const tip = `${p.exe}\npid ${p.pid} · ${p.mine ? 'yours' : isWin ? 'runs as Windows or administrator' : 'runs as macOS'} · ${mins(p.cpuTime)} of processor time so far`;
   return `<${tag} data-rk="proc:${p.pid}" style="--d:${i * 30}ms" title="${esc(tip)}">${icon}<span class="nm">${esc(p.name)}<small>${esc(sub)}</small></span>
     <span class="meter ${lv}"><i style="width:${width}%"></i></span><span class="num"><b>${p.avg}%</b> core</span></${tag.startsWith('button') ? 'button' : 'div'}>`;
 }
@@ -800,11 +814,11 @@ function renderFacts(a) {
     rows = [
       ['Chip', c ? c.model.replace(/^Apple /, '') : '–'],
       ['Cores', c?.fast && c?.efficient ? `${c.fast} fast + ${c.efficient} efficient` : `${s.cores}`],
-      ['Load (1·5·15 min)', s.load ? s.load.map((v) => v.toFixed(1)).join(' · ') : '–'],
+      ...(s.load ? [['Load (1·5·15 min)', s.load.map((v) => v.toFixed(1)).join(' · ')]] : []),
       ['Tasks running', `${s.procCount}`],
       ...(s.procs?.[0] ? [['Busiest task', `${s.procs[0].name.length > 16 ? `${s.procs[0].name.slice(0, 15)}…` : s.procs[0].name} · ${s.procs[0].avg}%`]] : []),
       ['Memory used', `${bytes(s.mem.used)} of ${bytes(s.mem.total)}`],
-      ['Apps · wired', `${bytes(s.mem.app)} · ${bytes(s.mem.wired)}`],
+      [isWin ? 'Apps · Windows' : 'Apps · wired', `${bytes(s.mem.app)} · ${bytes(s.mem.wired)}`],
       ['Compressed', bytes(s.mem.compressed)],
       ['Cached files', bytes(s.mem.cached)],
       ['Spilled to storage', s.mem.swapUsed ? bytes(s.mem.swapUsed) : 'None'],
@@ -816,7 +830,7 @@ function renderFacts(a) {
       rows.push(['Battery health', b.health != null ? `${b.health}%` : '–'], ['Charge cycles', b.cycles != null ? `${b.cycles}` : '–']);
       if (b.temp) rows.push(['Battery temp', `${b.temp.toFixed(1)}°C`]);
     }
-    rows.push(['Heat', HEAT_WORD[s.heat?.state] || (s.heat?.throttled ? 'Slowing down to cool' : 'Normal')]);
+    if (!s.heat?.unknown) rows.push(['Heat', HEAT_WORD[s.heat?.state] || (s.heat?.throttled ? 'Slowing down to cool' : 'Normal')]);
     rows.push(['Running for', days(s.uptime)]);
   } else if (!a.system) {
     const one = Math.round(recent(a.history, 2) * s.cores);
@@ -840,7 +854,7 @@ function renderFacts(a) {
   }
   if (!snap.memExact) rows.push(['Memory figures', 'Rough for now']);
   $('factBox').hidden = !rows.length;
-  $('facts').innerHTML = rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('');
+  $('facts').innerHTML = rows.map(([k, v]) => `<span>${esc(say(k))}</span><b>${esc(say(v))}</b>`).join('');
 }
 
 const HEAT_WORD = { nominal: 'Normal', fair: 'Warm', serious: 'Hot, slowing down', critical: 'Very hot, slowing down' };
@@ -858,13 +872,12 @@ const CHIP_ICON = {
   activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   restart: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
 };
-const chip = (act, id) => `<button class="chip${running.has(id) ? ' busy' : ''}" data-act="${esc(id)}"><svg viewBox="0 0 24 24">${CHIP_ICON[act.kind] || ''}</svg>${esc(act.label)}</button>`;
+const chip = (act, id) => `<button class="chip${running.has(id) ? ' busy' : ''}" data-act="${esc(id)}"><svg viewBox="0 0 24 24">${CHIP_ICON[act.kind] || ''}</svg>${esc(say(act.label))}</button>`;
 let chipActs = {};
 function renderChips(a) {
   const quick = [
     { label: 'Restart Finder', kind: 'finder' },
-    { label: 'Restart Dock', kind: 'dock' },
-    { label: 'Fix menu bar', kind: 'menubar' },
+    ...(isWin ? [] : [{ label: 'Restart Dock', kind: 'dock' }, { label: 'Fix menu bar', kind: 'menubar' }]), // File Explorer is all three there
     { label: 'Empty Trash', kind: 'trash', confirm: 'Deleted for good.' },
     { label: 'Activity Monitor', kind: 'activity' },
     { label: 'Restart Mac…', kind: 'restart' },
@@ -1014,7 +1027,7 @@ function renderPill() {
   $('pillMem').textContent = `${Math.round((snap.mem.used / snap.mem.total) * 100)}%`;
   $('pillFps').textContent = fps.value == null ? '–' : `${fps.value}`;
   $('pillFpsBox').className = `stat fps ${fpsLevel()}`;
-  $('pillOpen').title = h ? `${h.label}: ${h.answer}` : '';
+  $('pillOpen').title = h ? `${h.label}: ${say(h.answer)}` : '';
 }
 
 // ---------- running a fix ----------
@@ -1039,10 +1052,10 @@ async function runAct(btn, id, act) {
     document.querySelectorAll('.sure').forEach(unsure);
     btn.classList.add('sure');
     btn.dataset.label = btn.innerHTML;
-    btn.innerHTML = `${btn.querySelector('svg')?.outerHTML || ''}Sure? ${esc(act.label)}`;
+    btn.innerHTML = `${btn.querySelector('svg')?.outerHTML || ''}Sure? ${esc(say(act.label))}`;
     const note = document.createElement('span');
     note.className = 'sure-note';
-    note.textContent = act.confirm;
+    note.textContent = say(act.confirm);
     (btn.closest('.acts') || btn.parentElement).append(note);
     btn.sureTimer = setTimeout(() => unsure(btn), 5000);
     fit();

@@ -1,7 +1,10 @@
 const { app, BrowserWindow, Menu, ipcMain, screen, systemPreferences, shell, globalShortcut, desktopCapturer, clipboard, ClipboardItem, nativeImage, dialog, powerMonitor, powerSaveBlocker, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { uIOhook, UiohookKey } = require('uiohook-napi');
+const Platform = require('./platform.js'); // Mac or Windows: key names, symbols and words
+const System = require('./system.js'); // what's asked differently on each: the app in front, the helpers, the chime
 const Wheel = require('./wheel.js'); // same geometry the wheel is drawn with, for hit-testing
 const Tools = require('./tools.js'); // Pane's tools and Away's moods
 const Spin = require('./spin.js'); // Spin's music wheel: same geometry for drawing and hit-testing
@@ -10,7 +13,9 @@ const Toolbox = require('./toolbox.js'); // tools that aren't in the app: downlo
 const Updater = require('./updater.js'); // checks GitHub for a newer Pane and offers to install it
 const InstallCount = require('./install-count.js'); // counts each Mac once, anonymously, the first time Pane opens
 const { execFile, spawn } = require('child_process');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
+const { WIN, helperPath, frontApp, giveFront, comeForward } = System;
+const { say } = Platform; // a line of Pane's own text, in the words of the system it's on
 
 // Keep Chromium off the Keychain. It keeps its own "Pane Safe Storage" key there for cookies, and since Pane
 // is signed locally each build looks like a stranger to it, so macOS asked for your password at every launch.
@@ -18,17 +23,52 @@ const { pathToFileURL } = require('url');
 app.commandLine.appendSwitch('use-mock-keychain');
 // A separate settings folder, for running a working copy beside the installed Pane.
 if (process.env.PANE_USER_DATA) app.setPath('userData', process.env.PANE_USER_DATA);
+if (WIN) {
+  app.setAppUserModelId('com.pane.app'); // so the taskbar button, notifications and shortcut are all one app
+  // One Pane at a time: opening it again brings up the one that's running (a Mac does this by itself).
+  if (!process.env.PANE_USER_DATA && !app.requestSingleInstanceLock()) app.exit(0);
+}
+// Showing Windows' wording and keys on a Mac (PANE_AS=win32): the pages go by the browser's name for itself.
+if (Platform.isWin && !WIN) app.userAgentFallback = app.userAgentFallback.replace(/\(Macintosh[^)]*\)/, '(Windows NT 10.0; Win64; x64)');
+
+// What Pane's layers and panels are made of. On a Mac, a panel sits over full-screen apps. On Windows, a tool
+// window has no taskbar button and isn't in Alt+Tab.
+const PANEL = WIN ? { type: 'toolbar', thickFrame: false, roundedCorners: false } : { type: 'panel' };
+// Mark one as a background window, not one of Pane's real windows. On a Mac, a window on every Space (full-screen
+// apps included) makes macOS treat Pane as present wherever you swipe: with Pane in front, swiping into a
+// full-screen app bounced you straight back to Pane's window. Windows takes a window the size of the screen for
+// a full-screen game, and holds back notifications and the taskbar for it.
+function asBackground(w) {
+  if (!WIN) w.setHiddenInMissionControl(true);
+  else System.ask('polite', { hwnd: Number(w.getNativeWindowHandle().readBigUInt64LE()) });
+}
+
+// ---------- keys, by name ----------
+const keyName = {};
+for (const [k, v] of Object.entries(UiohookKey)) if (!(v in keyName)) keyName[v] = k;
+// A modifier counts only on the side it was pressed: left ⌥ and right ⌥ are different keys.
+function keyInfo(code) {
+  const n = keyName[code] || `Key ${code}`;
+  const base = n.replace(/Right$/, '');
+  const mod = Platform.MODIFIERS[base];
+  if (mod) {
+    const side = n.endsWith('Right') ? 'right' : 'left';
+    return { codes: [code], symbol: mod[0], name: `${side === 'right' ? 'Right' : 'Left'} ${mod[1]}`, side };
+  }
+  const nice = n === 'CapsLock' ? 'Caps Lock' : n;
+  return { codes: [code], symbol: Platform.SYMBOLS[n] || (n.length <= 3 ? n : n[0]), name: nice };
+}
 
 // ---------- persistence ----------
 // Ring tools. Undo and redo are half-size and start out side by side, so together they fill one slot.
 // Letting go in the middle of the wheel cancels.
 const TOOL_IDS = ['pencil', 'eraser', 'clear', 'undo', 'redo', 'toggle'];
 const DEFAULTS = {
-  hotkey: { codes: [UiohookKey.Alt], symbol: '⌥', name: 'Left Option', side: 'left' },
+  hotkey: keyInfo(UiohookKey.Alt),
   // 'hold': hold the wheel key. 'double': tap it, then tap again and keep holding.
   wheelMode: 'hold',
   // Held while a tool is in hand, it puts the pen down without clicking.
-  drawKey: { codes: [UiohookKey.Ctrl], symbol: '⌃', name: 'Left Control', side: 'left' },
+  drawKey: keyInfo(UiohookKey.Ctrl),
   tools: TOOL_IDS.map((id) => ({ id, on: true })),
   pencilColor: '#E5484D',
   pencilSize: 4,
@@ -45,8 +85,8 @@ const DEFAULTS = {
     // A shortcut, not a held key: it toggles the Away screen. ⌃⌘A stays clear of Scrawl's ⌥ and of most apps.
     // Or double-tap a key (right ⇧ to start) instead.
     mode: 'shortcut', // 'shortcut' | 'double'
-    keys: { accelerator: 'Control+Command+A', symbols: ['⌃', '⌘', 'A'], name: 'Control Command A' },
-    key: { codes: [UiohookKey.ShiftRight], symbol: '⇧', name: 'Right Shift', side: 'right' },
+    keys: Platform.shortcut('A'),
+    key: keyInfo(UiohookKey.ShiftRight),
     message: Tools.DEFAULT_MESSAGE,
     mood: 'dusk', // colors the glow and the icon (Tools.MOODS)
     icon: 'cup', // Tools.AWAY_ICONS
@@ -56,7 +96,8 @@ const DEFAULTS = {
   },
   spin: {
     // Held like Scrawl's wheel key. The right ⌘ alone, so it stays clear of ⌘-shortcuts made with the left one.
-    key: { codes: [UiohookKey.MetaRight], symbol: '⌘', name: 'Right Command', side: 'right' },
+    // On Windows the right Ctrl: most PC keyboards have it, and few have a right Windows key.
+    key: keyInfo(Platform.isWin ? UiohookKey.CtrlRight : UiohookKey.MetaRight),
     mode: 'hold', // 'hold' | 'double' (tap, then tap again and keep holding)
     app: 'spotify', // 'spotify' | 'music' | 'other' (any player, through the media keys)
     count: 5, // songs shown each way
@@ -68,8 +109,8 @@ const DEFAULTS = {
   jot: {
     // Double-tap a key (left ⌃ to start) or press a shortcut, and a note opens at the pointer.
     mode: 'double', // 'double' | 'shortcut'
-    key: { codes: [UiohookKey.Ctrl], symbol: '⌃', name: 'Left Control', side: 'left' },
-    keys: { accelerator: 'Control+Command+J', symbols: ['⌃', '⌘', 'J'], name: 'Control Command J' },
+    key: keyInfo(UiohookKey.Ctrl),
+    keys: Platform.shortcut('J'),
     snooze: 10, // minutes
     last: 15, // the timer the last note was sent with: the next one starts there
     sound: true,
@@ -79,8 +120,8 @@ const DEFAULTS = {
     // Double-tap right ⌥ and the pointer picks out files on the desktop, in Finder and in Open/Save dialogs. Click one to edit it.
     // Or press a shortcut instead.
     mode: 'double', // 'double' | 'shortcut'
-    key: { codes: [UiohookKey.AltRight], symbol: '⌥', name: 'Right Option', side: 'right' },
-    keys: { accelerator: 'Control+Command+E', symbols: ['⌃', '⌘', 'E'], name: 'Control Command E' },
+    key: keyInfo(UiohookKey.AltRight),
+    keys: Platform.shortcut(Platform.isWin ? 'W' : 'E'), // Windows keeps E
     copy: false, // save as a copy, keeping the original, unless you say otherwise in the editor
     trash: true, // the version you replaced goes to the Trash instead of being gone for good
     enabled: true,
@@ -89,8 +130,8 @@ const DEFAULTS = {
     // Press a shortcut (⌃⌘B to start), or double-tap or hold a key, and Debug's panel opens over everything.
     mode: 'shortcut', // 'shortcut' | 'double' | 'hold'
     modeV: 2, // settings from before Debug started on its shortcut get moved over to it once
-    key: { codes: [UiohookKey.Shift], symbol: '⇧', name: 'Left Shift', side: 'left' },
-    keys: { accelerator: 'Control+Command+B', symbols: ['⌃', '⌘', 'B'], name: 'Control Command B' },
+    key: keyInfo(UiohookKey.Shift),
+    keys: Platform.shortcut('B'),
     size: 'medium', // 'small' | 'medium' | 'large' (DEBUG_ZOOM)
     refresh: 2, // seconds between looks (DEBUG_REFRESH)
     start: 'app', // opens on the app you're in, or on the whole Mac: 'app' | 'mac'
@@ -232,7 +273,7 @@ function createOverlays() {
       alwaysOnTop: true,
       enableLargerThanScreen: true,
       acceptFirstMouse: true,
-      type: 'panel',
+      ...PANEL,
       show: false,
       opacity: 0, // nothing to show yet (see showLayer)
       // The layer stays hidden most of the time; keep its page awake so the wheel appears instantly.
@@ -245,10 +286,7 @@ function createOverlays() {
     w.webContents.on('before-mouse-event', (event, m) => {
       if (m.type === 'mouseMove' && !activeTool && !menu.open && !spin.open) event.preventDefault();
     });
-    // Mark the layer as a background window, not one of Pane's real windows. Without this, a layer on
-    // every Space (full-screen apps included) makes macOS treat Pane as present wherever you swipe: with
-    // Pane in front, swiping into a full-screen app bounced you straight back to Pane's window.
-    w.setHiddenInMissionControl(true);
+    asBackground(w);
     w.setAlwaysOnTop(true, OVERLAY_LEVEL);
     joinSpaces(w);
     w.loadFile(path.join(__dirname, 'overlay.html'), { query: { id: String(d.id) } });
@@ -446,7 +484,7 @@ async function startPick() {
     if (layer) layer.noteUntil = Date.now() + 3600; // the note stays up 3.2 s
     broadcast();
     layer?.webContents.send('pick:denied');
-    if (access === 'denied') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+    if (access === 'denied' && !WIN) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
     return;
   }
   for (const [id, shot] of shots) overlays.get(id)?.webContents.send('pick:image', shot);
@@ -464,11 +502,13 @@ async function photographScreens() {
   for (const { size, ids } of bySize.values()) {
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
     for (const src of sources) {
-      if (!ids.includes(String(src.display_id)) || src.thumbnail.isEmpty()) continue;
+      // Some Windows graphics drivers don't say which screen a photo is of. With one screen it can only be that one.
+      const of = String(src.display_id || (screen.getAllDisplays().length === 1 ? ids[0] : ''));
+      if (!ids.includes(of) || src.thumbnail.isEmpty()) continue;
       const data = src.thumbnail.toBitmap();
       const { width, height } = src.thumbnail.getSize();
       const k = Math.sqrt(data.length / 4 / (width * height)) || 1; // getSize can be in points
-      out.set(String(src.display_id), { width: Math.round(width * k), height: Math.round(height * k), data });
+      out.set(of, { width: Math.round(width * k), height: Math.round(height * k), data });
     }
   }
   return out;
@@ -552,22 +592,11 @@ function penUp(by) {
   overlays.get(pen.displayId)?.webContents.send('pen:up');
   pen = null;
 }
-
-// ---------- key binding ----------
-const keyName = {};
-for (const [k, v] of Object.entries(UiohookKey)) if (!(v in keyName)) keyName[v] = k;
-const MODIFIERS = { Alt: ['⌥', 'Option'], Ctrl: ['⌃', 'Control'], Meta: ['⌘', 'Command'], Shift: ['⇧', 'Shift'] };
-const SYMBOLS = { CapsLock: '⇪', Space: '␣', Tab: '⇥', Backquote: '`', Backspace: '⌫', Enter: '↩' };
-// A modifier counts only on the side it was pressed: left ⌥ and right ⌥ are different keys.
-function keyInfo(code) {
-  const n = keyName[code] || `Key ${code}`;
-  const base = n.replace(/Right$/, '');
-  if (MODIFIERS[base]) {
-    const side = n.endsWith('Right') ? 'right' : 'left';
-    return { codes: [code], symbol: MODIFIERS[base][0], name: `${side === 'right' ? 'Right' : 'Left'} ${MODIFIERS[base][1]}`, side };
-  }
-  const nice = n === 'CapsLock' ? 'Caps Lock' : n;
-  return { codes: [code], symbol: SYMBOLS[n] || (n.length <= 3 ? n : n[0]), name: nice };
+// On Windows, Ctrl is the draw key and also half of Ctrl+Z: the Ctrl that was the start of a shortcut draws nothing.
+function penForget() {
+  if (pen?.by !== 'key') return;
+  overlays.get(pen.displayId)?.webContents.send('pen:cancel');
+  pen = null;
 }
 
 // ---------- held keys: one key, or several held together ----------
@@ -575,7 +604,7 @@ function keyInfo(code) {
 // lists the codes that count for it: both sides of a modifier, or only one side for Spin's. `codes`,
 // `symbol` and `name` describe the whole combo.
 function combo(keys) {
-  const c = { keys, codes: [...new Set(keys.flatMap((k) => k.codes))], symbol: keys.map((k) => k.symbol).join(''), name: keys.map((k) => k.name).join(' + ') };
+  const c = { keys, codes: [...new Set(keys.flatMap((k) => k.codes))], symbol: Platform.keys(keys.map((k) => k.symbol)), name: keys.map((k) => k.name).join(' + ') };
   if (keys.length === 1 && keys[0].side) c.side = keys[0].side;
   return c;
 }
@@ -622,8 +651,8 @@ function settleKey(which) {
   const other = keyClash(which, k);
   if (!other && (!tapped(which) || oneModifier(k))) return null;
   const mine = k.keys.filter((x) => MOD_CODES.has(x.codes[0])).map((x) => x.codes[0]);
-  // Right ⌃ last: most MacBook keyboards don't have one.
-  const all = [UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Shift, UiohookKey.ShiftRight, UiohookKey.Ctrl, UiohookKey.Meta, UiohookKey.MetaRight, UiohookKey.CtrlRight];
+  // Last, the ones a keyboard may not have: right ⌃ on a MacBook, the right Windows key on a PC.
+  const all = [UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Shift, UiohookKey.ShiftRight, UiohookKey.Ctrl, ...(Platform.isWin ? [UiohookKey.CtrlRight, UiohookKey.Meta, UiohookKey.MetaRight] : [UiohookKey.Meta, UiohookKey.MetaRight, UiohookKey.CtrlRight])];
   const pick = [...mine, ...all].map((c) => combo([keyInfo(c)])).find((c) => !keyClash(which, c));
   if (!pick) return null;
   setKey(which, pick);
@@ -681,7 +710,7 @@ function finishBind(cancel) {
     const other = keyClash(which, next);
     if (other) error = `${next.name} ${keys.length > 1 ? 'are' : 'is'} already your ${KEY_LABEL[other]}. Pick different keys.`;
     // Double-tapping a letter would happen all the time while typing ("ee"), so Jot takes one modifier.
-    else if (tapped(which) && !oneModifier(next)) error = `${which === 'debugKey' && settings.debug.mode === 'hold' ? 'Holding' : 'Double-tap'} works with one of ⌃, ⌥, ⇧ or ⌘. Pick just one.`;
+    else if (tapped(which) && !oneModifier(next)) error = `${which === 'debugKey' && settings.debug.mode === 'hold' ? 'Holding' : 'Double-tap'} works with one of ${say('⌃, ⌥, ⇧ or ⌘')}. Pick just one.`;
     else {
       setKey(which, next);
       writeJSON('settings.json', settings);
@@ -708,14 +737,18 @@ function clearWaits(e, keyUp) {
   wheelWait = drop(wheelWait, settings.hotkey);
   drawWait = drop(drawWait, settings.drawKey);
 }
+// Letting go of Alt or the Windows key on its own opens a menu on Windows. Not when holding it opened a wheel.
+// (Tapped twice, it opens that menu and shuts it again by itself.)
+const quietRelease = (k) => { if (k.codes.some((c) => [UiohookKey.Alt, UiohookKey.AltRight, UiohookKey.Meta, UiohookKey.MetaRight].includes(c))) System.maskKey(); };
 function openWheelSoon() {
-  if (!partOfLonger('hotkey')) { holding = true; openMenu(); return; }
+  if (!partOfLonger('hotkey')) { holding = true; openMenu(); quietRelease(settings.hotkey); return; }
   clearTimeout(wheelWait);
   wheelWait = setTimeout(() => {
     wheelWait = null;
     if (menu.open || spin.open || spinTimer || !comboHeld(settings.hotkey) || othersHeld(settings.hotkey)) return;
     holding = true;
     openMenu();
+    quietRelease(settings.hotkey);
   }, COMBO_WAIT);
 }
 function penDownSoon() {
@@ -729,6 +762,8 @@ function penDownSoon() {
 
 const debug = process.env.PANE_DEBUG ? (...a) => console.log('[pane]', ...a) : () => {};
 uIOhook.on('keydown', (e) => {
+  // Windows repeats a held ⌃, ⌥, ⇧ or ⌘ like any other key (at least twice a second); a Mac says it once.
+  if (WIN && MOD_CODES.has(e.keycode) && Date.now() - (down.get(e.keycode) || 0) < 1100) { down.set(e.keycode, Date.now()); return; }
   noteKey(e, true);
   if (binding) { bindKeyDown(e); return; }
   if (target && e.keycode === UiohookKey.Escape) { endTarget(); return; } // Esc puts Tweak's pointer away
@@ -744,7 +779,8 @@ uIOhook.on('keydown', (e) => {
   if (!settings.enabled) return; // turned off: every key goes untouched to your apps
   // ⌘Z / ⌘⇧Z undo and redo, but only with a pencil or eraser in hand (Scrawl can't stop the app
   // underneath from getting the keys too, and with a tool in hand you're drawing, not editing it).
-  if (e.keycode === UiohookKey.Z && e.metaKey && activeTool && !menu.open) {
+  if (e.keycode === UiohookKey.Z && Platform.cmd(e) && activeTool && !menu.open) {
+    penForget();
     step(e.shiftKey ? 'redo' : 'undo');
     return;
   }
@@ -817,7 +853,7 @@ function spinKeyDown(e) {
     if (othersHeld(key)) { spinBlocked = true; return true; }
     if (menu.open) closeMenu(false);
     Music.refresh(settings.spin.app); // start looking now; the wheel opens with what's known
-    spinTimer = setTimeout(() => { spinTimer = null; openSpin(); }, SPIN_DELAY);
+    spinTimer = setTimeout(() => { spinTimer = null; openSpin(); quietRelease(key); }, SPIN_DELAY);
     return true;
   }
   // Another key: a shortcut, or a longer combo (maybe Scrawl's). Get out of the way and let it through.
@@ -877,6 +913,7 @@ function heldKeyDown(e) {
       if (!comboHeld(key) || othersHeld(key)) return;
       st.open = true;
       held.open();
+      quietRelease(key);
     }, SPIN_DELAY);
     return true;
   }
@@ -1078,13 +1115,13 @@ ipcMain.handle('spin:status', async () => {
 });
 ipcMain.handle('spotify:connect', async (_e, clientId) => {
   const result = await Music.connectSpotify(clientId);
-  settingsWin?.show(); settingsWin?.focus(); // back from the browser
+  if (settingsWin) comeForward(settingsWin, false); // back from the browser
   if (result.ok) Music.refresh(settings.spin.app);
   return result;
 });
 ipcMain.handle('spin:playlists', (_e, opts) => Music.playlists(settings.spin.app, { fresh: !!opts?.fresh }));
 ipcMain.handle('spin:playlist', (_e, id) => Music.playPlaylist(settings.spin.app, id));
-ipcMain.on('spin:automation', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation'));
+ipcMain.on('spin:automation', () => { if (!WIN) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation'); });
 ipcMain.on('spin:dashboard', () => shell.openExternal('https://developer.spotify.com/dashboard'));
 ipcMain.on('clipboard:write', (_e, text) => { if (typeof text === 'string' && text.length < 200) clipboard.writeText(text); });
 ipcMain.handle('spotify:disconnect', () => { Music.disconnectSpotify(); return Music.spotifyAccount(); });
@@ -1120,18 +1157,18 @@ const usesShortcut = (tool) => hasTool(tool) && settings[tool].enabled && settin
 // out of Pane, it gives them up.
 const shortcutClash = (tool, acc) => Object.keys(SHORTCUT_NAME).find((t) => t !== tool && hasTool(t) && settings[t].mode === 'shortcut' && settings[t].keys.accelerator === acc);
 // After a tool switches to a shortcut that another tool's shortcut already uses: move it to a free
-// ⌃⌘ letter (its own name's letters first) and say so.
+// ⌃⌘ letter (Ctrl+Win on Windows; its own name's letters first) and say so.
 function settleShortcut(tool) {
   if (settings[tool].mode !== 'shortcut') return null;
   const before = settings[tool].keys;
   const other = shortcutClash(tool, before.accelerator);
   if (!other) return null;
   const letters = [...new Set(`${SHORTCUT_NAME[tool]}ABCDEFGHIJKLMNOPQRSTUVWXYZ`.toUpperCase().replace(/[^A-Z]/g, ''))];
-  const MAC = ['D', 'F', 'Q']; // ⌃⌘D looks up a word, ⌃⌘F is full screen, ⌃⌘Q locks the Mac
-  const L = letters.find((l) => !MAC.includes(l) && !shortcutClash(tool, `Control+Command+${l}`));
+  const L = letters.find((l) => !Platform.TAKEN.includes(l) && !shortcutClash(tool, Platform.shortcut(l).accelerator));
   if (!L) return null;
-  settings = { ...settings, [tool]: { ...settings[tool], keys: { accelerator: `Control+Command+${L}`, symbols: ['⌃', '⌘', L], name: `Control Command ${L}` } } };
-  return `${before.symbols.join('')} are your ${SHORTCUT_NAME[other]} keys, so this now uses ⌃⌘${L}. Click them to change.`;
+  const keys = Platform.shortcut(L);
+  settings = { ...settings, [tool]: { ...settings[tool], keys } };
+  return `${Platform.keys(before.symbols)} are your ${SHORTCUT_NAME[other]} keys, so this now uses ${Platform.keys(keys.symbols)}. Click them to change.`;
 }
 function registerShortcuts() {
   globalShortcut.unregisterAll();
@@ -1162,12 +1199,12 @@ ipcMain.handle('shortcut:keys', (_e, tool, keys) => {
   const before = settings[tool].keys;
   const taken = shortcutClash(tool, keys.accelerator);
   let error = null;
-  if (taken) error = `${keys.symbols.join('')} is already your ${SHORTCUT_NAME[taken]} keys. Pick other keys.`;
+  if (taken) error = `${Platform.keys(keys.symbols)} is already your ${SHORTCUT_NAME[taken]} keys. Pick other keys.`;
   else {
     settings = { ...settings, [tool]: { ...settings[tool], keys } };
     registerShortcuts();
     if (usesShortcut(tool) && !shortcutOn[tool]) {
-      error = `${keys.symbols.join('')} is taken by another app. Pick other keys.`;
+      error = `${Platform.keys(keys.symbols)} is taken by another app. Pick other keys.`;
       settings = { ...settings, [tool]: { ...settings[tool], keys: before } };
     }
   }
@@ -1202,17 +1239,17 @@ function fadeWindow(w, from, to, ms, done) {
 }
 
 // The pointer can only be hidden by the app in front, so Away comes to the front while it's up.
-// Note which app that was (lsappinfo needs no permission), so it can be put back afterwards.
-function frontApp() {
-  return new Promise((resolve) => {
-    execFile('lsappinfo', ['front'], (err, asn) => {
-      if (err || !asn.trim()) return resolve(null);
-      execFile('lsappinfo', ['info', '-only', 'bundleid', asn.trim()], (err2, out) => {
-        const id = !err2 && /"CFBundleIdentifier"="([^"]+)"/.exec(out)?.[1];
-        resolve(id || null);
-      });
-    });
-  });
+// Note which app that was (System.frontApp), so it can be put back afterwards.
+// Windows has no blur that reaches this far behind a window, so there each screen is photographed first, small,
+// and the page blurs that. It stays in memory, and goes when Away does.
+async function awayPhotos() {
+  const all = screen.getAllDisplays(), out = new Map();
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 480, height: 480 } });
+  for (const s of sources) {
+    const id = s.display_id || (all.length === 1 ? all[0].id : null);
+    if (id && !s.thumbnail.isEmpty()) out.set(String(id), `data:image/jpeg;base64,${s.thumbnail.toJPEG(82).toString('base64')}`);
+  }
+  return out;
 }
 
 function showAway(preview = false) {
@@ -1224,14 +1261,14 @@ function showAway(preview = false) {
   if (activeTool) { activeTool = null; broadcast(); }
   binding = false;
   const cursor = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const a = { since: Date.now(), preview, wins: [], closing: false, front: null };
+  const a = { since: Date.now(), preview, wins: [], closing: false, front: null, photos: WIN ? awayPhotos().catch(() => new Map()) : null };
   away = a;
   stayAwake();
-  if (!preview) frontApp().then((id) => { if (id && id !== 'com.pane.app' && !id.startsWith('com.github.Electron')) a.front = id; });
+  if (!preview) frontApp().then((front) => { a.front = front; });
   // Bringing Pane forward (to hide the pointer) and closing Away later both make macOS look for another
   // Pane window to focus. If the settings window is open on a different Space, macOS would jump there.
   // So tuck it away first; it opens again from the Dock or the Pane menu.
-  if (!preview && settingsWin?.isVisible() && !settingsWin.isFocused()) settingsWin.hide();
+  if (!WIN && !preview && settingsWin?.isVisible() && !settingsWin.isFocused()) settingsWin.hide();
   // Only the app in front can hide the pointer, so Away comes forward only when it needs to.
   const takeFocus = preview || settings.away.hidePointer;
 
@@ -1239,10 +1276,12 @@ function showAway(preview = false) {
     const w = new BrowserWindow({
       ...d.bounds,
       frame: false,
-      transparent: true,
-      backgroundColor: '#00000000',
-      vibrancy: 'fullscreen-ui',
-      visualEffectState: 'active', // stay blurred even though nothing here is clicked
+      ...(WIN ? { backgroundColor: '#3A3444' } : {
+        transparent: true,
+        backgroundColor: '#00000000',
+        vibrancy: 'fullscreen-ui',
+        visualEffectState: 'active', // stay blurred even though nothing here is clicked
+      }),
       hasShadow: false,
       // macOS rounds a frameless window's corners, and the blur with them. Screens with square corners
       // (most external displays) then show four sharp, unblurred slivers. Away covers the screen edge to edge.
@@ -1255,22 +1294,25 @@ function showAway(preview = false) {
       skipTaskbar: true,
       alwaysOnTop: true,
       enableLargerThanScreen: true,
-      type: 'panel',
+      ...PANEL,
       show: false,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
     });
+    w.displayId = String(d.id);
     const primary = d.id === cursor.id;
-    w.setHiddenInMissionControl(true); // a background window, like Scrawl's layers (see createOverlays)
+    asBackground(w);
     w.setAlwaysOnTop(true, OVERLAY_LEVEL, 2); // above Scrawl's layers, so drawings blur too
     // Panels sit over full-screen apps without Electron's full-screen trick (see joinSpaces).
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     w.loadFile(path.join(__dirname, 'away.html'), { query: { primary: primary ? '1' : '0' } });
-    w.once('ready-to-show', () => {
-      if (away !== a || a.closing) return;
+    w.once('ready-to-show', async () => {
+      if (WIN) { await a.photos; await new Promise((r) => setTimeout(r, 60)); } // the photo's in the page, before anything covers the screen
+      if (away !== a || a.closing || w.isDestroyed()) return;
       w.setBounds(d.bounds);
       w.setOpacity(0);
-      if (primary && takeFocus) { w.show(); w.focus(); app.focus({ steal: true }); }
+      if (primary && takeFocus) comeForward(w);
       else w.showInactive();
+      if (WIN) w.moveTop(); // Windows has one level for "on top": the newest wins
       fadeWindow(w, 0, 1, 360);
     });
     a.wins.push(w);
@@ -1292,12 +1334,13 @@ function hideAway() {
     setTimeout(() => { if (away === a) away = null; buildMenu(); }, 280);
   };
   if (a.preview) { settingsWin?.show(); settingsWin?.focus(); close(); }
-  else if (a.front) execFile('osascript', ['-e', `tell application id "${a.front.replace(/"/g, '')}" to activate`], () => setTimeout(close, 60));
+  else if (a.front) giveFront(a.front, () => setTimeout(close, 60));
   else close();
 }
 
-ipcMain.handle('away:init', () => ({
+ipcMain.handle('away:init', async (e) => ({
   ...settings.away,
+  photo: (await away?.photos)?.get(BrowserWindow.fromWebContents(e.sender)?.displayId) || null,
   mood: Tools.mood(settings.away.mood),
   since: away?.since ?? Date.now(),
   preview: !!away?.preview,
@@ -1382,11 +1425,11 @@ function jotPanel(opts) {
   const w = new BrowserWindow({
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false,
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true,
-    type: 'panel', show: false, acceptFirstMouse: true,
+    ...PANEL, show: false, acceptFirstMouse: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
     ...opts,
   });
-  w.setHiddenInMissionControl(true); // a background window, like Scrawl's layers (see createOverlays)
+  asBackground(w);
   w.setAlwaysOnTop(true, OVERLAY_LEVEL, 1); // over Scrawl's layers, under Away's
   w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   return w;
@@ -1400,7 +1443,7 @@ function toggleComposer() {
 
 function openComposer(at) {
   if (composer) { // already writing one: bring it back
-    if (!composer.win.isDestroyed()) { composer.win.show(); composer.win.focus(); app.focus({ steal: true }); }
+    if (!composer.win.isDestroyed()) comeForward(composer.win);
     return;
   }
   const p = at || screen.getCursorScreenPoint();
@@ -1411,15 +1454,15 @@ function openComposer(at) {
   const y = Math.round(Math.min(Math.max(p.y - 26, wa.y + 4), wa.y + wa.height - H - 4));
   const c = { win: null, front: null, shots: new Set() };
   composer = c;
-  frontApp().then((id) => { if (id && id !== 'com.pane.app' && !id.startsWith('com.github.Electron')) c.front = id; });
+  frontApp().then((front) => { c.front = front; });
   // Like Away: a settings window on another Space would pull macOS over there when the note takes focus.
-  if (settingsWin?.isVisible() && !settingsWin.isFocused()) settingsWin.hide();
+  if (!WIN && settingsWin?.isVisible() && !settingsWin.isFocused()) settingsWin.hide();
   const w = jotPanel({ x, y, width: JOT_W, height: H });
   c.win = w;
   w.loadFile(path.join(__dirname, 'jot.html'), { query: { mode: 'compose' } });
   w.once('ready-to-show', () => {
     if (composer !== c || w.isDestroyed()) return;
-    w.show(); w.focus(); app.focus({ steal: true });
+    comeForward(w);
   });
   // Screenshots taken but never sent (removed, retaken, or the note thrown away) leave with the window.
   w.on('closed', () => { if (composer === c) composer = null; for (const f of c.shots) dropShotFile(f); });
@@ -1436,7 +1479,7 @@ function closeComposer() {
   composer = null;
   const w = c.win;
   const bye = () => { if (!w.isDestroyed()) w.destroy(); };
-  if (c.front) execFile('osascript', ['-e', `tell application id "${c.front.replace(/"/g, '')}" to activate`], () => setTimeout(bye, 40));
+  if (c.front) giveFront(c.front, () => setTimeout(bye, 40));
   else bye();
 }
 const fromComposer = (e) => composer && !composer.win.isDestroyed() && e.sender === composer.win.webContents;
@@ -1474,7 +1517,8 @@ ipcMain.handle('jot:send', (e, { text, minutes, at, atText, image }) => {
 
 const thumb = (img, w) => (img.getSize().width > w ? img.resize({ width: w, quality: 'good' }) : img).toDataURL();
 
-// A screenshot with macOS's own tool: drag over part of the screen, or press Space and click a window.
+// A screenshot. On a Mac with macOS's own tool: drag over part of the screen, or press Space and click a window.
+// Windows' own can't hand its picture over, so there Pane has its own (snip.html): drag, or click a window.
 // The note steps aside while you choose, and comes back with the picture.
 ipcMain.handle('jot:shot', async (e) => {
   if (!fromComposer(e)) return null;
@@ -1488,9 +1532,11 @@ ipcMain.handle('jot:shot', async (e) => {
   w.setOpacity(0);
   w.hide();
   await new Promise((r) => setTimeout(r, 120));
-  await new Promise((r) => execFile('screencapture', ['-i', '-x', '-o', file], () => r()));
+  if (WIN) await snip(file);
+  else await new Promise((r) => execFile('screencapture', ['-i', '-x', '-o', file], () => r()));
   if (w.isDestroyed()) return null;
-  w.show(); w.setOpacity(1); w.focus(); app.focus({ steal: true });
+  w.setOpacity(1);
+  comeForward(w);
   if (!fs.existsSync(file)) return null; // Esc: nothing taken
   const img = nativeImage.createFromPath(file);
   if (img.isEmpty()) { fs.rm(file, { force: true }, () => {}); return null; }
@@ -1517,7 +1563,7 @@ function showToast(n) {
   w.loadFile(path.join(__dirname, 'jot.html'), { query: { mode: 'toast', id: n.id } });
   w.once('ready-to-show', () => { if (!w.isDestroyed()) { layoutToasts(false); w.showInactive(); } });
   w.on('closed', () => { toasts.delete(n.id); layoutToasts(true); });
-  if (settings.jot.sound) execFile('afplay', ['-v', '0.6', '/System/Library/Sounds/Glass.aiff'], () => {});
+  if (settings.jot.sound) System.chime();
   jotChanged();
 }
 // Top left of the main screen, newest at the bottom of the stack. Closing one slides the rest up.
@@ -1610,7 +1656,7 @@ function setJotEnabled(on) {
 }
 
 // ---------- Tweak: point at a file, click it, edit it ----------
-// Double-tap the Tweak key (right ⌥ to start) and a layer covers every screen. As the pointer moves, the file
+// Double-tap the Tweak key (right ⌥, or right Alt, to start) and a layer covers every screen. As the pointer moves, the file
 // under it on the desktop, in a Finder window or in an app's Open/Save dialog lights up, with its name and type beside it. Click one and
 // it opens in Tweak's editor. Esc, a right-click, a click on nothing or the key twice again puts it away.
 // Several at once work as in Finder: drag a box around them, ⌘-click to add or remove one, ⇧-click for a run of
@@ -1643,15 +1689,6 @@ const tweakTap = doubleTap({
   fire: toggleTarget,
 });
 
-// The helpers sit inside app.asar's unpacked twin in the built app. While working on Pane they're built on first use.
-function helperPath(name = 'pane-files') {
-  const p = path.join(__dirname, 'native', name).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
-  if (!app.isPackaged) {
-    try { require('./scripts/native.js').buildOne(name, { quiet: true }); } catch (err) { console.warn(`Couldn’t build ${name}:`, err.message); }
-  }
-  return p;
-}
-
 function startTarget() {
   if (target) return;
   if (menu.open) closeMenu(false);
@@ -1673,11 +1710,11 @@ function startTarget() {
     const w = new BrowserWindow({
       ...d.bounds, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
       minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true,
-      enableLargerThanScreen: true, acceptFirstMouse: true, type: 'panel', show: false,
+      enableLargerThanScreen: true, acceptFirstMouse: true, ...PANEL, show: false,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
     });
     w.displayId = String(d.id);
-    w.setHiddenInMissionControl(true); // a background window, like Scrawl's layers (see createOverlays)
+    asBackground(w);
     w.setAlwaysOnTop(true, OVERLAY_LEVEL, 1); // over Scrawl's layers, under Away's
     w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     w.loadFile(path.join(__dirname, 'target.html'), { query: { primary: d.id === here.id ? '1' : '0' } });
@@ -1718,12 +1755,14 @@ function startTarget() {
     if (key === t.key && Date.now() - (t.askedAt || 0) < 400) return;
     t.key = key;
     t.askedAt = Date.now();
-    askHelper(t, `${p.x} ${p.y}`, (hit) => onTargetHit(hit?.path ? hit : null));
+    const at = System.toReal(p);
+    askHelper(t, `${at.x} ${at.y}`, (hit) => onTargetHit(hit?.path ? System.fromReal(hit) : null));
   }, 30);
-  try { globalShortcut.register('Command+A', pickAll); } catch {}
+  try { globalShortcut.register(ALL_KEYS, pickAll); } catch {}
   buildMenu();
 }
 
+const ALL_KEYS = WIN ? 'Control+A' : 'Command+A';
 function askHelper(t, line, answer) {
   if (!t.helper) { answer(null); return; }
   t.asks.push(answer);
@@ -1731,8 +1770,9 @@ function askHelper(t, line, answer) {
 }
 // Every file showing in the list under a point (a Finder window, one column, the desktop), and what's selected there.
 function askItems(t, p, answer) {
-  askHelper(t, `items ${Math.round(p.x)} ${Math.round(p.y)}`, (r) => answer(
-    (r?.items || []).map((i) => ({ path: i.path, dir: !!i.dir, box: hitBox(i, r.desktop) })), r?.selected || []));
+  const at = System.toReal(p);
+  askHelper(t, `items ${Math.round(at.x)} ${Math.round(at.y)}`, (r) => answer(
+    (r?.items || []).map((i) => ({ path: i.path, dir: !!i.dir, box: hitBox(System.fromReal(i), r.desktop) })), r?.selected || []));
 }
 // Desktop icons: just around the picture itself (not its name). List rows: the row.
 const hitBox = (h, desktop) => (desktop ? { x: h.x - 2, y: h.y - 2, w: h.w + 4, h: h.h + 4 } : { x: h.x, y: h.y, w: h.w, h: h.h });
@@ -1787,7 +1827,7 @@ function endTarget(opening = false) {
   target = null;
   clearInterval(t.poll);
   clearInterval(t.press?.tick);
-  for (const k of ['Command+A', ...(t.returnKey ? ['Return', 'Enter'] : [])]) { try { globalShortcut.unregister(k); } catch {} }
+  for (const k of [ALL_KEYS, ...(t.returnKey ? ['Return', 'Enter'] : [])]) { try { globalShortcut.unregister(k); } catch {} }
   try { t.helper?.stdin.end(); t.helper?.kill(); } catch {}
   kindCache.clear();
   for (const w of t.wins.values()) {
@@ -1871,7 +1911,7 @@ function targetPress(e) {
   if (t.press) return;
   const p = screen.getCursorScreenPoint(), b = t.pill;
   if (b && t.picks.size && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { openPicks(); return; }
-  const press = t.press = { x: p.x, y: p.y, hit: t.hit, add: !!e.metaKey, range: !!e.shiftKey, band: false, up: false, items: null, base: new Map(t.picks), tick: null };
+  const press = t.press = { x: p.x, y: p.y, hit: t.hit, add: !!Platform.cmd(e), range: !!e.shiftKey, band: false, up: false, items: null, base: new Map(t.picks), tick: null };
   askItems(t, p, (items) => {
     press.items = items;
     if (press.up) finishPress(t, press); else if (press.band) drawBand(t, press);
@@ -1947,30 +1987,33 @@ function openEditor(file, from = null) {
   const files = [].concat(file);
   file = files[0];
   // Already open: bring that window forward instead of a second one.
-  if (files.length === 1) for (const w of editors) if (!w.isDestroyed() && !w.files && w.filePath === file) { w.show(); w.focus(); app.focus({ steal: true }); return w; }
+  if (files.length === 1) for (const w of editors) if (!w.isDestroyed() && !w.files && w.filePath === file) { comeForward(w); return w; }
   const p = from ? { x: Math.round(from.x + from.w / 2), y: Math.round(from.y + from.h / 2) } : screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(p), wa = display.workArea;
   const W = Math.min(1180, wa.width - 40), H = Math.min(780, wa.height - 40);
   const bounds = { x: Math.round(wa.x + (wa.width - W) / 2), y: Math.round(wa.y + (wa.height - H) / 2), width: W, height: H };
   const w = new BrowserWindow({
     ...bounds, minWidth: 880, minHeight: 580,
-    // No macOS title bar or traffic lights: the editor draws its own close and hide buttons in its bar.
-    // Still resizable, rounded and shadowed like any window; ⌘W and ⌘M work from the Window menu.
+    // No title bar or traffic lights: the editor draws its own close and hide buttons in its bar.
+    // Still resizable, rounded and shadowed like any window; ⌘W and ⌘M (Ctrl on Windows) work from the Window menu.
     frame: false, backgroundColor: '#E4E5F3', show: false,
     // A panel, like Away's and Scrawl's windows: only panels can sit over another app's full-screen Space.
-    // An ordinary window there makes macOS swipe you off to a desktop to show it.
-    type: 'panel', fullscreenable: false, title: path.basename(file),
+    // An ordinary window there makes macOS swipe you off to a desktop to show it. Windows has no such Spaces, so
+    // there it's an ordinary window, with a taskbar button.
+    ...(WIN ? {} : { type: 'panel' }), fullscreenable: false, title: path.basename(file),
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   setFiles(w, files);
   w.front = null; // the app you were in, to hand the front back to when the editor goes (see editorAway)
-  frontApp().then((id) => { if (!Music.isSelf(id)) w.front = id; });
+  frontApp().then((id) => { w.front = id; });
   editors.add(w);
   // A pop-up over whatever you're in, even a full-screen app: it floats above other apps' windows and stays on
   // the Space you're looking at. (Turning that off later would make macOS carry it, and you, off a full-screen
   // app to a desktop Space.)
-  w.setAlwaysOnTop(true, 'floating');
-  w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  if (!WIN) {
+    w.setAlwaysOnTop(true, 'floating');
+    w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  }
   w.loadFile(path.join(__dirname, 'edit.html'));
   // Opened from a file on screen: a stand-in grows out of it first, and the window appears where it lands.
   const ghost = from ? growGhost(display, from, bounds) : null;
@@ -1979,9 +2022,9 @@ function openEditor(file, from = null) {
     if (!ready || !landed || w.isDestroyed()) return;
     // Pane coming forward would also take you to the settings window's Space, if it's open on another one
     // (see showAway). Tuck it away; it opens again from the Dock or the Pane menu.
-    if (settingsWin?.isVisible() && !settingsWin.isFocused()) settingsWin.hide();
+    if (!WIN && settingsWin?.isVisible() && !settingsWin.isFocused()) settingsWin.hide();
     if (ghost) w.setOpacity(0);
-    w.show(); w.focus(); app.focus({ steal: true });
+    comeForward(w);
     if (ghost) fadeWindow(w, 0, 1, 110, () => { if (!ghost.isDestroyed()) ghost.destroy(); });
   };
   w.once('ready-to-show', () => { ready = true; reveal(); });
@@ -2002,10 +2045,10 @@ function openEditor(file, from = null) {
   // Note that app too: it's the one you'd expect to land in when the editor goes.
   w.on('blur', () => {
     if (w.isDestroyed()) return;
-    w.setAlwaysOnTop(false);
-    setTimeout(() => frontApp().then((id) => { if (id && !Music.isSelf(id) && !w.isDestroyed()) w.front = id; }), 120);
+    if (!WIN) w.setAlwaysOnTop(false);
+    setTimeout(() => frontApp().then((id) => { if (id && !w.isDestroyed()) w.front = id; }), 120);
   });
-  w.on('focus', () => { if (!w.isDestroyed()) w.setAlwaysOnTop(true, 'floating'); });
+  if (!WIN) w.on('focus', () => { if (!w.isDestroyed()) w.setAlwaysOnTop(true, 'floating'); });
   return w;
 }
 // A see-through layer over the screen, where a stand-in of the editor springs out of the file (grow.html).
@@ -2013,11 +2056,11 @@ function growGhost(display, from, to) {
   const d = display.bounds;
   const g = new BrowserWindow({
     ...d, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
-    focusable: false, skipTaskbar: true, show: false, type: 'panel', enableLargerThanScreen: true,
+    focusable: false, skipTaskbar: true, show: false, ...PANEL, enableLargerThanScreen: true,
     webPreferences: { backgroundThrottling: false },
   });
   g.setIgnoreMouseEvents(true);
-  g.setHiddenInMissionControl(true);
+  asBackground(g);
   g.setAlwaysOnTop(true, OVERLAY_LEVEL, 1);
   g.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   const r = (a) => a.map((n) => Math.round(n)).join(',');
@@ -2034,10 +2077,15 @@ function setFiles(w, files) {
 }
 // The file a message is about: one of the window's several, if it names it, or the window's own.
 const fileOf = (w, p) => (p == null ? w.filePath : w.files?.includes(p) ? p : null);
+// A window's name is its file's. A Mac also keeps the file itself with the window (⌘-click its title).
+function nameWindow(w, title, file) {
+  w.setTitle(title);
+  if (!WIN) w.setRepresentedFilename(file);
+}
 // It was saved or renamed: the window follows it.
 function movedTo(w, src, dest) {
   if (w.files) { w.files = w.files.map((f) => (f === src ? dest : f)); w.filePath = w.files[0]; return; }
-  w.filePath = dest; w.setTitle(path.basename(dest)); w.setRepresentedFilename(dest);
+  w.filePath = dest; nameWindow(w, path.basename(dest), dest);
 }
 const editorFor = (e) => [...editors].find((w) => !w.isDestroyed() && w.webContents === e.sender);
 // An editor closing or hiding while Pane is in front leaves Pane active with nothing to show, and macOS then
@@ -2050,6 +2098,7 @@ function editorAway(w, go) {
   if (!w.isFocused()) return go(); // you're already somewhere else
   if (other) { go(); other.focus(); return; }
   if (!w.front) return go();
+  if (WIN) return giveFront(w.front, () => setTimeout(go, 40));
   // Through AppKit, not `tell … to activate`, which needs permission to control that app and fails silently.
   Music.giveFront(w.front).catch(() => {}).finally(() => setTimeout(go, 40));
 }
@@ -2057,7 +2106,7 @@ function editorAway(w, go) {
 Music.onSelfFront(() => {
   const w = [...editors].find((o) => !o.isDestroyed() && o.isVisible());
   if (!w) return false;
-  w.show(); w.focus(); app.focus({ steal: true });
+  comeForward(w);
   return true;
 });
 
@@ -2065,14 +2114,12 @@ ipcMain.handle('tweak:load', async (e) => {
   const w = editorFor(e);
   if (!w) return null;
   if (w.files) {
-    w.setTitle(`${w.files.length} files`);
-    w.setRepresentedFilename('');
-    return { batch: true, files: await TweakFiles.meta(w.files), formats: TweakFiles.FORMATS, prefs: { copy: settings.tweak.copy, trash: settings.tweak.trash } };
+    nameWindow(w, `${w.files.length} files`, '');
+    return { batch: true, files: await TweakFiles.meta(w.files, { helper: helperPath() }), formats: TweakFiles.FORMATS, prefs: { copy: settings.tweak.copy, trash: settings.tweak.trash } };
   }
   try {
     const info = await TweakFiles.load(w.filePath, { helper: helperPath() });
-    w.setTitle(info.name);
-    w.setRepresentedFilename(w.filePath);
+    nameWindow(w, info.name, w.filePath);
     return { ...info, prefs: { copy: settings.tweak.copy, trash: settings.tweak.trash } };
   } catch (err) {
     return { error: err.code === 'ENOENT' ? 'That file isn’t there anymore.' : err.message, name: path.basename(w.filePath), path: w.filePath };
@@ -2086,6 +2133,21 @@ async function printPdf(html) {
     return await pw.webContents.printToPDF({ pageSize: 'Letter', margins: { marginType: 'custom', top: 0.8, bottom: 0.8, left: 0.8, right: 0.8 } });
   } finally { pw.destroy(); }
 }
+// Pictures as a PDF, one a page, each page its picture's size: the same way, for Windows.
+async function printPictures(list) {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pane-tweak-pdf-'));
+  const pw = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
+  try {
+    const pages = await Promise.all(list.map(async (p, i) => {
+      const { width, height } = nativeImage.createFromBuffer(Buffer.from(p.bytes)).getSize(), k = 72 / (p.dpi || 72);
+      await fs.promises.writeFile(path.join(dir, `${i}.png`), Buffer.from(p.bytes));
+      return { w: width * k, h: height * k };
+    }));
+    await fs.promises.writeFile(path.join(dir, 'all.html'), `<!doctype html><style>*{margin:0}img{display:block;width:100%;height:100%}section{overflow:hidden;break-after:page}section:last-child{break-after:auto}${pages.map((p, i) => `@page p${i}{size:${p.w}pt ${p.h}pt;margin:0}#s${i}{page:p${i};width:${p.w}pt;height:${p.h}pt}`).join('')}</style>${pages.map((p, i) => `<section id="s${i}"><img src="${i}.png"></section>`).join('')}`);
+    await pw.loadFile(path.join(dir, 'all.html'));
+    return await pw.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, margins: { marginType: 'none' } });
+  } finally { pw.destroy(); fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
 ipcMain.handle('tweak:save', async (e, job) => {
   const w = editorFor(e);
   if (!w || !job || typeof job.ext !== 'string' || !/^[a-z0-9]{1,10}$/.test(job.ext)) return { error: 'Nothing to save.' };
@@ -2097,7 +2159,7 @@ ipcMain.handle('tweak:save', async (e, job) => {
   const p = TweakFiles.plan(src, { stem: job.stem, ext: job.ending === '' && w.files ? '' : job.ending || job.ext, copy: !!job.copy });
   const opts = {
     onlyIfSmaller: !!job.onlyIfSmaller,
-    trash: settings.tweak.trash, trashItem: (f) => shell.trashItem(f), printPdf, helper: helperPath(),
+    trash: settings.tweak.trash, trashItem: (f) => shell.trashItem(f), printPdf, printPictures, helper: helperPath(),
     progress: (v) => { if (!w.isDestroyed()) w.webContents.send('tweak:progress', v); },
   };
   try {
@@ -2121,7 +2183,7 @@ ipcMain.handle('tweak:save', async (e, job) => {
 // How big a save would come out, for the Compress card. Pictures are encoded for real (in a temp file) and measured.
 ipcMain.handle('tweak:estimate', async (e, job) => {
   if (!editorFor(e) || !job || typeof job.ext !== 'string' || !/^[a-z0-9]{1,10}$/.test(job.ext)) return null;
-  try { return { size: await TweakFiles.estimateImage(job, { helper: helperPath() }) }; } catch (err) { return { error: err.message }; }
+  try { return { size: await TweakFiles.estimateImage(job, { helper: helperPath(), printPictures }) }; } catch (err) { return { error: err.message }; }
 });
 // A ZIP's size: of the text as it is now (`text`), or of the file on disk.
 ipcMain.handle('tweak:zipEstimate', async (e, { text, level, name } = {}) => {
@@ -2170,7 +2232,7 @@ ipcMain.handle('tweak:pasteImage', async (e) => {
       const ft = item.types.find((t) => t === 'text/uri-list' || t.includes('public.file-url'));
       if (ft) {
         const url = String(await (await item.getType(ft)).text()).split(/\r?\n/).find((l) => l.startsWith('file://'));
-        const img = url ? nativeImage.createFromPath(decodeURIComponent(new URL(url).pathname)) : null;
+        const img = url ? nativeImage.createFromPath(fileURLToPath(url)) : null;
         if (img && !img.isEmpty()) return img.toPNG();
       }
     }
@@ -2183,7 +2245,7 @@ ipcMain.handle('tweak:rename', async (e, job) => {
   if (!w || !job || typeof job.stem !== 'string') return { error: 'Nothing to rename.' };
   try {
     const dest = await TweakFiles.rename(w.filePath, { stem: job.stem, ext: typeof job.ext === 'string' ? job.ext : undefined });
-    w.filePath = dest; w.setTitle(path.basename(dest)); w.setRepresentedFilename(dest);
+    w.filePath = dest; nameWindow(w, path.basename(dest), dest);
     return { ok: true, path: dest, name: path.basename(dest) };
   } catch (err) { return { error: err.message || 'Couldn’t rename it.' }; }
 });
@@ -2293,12 +2355,13 @@ ipcMain.on('tweak:window', (e, what) => {
   const w = editorFor(e);
   if (!w) return;
   if (what === 'close') w.close();
+  else if (what === 'hide' && WIN) w.minimize();
   else if (what === 'hide') editorAway(w, () => { w.handedBack = false; if (!w.isDestroyed()) w.hide(); }); // a panel can't go to the Dock; clicking Pane's Dock icon brings it back
 });
 ipcMain.on('tweak:reveal', (e, file) => {
   const w = editorFor(e);
   if (!w || typeof file !== 'string' || !path.isAbsolute(file)) return;
-  w.setAlwaysOnTop(false); // so the Finder window opens over the editor, not behind it
+  if (!WIN) w.setAlwaysOnTop(false); // so the Finder window opens over the editor, not behind it
   shell.showItemInFolder(file);
 });
 // The bar's Delete button: the file (or folder) goes to the Trash, after asking. It can be put back from there.
@@ -2306,17 +2369,17 @@ ipcMain.handle('tweak:trash', async (e) => {
   const w = editorFor(e);
   if (!w) return { error: 'Nothing to delete.' };
   const many = w.files?.length, name = many ? `${many} files` : path.basename(w.filePath);
-  const r = await dialog.showMessageBox(w, { type: 'warning', buttons: ['Move to Trash', 'Cancel'], defaultId: 1, cancelId: 1,
-    message: many ? `Move all ${name} to the Trash?` : `Move “${name}” to the Trash?`, detail: `You can put ${many ? 'them' : 'it'} back from the Trash in the Dock.` });
+  const r = await dialog.showMessageBox(w, { type: 'warning', buttons: [say('Move to Trash'), 'Cancel'], defaultId: 1, cancelId: 1, noLink: true, title: 'Tweak',
+    message: `Move ${many ? `all ${name}` : `“${name}”`} to ${say('the Trash')}?`, detail: `You can put ${many ? 'them' : 'it'} back from ${WIN ? 'the Recycle Bin' : 'the Trash in the Dock'}.` });
   if (r.response !== 0) return { canceled: true };
   if (many) {
     const left = [];
     let why = '';
     for (const f of w.files) { try { await shell.trashItem(f); } catch (err) { left.push(f); why = err.message; } }
-    if (left.length) { w.files = left; w.filePath = left[0]; return { error: `${left.length} of ${name} couldn’t be moved to the Trash. ${why}`, reload: true }; }
+    if (left.length) { w.files = left; w.filePath = left[0]; return { error: `${left.length} of ${name} couldn’t be moved to ${say('the Trash')}. ${why}`, reload: true }; }
     return { ok: true, name };
   }
-  try { await shell.trashItem(w.filePath); return { ok: true, name }; } catch (err) { return { error: err.message || 'Couldn’t move it to the Trash.' }; }
+  try { await shell.trashItem(w.filePath); return { ok: true, name }; } catch (err) { return { error: err.message || say('Couldn’t move it to the Trash.') }; }
 });
 // Open a different file in this window (from the editor's Open button or a file dropped on it).
 ipcMain.handle('tweak:swap', async (e, file) => {
@@ -2324,15 +2387,17 @@ ipcMain.handle('tweak:swap', async (e, file) => {
   if (!w) return false;
   let next = [].concat(file ?? []).filter((f) => typeof f === 'string' && path.isAbsolute(f) && fs.existsSync(f));
   if (!next.length) {
-    const r = await dialog.showOpenDialog(w, { properties: ['openFile', 'openDirectory', 'multiSelections'] });
+    const r = await dialog.showOpenDialog(w, { properties: PICK });
     if (r.canceled || !r.filePaths[0]) return false;
     next = r.filePaths;
   }
   setFiles(w, next);
   return true;
 });
+// Windows' own window for this takes files or folders, not both. (A folder can still be pointed at, or dropped in.)
+const PICK = WIN ? ['openFile', 'multiSelections'] : ['openFile', 'openDirectory', 'multiSelections'];
 async function chooseAndEdit(parent) {
-  const r = await dialog.showOpenDialog(parent && !parent.isDestroyed() ? parent : undefined, { properties: ['openFile', 'openDirectory', 'multiSelections'], message: 'Pick files or a folder to tweak' });
+  const r = await dialog.showOpenDialog(parent && !parent.isDestroyed() ? parent : undefined, { properties: PICK, title: 'Pick files to tweak', message: 'Pick files or a folder to tweak' });
   if (!r.canceled && r.filePaths[0]) openEditor(r.filePaths);
 }
 ipcMain.on('tweak:choose', () => chooseAndEdit(settingsWin));
@@ -2687,7 +2752,7 @@ function toolsChanged() {
 function openPage(id) {
   if (!settingsWin) return;
   settingsWin.webContents.send('page:show', id);
-  settingsWin.show(); settingsWin.focus(); app.focus({ steal: true });
+  comeForward(settingsWin);
 }
 
 // What a downloaded tool may use from Pane. `drop` takes back everything it was given.
@@ -2706,7 +2771,9 @@ function paneFor(id, clean) {
       files: (fn) => Toolbox.provide(id, fn), // answers for pane://<id>/… addresses that aren't files of the tool itself
       preload: path.join(__dirname, 'preload.js'),
       LEVEL: OVERLAY_LEVEL,
+      PANEL, asBackground, trusted, // what a window that isn't one of Pane's real ones is made of; whether Pane can hear keys
       panel: jotPanel, joinSpaces, fadeWindow, helperPath,
+      Platform, System, // Mac or Windows: the words and keys, and what's asked of each
       footprints: DebugStats.footprints,
       // Something else is in hand: another tool is open, or a key is being chosen.
       busy: () => !!activeTool || !!pen || menu.open || spin.open || !!spinTimer || !!away || !!target || !!binding || choosingShortcut(),
@@ -2854,6 +2921,21 @@ ipcMain.handle('debug:plugin', (e, kind, a) => {
   return plugin.fromDebug(kind, a, b ? { x: b.x - 20, y: b.y + 80 } : null);
 });
 
+// ---------- Windows: by the clock ----------
+// Where a Mac has a menu bar and a Dock icon, Windows has a small icon by the clock with a menu of Pane's own,
+// and no picture-taking tool that hands its picture over, so Pane brings one (win-ui.js).
+const AT_LOGIN = '--at-login';
+const WinUI = Platform.isWin ? require('./win-ui.js')({
+  tools: toolMenus,
+  setOn: (id, on) => { if (hasTool(id)) { setToolOn(id, on); settingsWin?.webContents.send('tools:changed', toolList()); } },
+  settings: () => showSettings(),
+  more: () => openPage('more'),
+  checkUpdate: () => Updater.check({ manual: true }),
+  seen: { get: () => !!settings.trayTold, set: () => { settings = { ...settings, trayTold: true }; writeJSON('settings.json', settings); } },
+  PANEL, asBackground, LEVEL: OVERLAY_LEVEL,
+}) : null;
+const snip = (file) => WinUI.snip(file);
+
 // ---------- settings window ----------
 function createSettings() {
   settingsWin = new BrowserWindow({
@@ -2867,22 +2949,30 @@ function createSettings() {
     minHeight: 360,
     maximizable: false,
     fullscreenable: false,
-    titleBarStyle: 'hiddenInset',
+    // Windows' own title bar would sit on top of the page, so there the page draws its two buttons itself.
+    ...(Platform.isWin ? { frame: false } : { titleBarStyle: 'hiddenInset' }),
     backgroundColor: '#E3E8EF',
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   settingsWin.loadFile(path.join(__dirname, 'settings.html'));
   // Not when trying Tweak from a terminal (PANE_TWEAK_OPEN): just the editor, on the Space you're on.
-  settingsWin.once('ready-to-show', () => { if (!process.env.PANE_TWEAK_OPEN) settingsWin.show(); });
+  // Nor when Windows started Pane as you signed in: it waits by the clock.
+  settingsWin.once('ready-to-show', () => { if (!process.env.PANE_TWEAK_OPEN && !process.argv.includes(AT_LOGIN)) settingsWin.show(); });
   settingsWin.on('close', (e) => {
     if (quitting) return;
     e.preventDefault();
     binding = false;
     settingsWin.hide();
+    WinUI?.stillHere(); // no Dock on Windows: the first time, say where Pane went
   });
 }
-const trusted = () => systemPreferences.isTrustedAccessibilityClient(false);
+// Windows' settings window buttons (it has no title bar).
+ipcMain.on('window:do', (e, what) => {
+  if (e.sender !== settingsWin?.webContents) return;
+  if (what === 'close') settingsWin.close(); else if (what === 'minimize') settingsWin.minimize();
+});
+const trusted = () => WIN || systemPreferences.isTrustedAccessibilityClient(false); // Windows lets any app hear keys
 
 // ---------- IPC ----------
 ipcMain.handle('settings:get', () => ({ settings, trusted: trusted(), version: app.getVersion() }));
@@ -2891,7 +2981,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
   if ('enabled' in patch) { setEnabled(patch.enabled); delete patch.enabled; }
   settings = { ...settings, ...patch };
   writeJSON('settings.json', settings);
-  if ('openAtLogin' in patch) app.setLoginItemSettings({ openAtLogin: settings.openAtLogin });
+  if ('openAtLogin' in patch) app.setLoginItemSettings({ openAtLogin: settings.openAtLogin, ...(WIN ? { args: [AT_LOGIN] } : {}) });
   const moved = []; // keys that had to move to stay clear of another tool's: [caption, line]
   const settle = (which, tool, caption) => {
     const line = settleKey(which) || (tool && settleShortcut(tool));
@@ -3028,6 +3118,7 @@ ipcMain.on('update:install', () => Updater.install());
 ipcMain.on('update:check', () => Updater.check({ manual: true }));
 ipcMain.handle('perm:check', () => ({ trusted: trusted(), listening: hookOn, ...Object.fromEntries(Object.entries(shortcutOn).map(([t, on]) => [`${t}Key`, on])), screen: systemPreferences.getMediaAccessStatus('screen') }));
 ipcMain.on('perm:open', () => {
+  if (WIN) return;
   systemPreferences.isTrustedAccessibilityClient(true);
   shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
 });
@@ -3044,6 +3135,7 @@ ipcMain.on('tool:drop', dropTool);
 
 // ---------- lifecycle ----------
 app.whenReady().then(() => {
+  System.warm();
   // Checked before the move from Scrawl, which would make settings appear.
   const fresh = !fs.existsSync(file('settings.json')) && !fs.existsSync(path.join(app.getPath('appData'), 'Scrawl', 'settings.json'));
   migrateFromScrawl();
@@ -3055,9 +3147,8 @@ app.whenReady().then(() => {
   const spinSize = settings.spin?.size ?? settings.wheelSize;
   settings.spin = { ...DEFAULTS.spin, ...settings.spin, size: spinSize };
   if (firstSpin) {
-    // Spotify if it's on this Mac, else Apple Music (always there).
-    const has = (name) => ['/Applications', path.join(app.getPath('home'), 'Applications')].some((d) => fs.existsSync(path.join(d, name)));
-    settings.spin.app = has('Spotify.app') ? 'spotify' : 'music';
+    // Spotify if it's here, else Apple Music (always there on a Mac), else whatever's playing.
+    settings.spin.app = System.hasMusicApp('spotify') ? 'spotify' : !WIN || System.hasMusicApp('music') ? 'music' : 'other';
   }
   if (!['spotify', 'music', 'other'].includes(settings.spin.app)) settings.spin.app = DEFAULTS.spin.app;
   if (!SPIN_COUNTS.includes(settings.spin.count)) settings.spin.count = DEFAULTS.spin.count;
@@ -3072,7 +3163,7 @@ app.whenReady().then(() => {
   settings.removed = (Array.isArray(settings.removed) ? settings.removed : []).filter((id) => Tools.find(id)?.builtin);
   // Spin's key can't be exactly one of Scrawl's (sharing some keys is fine): take a free right-hand modifier.
   if (sameCombo(settings.spin.key, settings.hotkey) || sameCombo(settings.spin.key, settings.drawKey)) {
-    const free = [UiohookKey.MetaRight, UiohookKey.AltRight, UiohookKey.CtrlRight, UiohookKey.ShiftRight]
+    const free = [...(Platform.isWin ? [] : [UiohookKey.MetaRight]), UiohookKey.AltRight, UiohookKey.CtrlRight, UiohookKey.ShiftRight]
       .map((c) => combo([keyInfo(c)])).find((c) => !sameCombo(c, settings.hotkey) && !sameCombo(c, settings.drawKey));
     if (free) settings.spin.key = free;
   }
@@ -3120,6 +3211,7 @@ app.whenReady().then(() => {
     screen.on(ev, refreshOverlays);
   }
   registerShortcuts();
+  WinUI?.addTray();
   buildMenu();
   askForAccess();
   // Without Accessibility access the hook can't start. Keep trying, so granting access
@@ -3137,7 +3229,7 @@ app.whenReady().then(() => {
     // so a key meant for another app can't press anything in the update sheet.
     reveal: (asked) => {
       if (!settingsWin) return;
-      if (asked) { settingsWin.show(); settingsWin.focus(); app.focus({ steal: true }); } else if (!settingsWin.isVisible()) settingsWin.showInactive();
+      if (asked) comeForward(settingsWin); else if (!settingsWin.isVisible()) settingsWin.showInactive();
     },
   });
 });
@@ -3194,34 +3286,39 @@ function freshAfterWake(why) {
   }, 1000); // give the session a moment to come back before tapping it again
 }
 
-function buildMenu() {
-  const show = () => { settingsWin.show(); settingsWin.focus(); };
-  // What each tool's menu offers besides on and off.
+const showSettings = () => { if (settingsWin) comeForward(settingsWin, false); };
+// Each tool's part of the menu: turning it on or off, and what else it offers.
+function toolMenus() {
   const EXTRAS = {
     away: () => [away
       ? { label: 'Come Back', click: hideAway }
       : { label: 'Step Away', ...(settings.away.mode === 'shortcut' ? { accelerator: settings.away.keys.accelerator, registerAccelerator: false } : {}), click: () => showAway(false) }],
     jot: () => [{ label: 'New Note', enabled: settings.jot.enabled, click: () => openComposer() }],
-    tweak: () => [{ label: 'Tweak a File…', accelerator: 'Cmd+O', click: () => chooseAndEdit(BrowserWindow.getFocusedWindow()) }],
+    tweak: () => [{ label: 'Tweak a File…', accelerator: 'CmdOrCtrl+O', click: () => chooseAndEdit(BrowserWindow.getFocusedWindow()) }],
     debug: () => [{ label: dbg ? 'Close Debug' : 'Open Debug', enabled: settings.debug.enabled, click: () => (dbg ? closeDebug() : openDebug()) }],
   };
+  return Tools.TOOLS.filter((t) => hasTool(t.id)).map((t) => ({ id: t.id, name: t.name, on: toolOn(t.id), items: EXTRAS[t.id]?.() || live.get(t.id)?.menu?.() || [] }));
+}
+function buildMenu() {
+  const tools = toolMenus();
+  const mac = process.platform === 'darwin';
+  WinUI?.menuChanged(); // Windows shows it by the clock; the one here is only for its keys, like Ctrl+W
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
       label: app.name,
       submenu: [
-        { role: 'about' },
+        ...(mac ? [{ role: 'about' }] : []),
         { label: 'Check for Updates…', click: () => Updater.check({ manual: true }) },
         { type: 'separator' },
-        { label: 'Settings…', accelerator: 'Cmd+,', click: show },
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: showSettings },
         { label: 'More Tools…', click: () => openPage('more') },
         { type: 'separator' },
-        ...Tools.TOOLS.filter((t) => hasTool(t.id)).flatMap((t) => [
-          { label: `Turn ${t.name} ${toolOn(t.id) ? 'Off' : 'On'}`, click: () => setToolOn(t.id, !toolOn(t.id)) },
-          ...(EXTRAS[t.id]?.() || live.get(t.id)?.menu?.() || []),
+        ...tools.flatMap((t) => [
+          { label: `Turn ${t.name} ${t.on ? 'Off' : 'On'}`, click: () => setToolOn(t.id, !toolOn(t.id)) },
+          ...t.items,
         ]),
         { type: 'separator' },
-        { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
-        { type: 'separator' },
+        ...(mac ? [{ role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }] : []),
         { role: 'quit' },
       ],
     },
@@ -3232,12 +3329,14 @@ function buildMenu() {
         { role: 'minimize' },
         { role: 'close' },
         { type: 'separator' },
-        { label: 'Pane', accelerator: 'Cmd+0', click: show },
+        { label: 'Pane', accelerator: 'CmdOrCtrl+0', click: showSettings },
       ],
     },
   ]));
 }
 
+// Windows: opening Pane again while it's running.
+app.on('second-instance', () => showSettings());
 app.on('activate', () => {
   // Pane's Dock icon: a Tweak editor that was hidden comes back first, otherwise the settings window.
   const hidden = [...editors].filter((w) => !w.isDestroyed() && !w.isVisible());
@@ -3260,5 +3359,5 @@ app.on('before-quit', () => {
 
 // Test hook: only present when SCRAWL_TEST is set (used by automated checks, never in normal runs).
 if (process.env.SCRAWL_TEST) {
-  global.__scrawlTest = { startBind: (w) => { binding = w; bindKeys = []; }, settings: () => settings, spin, openSpin, closeSpin, spinHover, spinView, Music, applyTool, step, setEnabled, overlays, menu, showAway, hideAway, awayWins: () => away?.wins ?? [], jot: { open: openComposer, composer: () => composer, notes: () => notes, toasts, check: checkNotes, tap: jotTapper.feed, blocked: jotBlocked }, tweak: { start: startTarget, end: endTarget, target: () => target, open: openEditor, editors, tap: tweakTap, files: TweakFiles }, debug: { open: openDebug, close: closeDebug, state: () => dbg, tap: debugTap.feed, hold: debugHold.feed, stats: DebugStats }, plugin: () => live.get('plugin')?.test, tools: { live, add: addTool, remove: removeTool, list: toolList }, settingsWin: () => settingsWin, peek: () => ({ away: !!away, awayKey: awayKeyOn, activeTool, visible, menuOpen: menu.open, pencilColor: settings.pencilColor, enabled: settings.enabled, drawings, undo: history.undo.length, redo: history.redo.length }) };
+  global.__scrawlTest = { startBind: (w) => { binding = w; bindKeys = []; }, settings: () => settings, spin, openSpin, closeSpin, spinHover, spinView, Music, applyTool, step, setEnabled, overlays, menu, showAway, hideAway, awayWins: () => away?.wins ?? [], jot: { open: openComposer, composer: () => composer, notes: () => notes, toasts, check: checkNotes, tap: jotTapper.feed, blocked: jotBlocked }, tweak: { start: startTarget, end: endTarget, target: () => target, open: openEditor, editors, tap: tweakTap, files: TweakFiles }, debug: { open: openDebug, close: closeDebug, state: () => dbg, tap: debugTap.feed, hold: debugHold.feed, stats: DebugStats }, plugin: () => live.get('plugin')?.test, tools: { live, add: addTool, remove: removeTool, list: toolList }, settingsWin: () => settingsWin, winUI: WinUI, peek: () => ({ away: !!away, awayKey: awayKeyOn, activeTool, visible, menuOpen: menu.open, pencilColor: settings.pencilColor, enabled: settings.enabled, drawings, undo: history.undo.length, redo: history.redo.length }) };
 }

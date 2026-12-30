@@ -222,7 +222,7 @@ const BatchKind = {
     return it.p;
   },
   async words(it) {
-    const r = await scrawl.invoke('tweak:read', it.path);
+    const r = await movingFrames(await scrawl.invoke('tweak:read', it.path));
     if (!r || r.error) throw new Error(r?.error || 'Couldn’t read it.');
     return r.text;
   },
@@ -282,7 +282,7 @@ const BatchKind = {
   async picture(it) {
     let d = this.decoded.get(it.path);
     if (d) return d;
-    const info = await scrawl.invoke('tweak:read', it.path);
+    const info = await movingFrames(await scrawl.invoke('tweak:read', it.path));
     if (!info || info.error || !info.image) throw new Error(info?.error || 'Couldn’t read it.');
     let frames;
     if (info.frames?.length > 1) frames = await Promise.all(info.frames.map(async (f) => ({ img: await createImageBitmap(new Blob([f.bytes], { type: 'image/png' })), w: f.w, h: f.h, delay: f.delay || 0, dpi: f.dpi || 72 })));
@@ -578,7 +578,7 @@ const BatchKind = {
   },
   otherTools() {
     const g = group('These files');
-    g.append(el('p', 'note', 'Tweak can’t change what’s inside these, but it can rename them, zip them or move them to the Trash.'));
+    g.append(el('p', 'note', Platform.say('Tweak can’t change what’s inside these, but it can rename them, zip them or move them to the Trash.')));
   },
   nameTools() {
     const g = group(this.kinds.length > 1 ? 'Rename all files' : 'Rename', '<button class="link" data-reset>Reset</button>');
@@ -671,7 +671,7 @@ const BatchKind = {
     if (this.running) { $('saveText').textContent = 'Stop'; return; }
     if (mode === 'copy') w.innerHTML = `Saves <b></b> beside the original${(n || all) === 1 ? '' : 's'}.`;
     else if (!n) w.innerHTML = '<b></b>Nothing changed yet. What you do on the right happens to all of them.';
-    else w.innerHTML = `Changes <b></b>${n < all ? ` of ${all}` : ''}.${F.prefs.trash && list.some((i) => this.inside(i)) ? ' The old versions go to the Trash.' : ''}`;
+    else w.innerHTML = `Changes <b></b>${n < all ? ` of ${all}` : ''}.${F.prefs.trash && list.some((i) => this.inside(i)) ? Platform.say(' The old versions go to the Trash.') : ''}`;
     w.querySelector('b').textContent = mode === 'copy' ? plural(n || all, 'copy', 'copies') : n ? plural(n) : '';
     $('saveText').textContent = mode === 'copy' ? `Save ${plural(n || all, 'copy', 'copies')}` : n ? `Save ${plural(n)}` : 'Save all';
   },

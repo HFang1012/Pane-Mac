@@ -1,11 +1,13 @@
-// Renders the app icon from assets/logo.svg: assets/icon-1024.png, assets/icon.icns, and the website's
-// docs/icon.png (256) and docs/favicon.png (64).
+// Renders the app icon from assets/logo.svg: assets/icon-1024.png, assets/icon.icns, assets/icon.ico (Windows),
+// assets/tray.png (Windows' tray, when trying its looks on a Mac), and the website's docs/icon.png (256) and
+// docs/favicon.png (64).
 // Run with: npx electron scripts/icons.js
 const { app, BrowserWindow } = require('electron');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const Pack = require('../tweak-pack.js');
 
 const root = path.join(__dirname, '..');
 const svg = fs.readFileSync(path.join(root, 'assets', 'logo.svg'), 'utf8');
@@ -30,6 +32,11 @@ app.whenReady().then(async () => {
   }
   execFileSync('iconutil', ['-c', 'icns', set, '-o', path.join(root, 'assets', 'icon.icns')]);
   fs.rmSync(path.dirname(set), { recursive: true, force: true });
-  console.log('Rendered assets/icon-1024.png, assets/icon.icns, docs/icon.png, docs/favicon.png');
+
+  // A Mac icon keeps clear space around its square; a Windows one fills its frame, or it looks small in the taskbar.
+  const full = big.crop({ x: 100, y: 100, width: 824, height: 824 }), win = (s) => full.resize({ width: s, height: s, quality: 'best' }).toPNG();
+  fs.writeFileSync(path.join(root, 'assets', 'icon.ico'), Pack.ico([16, 20, 24, 32, 40, 48, 64, 96, 128, 256].map(win)));
+  fs.writeFileSync(path.join(root, 'assets', 'tray.png'), win(32));
+  console.log('Rendered assets/icon-1024.png, assets/icon.icns, assets/icon.ico, assets/tray.png, docs/icon.png, docs/favicon.png');
   app.exit(0);
 });

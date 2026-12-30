@@ -57,7 +57,7 @@ function renderApps() {
   }
   document.getElementById('spotifyRow').hidden = S.spin.app !== 'spotify';
   // Unlinked, the playlists row would only say "link Spotify below", so it waits until there's a list.
-  document.getElementById('playlistRow').hidden = S.spin.app === 'other' || (S.spin.app === 'spotify' && plNeedsLink);
+  document.getElementById('playlistRow').hidden = noPlaylists() || (S.spin.app === 'spotify' && plNeedsLink);
 }
 
 // ---------- the preview: Spin's wheel, small ----------
@@ -225,7 +225,7 @@ function showNow({ np, error, list }) {
     sub.textContent = 'Try again in a moment.';
   } else if (app === 'other') {
     title.textContent = 'Media keys';
-    sub.textContent = 'Play, skip and back go to whichever player is on. Volume is the Mac’s.';
+    sub.textContent = Platform.say('Play, skip and back go to whichever player is on. Volume is the Mac’s.');
   } else if (!np?.running) {
     title.textContent = `${name} isn’t open`;
     sub.textContent = 'Open it and Spin is ready.';
@@ -244,10 +244,12 @@ document.getElementById('nowFix').addEventListener('click', () => scrawl.send('s
 // ---------- playlists ----------
 // Pick one and it plays from the top in the music app, without bringing that app to the front.
 const plList = document.getElementById('plList'), plNote = document.getElementById('plNote');
+// Media keys have none, and on Windows Apple Music doesn't share its own.
+const noPlaylists = () => S.spin.app === 'other' || (Platform.isWin && S.spin.app === 'music');
 let plLoaded = false, plShown = '', plBusy = false;
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 async function loadPlaylists(fresh = false) {
-  if (S.spin.app === 'other' || plBusy) return;
+  if (noPlaylists() || plBusy) return;
   plLoaded = true;
   const app = S.spin.app;
   if (!plShown) plNote.textContent = 'Looking for playlists…';
@@ -266,7 +268,7 @@ function showPlaylists(r) {
   else if (!r.items?.length) note = 'No playlists yet.';
   plNote.textContent = note;
   plNeedsLink = !!r.needsLink && !r.error;
-  document.getElementById('playlistRow').hidden = S.spin.app === 'other' || (S.spin.app === 'spotify' && plNeedsLink);
+  document.getElementById('playlistRow').hidden = noPlaylists() || (S.spin.app === 'spotify' && plNeedsLink);
   const items = note ? [] : r.items;
   // Only rebuild when the list itself changed, so scrolling and hovering aren't disturbed.
   const key = items.map((p) => p.id).join('|');
@@ -302,7 +304,7 @@ plList.addEventListener('click', async (e) => {
   plBusy = false;
   if (!r.ok) {
     shake(el);
-    plNote.textContent = r.error === 'denied' ? `Pane isn’t allowed to control ${NAMES[S.spin.app]} yet.` : 'That playlist didn’t start. Try again.';
+    plNote.textContent = r.error === 'denied' ? `Pane isn’t allowed to control ${NAMES[S.spin.app]} yet.` : r.error === 'premium' ? 'Starting a playlist takes Spotify Premium, with Spotify open.' : 'That playlist didn’t start. Try again.';
     return;
   }
   plNote.textContent = '';
@@ -318,7 +320,7 @@ function showSpotify(acct, redirect) {
   document.getElementById('spotifyLinked').hidden = !acct.connected;
   document.getElementById('spotifyLink').hidden = acct.connected;
   plNeedsLink = !acct.connected;
-  document.getElementById('playlistRow').hidden = S.spin.app === 'other' || (S.spin.app === 'spotify' && plNeedsLink);
+  document.getElementById('playlistRow').hidden = noPlaylists() || (S.spin.app === 'spotify' && plNeedsLink);
   document.getElementById('spotifyName').textContent = acct.name ? `Spotify linked as ${acct.name}` : 'Spotify linked';
   document.getElementById('spotifyAbout').hidden = acct.connected; // once linked, one line is enough
   document.getElementById('spotifyRelink').hidden = !acct.connected || acct.canPlay !== false;

@@ -1,6 +1,7 @@
 // The tools Pane holds, and Away's moods. Shared by the settings window, the Away screen and the main
 // process, so names, glyphs and colors come from one place.
 (function () {
+  const { say, shortcut, isWin } = typeof window !== 'undefined' ? window.Platform : require('./platform.js');
   // Each tool keeps its own colors: Scrawl's eraser pink on graphite, Away's lilac and apricot on plum.
   const C = { ink: '#2B2733', inkLip: '#16131C', accent: '#B9A5F4', accentLip: '#8E76DC', peach: '#FFC593', peachLip: '#E39C60' };
   const SC = { ink: '#262B36', inkLip: '#0F1218', pink: '#F49CB0', pinkLip: '#D96F8A' };
@@ -150,12 +151,13 @@
     { id: 'spin', name: 'Spin', blurb: 'Run your music from a wheel.', theme: 'spin', bg: '#E4ECE3', builtin: true, source: 'spin.js' },
     { id: 'jot', name: 'Jot', blurb: 'Quick notes that remind you later.', theme: 'jot', bg: '#DFEDF0', builtin: true, source: 'jot.js' },
     { id: 'tweak', name: 'Tweak', blurb: 'Point at a file and edit it.', theme: 'tweak', bg: '#E4E5F3', builtin: true, source: 'edit.js' },
-    { id: 'debug', name: 'Debug', blurb: 'See what’s slowing your Mac down.', theme: 'debug', bg: '#F1E6E3', builtin: true, source: 'debug.js' },
+    { id: 'debug', name: 'Debug', blurb: say('See what’s slowing your Mac down.'), theme: 'debug', bg: '#F1E6E3', builtin: true, source: 'debug.js' },
     // Not `builtin`: these are downloaded from GitHub on the More page (toolbox.js). Their code is in tools/<id>/.
-    // `keys` is what they open with to start, for the demo you see before you have one.
-    { id: 'plugin', name: 'Plugin', blurb: 'Give an app more of your Mac, or less.', theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: { symbols: ['⌃', '⌘', 'P'], name: 'Control Command P' } },
-    { id: 'mouse', name: 'Pointer', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: { symbols: ['⌃', '⌘', 'M'], name: 'Control Command M' } },
-    { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: { symbols: ['⌃', '⌘', 'G'], name: 'Control Command G' } },
+    // `keys` is what they open with to start, and shows in the demo you see before you have one. (Windows keeps
+    // ⌃⌘M and ⌃⌘P for itself.)
+    { id: 'plugin', name: 'Plugin', blurb: say('Give an app more of your Mac, or less.'), theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: shortcut(isWin ? 'U' : 'P') },
+    { id: 'mouse', name: 'Pointer', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: shortcut(isWin ? 'I' : 'M') },
+    { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: shortcut('G') },
     { id: 'pulse', name: 'Pulse', blurb: 'Clicks and keys, on repeat.', theme: 'pulse', bg: '#F3E4D4', source: 'tools/pulse/', keys: { symbols: ['F6'], name: 'F6' } },
   ];
   // The last thing in the tool menu: where tools are added and taken out.

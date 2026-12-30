@@ -1,0 +1,40 @@
+# Checks Pane on Windows whenever something it's made of changes: builds the helpers and the key hook, asks each
+# helper real questions, then runs Pane itself and keeps pictures of its windows. A release is release.yml's job.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['native/win/**', 'scripts/**', 'test/**', '*.js', '*.html', '*.css', 'tools/**', 'package*.json', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Build the helpers
+        run: node scripts/native.js --force
+      - name: Ask the helpers
+        if: success() || failure()
+        run: node test/win-helpers.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: test/out
+          if-no-files-found: ignore

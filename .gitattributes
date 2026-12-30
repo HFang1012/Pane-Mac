@@ -1,2 +1,2 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Text files are kept with LF everywhere: a tool is checked against its fingerprint, which Windows line endings would change
+* text=auto eol=lf

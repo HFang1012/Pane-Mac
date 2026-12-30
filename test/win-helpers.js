@@ -1,0 +1,136 @@
+// Asks each Windows helper real questions, on a real Windows (GitHub's; see .github/workflows/windows.yml).
+//   node test/win-helpers.js [name …]
+const { execFileSync, spawn, spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const bin = (n) => path.join(root, 'native', `${n}.exe`);
+const out = path.join(__dirname, 'out');
+fs.mkdirSync(out, { recursive: true });
+process.env.PANE_DEBUG = '1';
+let bad = 0;
+const only = process.argv.slice(2);
+async function check(name, fn) {
+  if (only.length && !only.some((o) => name.includes(o))) return;
+  const t = Date.now();
+  try { const r = await Promise.race([fn(), new Promise((_, no) => setTimeout(() => no(new Error('took over 60 s')), 60000))]); console.log(`ok    ${name} (${Date.now() - t} ms)${r ? `  ${String(r).slice(0, 700)}` : ''}`); }
+  catch (e) { bad++; console.log(`FAIL  ${name}: ${e.message}`); }
+}
+const must = (ok, why) => { if (!ok) throw new Error(why); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function run(n, ...args) {
+  const r = spawnSync(bin(n), args, { encoding: 'utf8', timeout: 55000, maxBuffer: 64e6 });
+  const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
+  const last = lines[lines.length - 1];
+  if (!last) throw new Error(`no answer (exit ${r.status}) ${r.stderr}`);
+  try { const j = JSON.parse(last); if (j.error) throw new Error(j.error); return j; } catch (e) { if (e instanceof SyntaxError) return lines; throw e; }
+}
+// A helper that stays open: say(line), and next(test) waits for a line that passes.
+function open(n, ...args) {
+  const p = spawn(bin(n), args, { stdio: ['pipe', 'pipe', 'inherit'] });
+  const seen = []; let waiting = [], rest = '';
+  p.stdout.on('data', (d) => { rest += d; const l = rest.split('\n'); rest = l.pop(); for (const x of l) { let j = x; try { j = JSON.parse(x); } catch {} seen.push(j); waiting = waiting.filter((w) => !w(j)); } });
+  return {
+    p, seen, say: (o) => p.stdin.write(`${typeof o === 'string' ? o : JSON.stringify(o)}\n`), close: () => new Promise((r) => { p.on('exit', r); p.stdin.end(); }),
+    next: (ok, ms = 8000) => new Promise((yes, no) => { const t = setTimeout(() => no(new Error(`nothing in ${ms} ms; heard ${JSON.stringify(seen.slice(-5)).slice(0, 500)}`)), ms); waiting.push((j) => { if (!ok(j)) return false; clearTimeout(t); yes(j); return true; }); }),
+  };
+}
+
+(async () => {
+  // ---------- pane-desk ----------
+  const desk = open('pane-desk'); let id = 0;
+  const ask = async (op, more = {}) => { const n = ++id, got = desk.next((j) => j.id === n, 25000); desk.say({ id: n, op, ...more }); const r = await got; if (r.error) throw new Error(r.error); return r; };
+  const notepad = spawn('notepad.exe', { detached: true, stdio: 'ignore' });
+  await wait(2500);
+  await check('desk front', async () => JSON.stringify(await ask('front')));
+  await check('desk apps', async () => { const r = await ask('apps'); must(r.apps.some((a) => /notepad/i.test(a.exe)), `no Notepad in ${JSON.stringify(r.apps)}`); return JSON.stringify(r.apps); });
+  await check('desk activate', async () => { const r = await ask('apps'), n = r.apps.find((a) => /notepad/i.test(a.exe)); const a = await ask('activate', { hwnd: n.hwnd }); const f = await ask('front'); must(f.pid === n.pid, `front is ${JSON.stringify(f)}`); return JSON.stringify([a, f.name]); });
+  await check('desk mask', async () => { await ask('mask'); });
+  await check('desk stats', async () => {
+    await ask('stats'); await wait(1000); const t = Date.now(), r = await ask('stats'), took = Date.now() - t;
+    const me = r.procs.find((p) => p[0] === process.pid);
+    must(me && /node\.exe$/i.test(me[7]) && me[2] === 1 && me[4] > 1e6, `this process reads ${JSON.stringify(me)}`);
+    must(r.procs.some((p) => p[0] === 4 && p[7] === 'System'), 'no System'); must(r.mem.total > 1e9, 'no memory');
+    return `${r.procs.length} processes in ${took} ms ${JSON.stringify({ ...r, procs: undefined, gpuPer: undefined })} me ${JSON.stringify(me)}`;
+  });
+  await check('desk slow', async () => JSON.stringify(await ask('slow')));
+  await check('desk media', async () => JSON.stringify([await ask('media', { app: 'spotify' }), await ask('media', { app: 'other' }), await ask('mediaDo', { app: 'spotify', cmd: 'toggle' })]));
+  await check('desk power', async () => { const r = await ask('power', { pids: [process.pid], how: 'low' }); must(os.getPriority() === 19, `priority ${os.getPriority()}`); await ask('power', { pids: [process.pid], how: 'normal' }); must(os.getPriority() === 0, `priority ${os.getPriority()}`); return JSON.stringify(r); });
+  await check('desk proxy', async () => { const was = await ask('proxy'); await ask('proxy', { on: true, server: '127.0.0.1:9' }); const r = await ask('proxy'); must(r.on && r.server === '127.0.0.1:9', JSON.stringify(r)); await ask('proxy', { on: false, server: was.server || '' }); return JSON.stringify(was); });
+  await check('desk sound', async () => JSON.stringify(await ask('sound', { pids: [process.pid], v: 1 })));
+  await check('desk recycle', async () => JSON.stringify(await ask('recycle')));
+  await check('desk close', async () => { const r = await ask('apps'), n = r.apps.find((a) => /notepad/i.test(a.exe)); const c = await ask('close', { pid: n.pid }); await wait(800); must(!(await ask('apps')).apps.some((a) => a.pid === n.pid), 'still there'); return JSON.stringify(c); });
+  await check('desk leaves with Pane', async () => { await desk.close(); });
+
+  // ---------- pane-files ----------
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-test-'));
+  const at = (n) => path.join(dir, n);
+  // A picture with a different color in each corner, so turns and flips show.
+  const ps = (s) => execFileSync('powershell', ['-NoProfile', '-Command', s], { encoding: 'utf8' });
+  ps(`Add-Type -AssemblyName System.Drawing; for ($i=0; $i -lt 4; $i++) { $b = New-Object Drawing.Bitmap 320,240; $g=[Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Gray); $g.FillRectangle([Drawing.Brushes]::Red,0,0,100,80); $g.FillRectangle([Drawing.Brushes]::Lime,220,0,100,80); $g.FillRectangle([Drawing.Brushes]::Blue,0,160,100,80); $g.FillRectangle([Drawing.Brushes]::White,(100+20*$i),100,40,40); $b.Save('${dir}\\f' + $i + '.png'); }`);
+  const corners = (f) => JSON.parse(ps(`Add-Type -AssemblyName System.Drawing; $b=New-Object Drawing.Bitmap '${f}'; $w=$b.Width; $h=$b.Height; $r=@(@(20,20),@(($w-20),20),@(20,($h-20)),@(($w-20),($h-20))) | ForEach-Object { $p=$b.GetPixel($_[0],$_[1]); if($p.R -gt 170 -and $p.G -lt 90){'r'}elseif($p.G -gt 170 -and $p.R -lt 90){'g'}elseif($p.B -gt 170 -and $p.R -lt 90){'b'}else{'.'} }; ConvertTo-Json @{w=$w;h=$h;c=($r -join '')} -Compress`));
+  await check('files sizes', async () => { const r = run('pane-files', 'sizes', at('f0.png'), at('nope.png')); must(r[0] === '320 240', JSON.stringify(r)); });
+  for (const type of ['jpg', 'tiff', 'gif', 'bmp']) await check(`files image ${type}`, async () => { run('pane-files', 'image', JSON.stringify({ input: at('f0.png'), output: at(`o.${type}`), type })); const c = corners(at(`o.${type}`)); must(c.c === 'rgb.' && c.w === 320, JSON.stringify(c)); });
+  const four = [0, 1, 2, 3].map((i) => ({ path: at(`f${i}.png`), delay: 0.2 }));
+  for (const type of ['gif', 'tiff']) await check(`files frames ${type}`, async () => {
+    run('pane-files', 'assemble', JSON.stringify({ output: at(`a.${type}`), type, frames: four }));
+    fs.mkdirSync(at(type)); const r = run('pane-files', 'frames', at(`a.${type}`), at(type));
+    must(r.count === 4 && r.frames.length === 4 && r.frames[2].w === 320, JSON.stringify(r)); must(type !== 'gif' || Math.abs(r.frames[1].delay - 0.2) < 0.01, JSON.stringify(r.frames[1]));
+    must(corners(r.frames[3].path).c === 'rgb.', JSON.stringify(corners(r.frames[3].path)));
+  });
+  const clip = at('clip.mp4');
+  await check('files media (a clip to work on)', async () => { fs.copyFileSync(path.join(__dirname, 'clip.mp4'), clip); return JSON.stringify(run('pane-files', 'probe', clip)); });
+  const near = (a, b, by) => Math.abs(a - b) <= by;
+  const media = (o) => run('pane-files', 'media', JSON.stringify(o));
+  const frame = (f, s, n) => { run('pane-files', 'frame', f, String(s), at(n)); return corners(at(n)); };
+  if (fs.existsSync(clip)) {
+    await check('files frame', async () => { const c = frame(clip, 0.5, 'p0.png'); must(c.c === 'rgb.' && c.w === 320, JSON.stringify(c)); });
+    await check('files media trim', async () => { media({ input: clip, output: at('t.mp4'), format: 'mp4', start: 0.5, end: 1.5 }); const p = run('pane-files', 'probe', at('t.mp4')); must(near(p.duration, 1, 0.3), JSON.stringify(p)); return JSON.stringify(p); });
+    await check('files media rotate', async () => { media({ input: clip, output: at('r.mp4'), format: 'mp4', rotate: 90 }); const c = frame(at('r.mp4'), 0.5, 'p1.png'); must(c.w === 240 && c.h === 320 && c.c === 'br.g', JSON.stringify(c)); });
+    await check('files media flip', async () => { media({ input: clip, output: at('h.mp4'), format: 'mp4', flipH: true }); const c = frame(at('h.mp4'), 0.5, 'p2.png'); must(c.c === 'gr.b', JSON.stringify(c)); });
+    await check('files media rotate and flip', async () => { media({ input: clip, output: at('rh.mp4'), format: 'mp4', rotate: 90, flipH: true }); const c = frame(at('rh.mp4'), 0.5, 'p3.png'); must(c.c === 'rbg.', JSON.stringify(c)); });
+    await check('files media crop', async () => { media({ input: clip, output: at('c.mp4'), format: 'mp4', crop: [0, 0, 160, 120] }); const c = frame(at('c.mp4'), 0.5, 'p4.png'); must(c.w === 160 && c.h === 120 && c.c[0] === 'r' && c.c[1] === '.', JSON.stringify(c)); });
+    await check('files media squeeze', async () => { media({ input: clip, output: at('s.mov'), format: 'mov', quality: 0.1 }); must(fs.readFileSync(at('s.mov')).toString('latin1', 4, 12) === 'ftypqt  ', 'not a MOV'); return `${fs.statSync(clip).size} → ${fs.statSync(at('s.mov')).size}`; });
+    await check('files media mute', async () => { media({ input: clip, output: at('m.mp4'), format: 'mp4', mute: true }); const p = run('pane-files', 'probe', at('m.mp4')); must(!p.aRate, JSON.stringify(p)); });
+    await check('files media gif', async () => { media({ input: clip, output: at('g.gif'), format: 'gif', gifFps: 10, gifWidth: 160, rotate: 90 }); const c = corners(at('g.gif')); must(c.w === 160 && c.c === 'br.g', JSON.stringify(c)); return `${fs.statSync(at('g.gif')).size} bytes`; });
+  }
+  const wav = at('tone.wav');
+  { const n = 44100, b = Buffer.alloc(44 + n * 4); b.write('RIFF'); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(44100, 24); b.writeUInt32LE(176400, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40); for (let i = 0; i < n; i++) { const v = Math.round(Math.sin(i / 16) * 20000); b.writeInt16LE(v, 44 + i * 4); b.writeInt16LE(v, 46 + i * 4); } fs.writeFileSync(wav, b); }
+  for (const f of ['m4a', 'wav', 'aiff', 'caf']) await check(`files sound ${f}`, async () => { media({ input: wav, output: at(`x.${f}`), format: f, volume: 0.5, start: 0.2, end: 0.8 }); const p = run('pane-files', 'probe', at(`x.${f}`)); must(near(p.duration, 0.6, 0.12) && p.channels === 2, JSON.stringify(p)); return JSON.stringify(p); });
+  await check('files windows', async () => { const w = open('pane-files', 'windows', '0'); const a = w.next((j) => j.n === 1), b = w.next((j) => j.n === 2); w.say('1 w'); w.say('2 a'); const r = [await a, await b]; await w.close(); must(Array.isArray(r[0].w) && Array.isArray(r[1].a), JSON.stringify(r)); return JSON.stringify(r); });
+  await check('files tap', async () => { const w = open('pane-files', 'tap'); const a = w.next((j) => 'tapped' in j); w.say(`pids ${process.pid}`); w.say('gain 0.5'); await a; await w.close(); });
+  await check('files wifi', async () => JSON.stringify(run('pane-files', 'wifi', 'scan')));
+  await check('files hover: a folder', async () => {
+    fs.mkdirSync(at('shown')); for (const n of ['one.txt', 'two.txt', 'two.md']) fs.writeFileSync(at(`shown\\${n}`), n);
+    spawn('explorer.exe', [at('shown')], { detached: true, stdio: 'ignore' }); await wait(5000);
+    const d = open('pane-desk'); const front = d.next((j) => j.id === 1); d.say({ id: 1, op: 'apps' }); const ex = (await front).apps.find((a) => /explorer\.exe$/i.test(a.exe)); must(ex, 'no Explorer window');
+    const up = d.next((j) => j.id === 2); d.say({ id: 2, op: 'activate', hwnd: ex.hwnd }); await up; await d.close(); await wait(500);
+    const w = open('pane-files', 'windows', '0'); const got = w.next((j) => j.n === 1); w.say('1 w'); const win = (await got).w.find((x) => x.pid === ex.pid); await w.close(); must(win, 'no window frame');
+    const h = open('pane-files', 'hover', '0'); const l = h.next((j) => 'items' in j || j.error, 20000); h.say(`items ${win.x + win.w / 2} ${win.y + win.h / 2}`); const r = await l; must(r.items?.length === 3, JSON.stringify(r));
+    const two = r.items.find((i) => i.path.endsWith('two.md')); const n = h.next((j) => true); h.say(`${two.x + 10} ${two.y + two.h / 2}`); const one = await n; must(one.path === two.path, JSON.stringify([two, one])); await h.close(); return JSON.stringify(r.items);
+  });
+  await check('files hover: the desktop', async () => { process.env.PANE_HOVER_DESKTOP = '1'; const h = open('pane-files', 'hover', '0'); delete process.env.PANE_HOVER_DESKTOP; const l = h.next((j) => 'items' in j || j.error, 20000); h.say('items 40 40'); const r = await l; await h.close(); must(!r.error, r.error); return JSON.stringify(r); });
+
+  // ---------- pane-pointer ----------
+  await check('pointer settings', async () => { const was = run('pane-pointer', 'get'); const now = run('pane-pointer', 'set', '{"speed":14,"scroll":5,"linear":1,"dbl":0.4,"size":2}'); must(now.speed.v === 14 && now.scroll.v === 5 && now.linear.v === 1 && now.dbl.v === 0.4 && now.size.v === 2, JSON.stringify(now)); const back = run('pane-pointer', 'set', '{"speed":null,"scroll":null,"linear":null,"dbl":null,"size":null}'); must(back.speed.v === 10 && back.linear.v === 0, JSON.stringify(back)); return JSON.stringify(was); });
+  await check('pointer watch', async () => { const w = open('pane-pointer', 'watch'); const first = await w.next((j) => typeof j === 'string'); const h = w.next((j) => typeof j === 'string', 3000).catch(() => null); w.say('hide'); ps("Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 333,222"); const moved = await h; await w.close(); must(/333 222/.test(moved || ''), `first ${first}, then ${moved}`); return `${first} | ${moved}`; });
+
+  // ---------- pane-grab ----------
+  await check('grab list', async () => { fs.mkdirSync(at('in')); fs.writeFileSync(at('in\\new.txt'), 'x'); const r = run('pane-grab', 'list', JSON.stringify({ dirs: [dir, at('gone')], depth: 2, order: 'recent', max: 5 })); must(r.files.some((f) => f.name === 'new.txt') && r.unreadable.length === 1, JSON.stringify(r).slice(0, 600)); });
+  await check('grab carry, put back', async () => { const g = open('pane-grab', 'carry', JSON.stringify([at('f0.png')])); await g.next((j) => j.on || j.error || j.end, 6000).then((j) => must(j.on, JSON.stringify(j))); const e = g.next((j) => j.end || j.error); g.say('cancel'); const r = await e; must(r.end === 'cancelled', JSON.stringify(r)); });
+
+  // ---------- pane-pulse ----------
+  await check('pulse', async () => {
+    const p = open('pane-pulse'); await p.next((j) => j.ev === 'ready').then((j) => must(j.tap, 'no hook'));
+    p.say({ op: 'config', on: true, esc: true, master: { kind: 'key', code: 0x78, mods: 0 }, profiles: [{ id: 'a', on: true, trigger: { kind: 'key', code: 0x75, mods: 0 }, mode: 'toggle', every: 5, where: 'pointer', stop: { kind: 'count', n: 200 }, action: { kind: 'scroll', dir: 'down', amount: 1 } }] });
+    const t = Date.now(), e = p.next((j) => j.ev === 'end', 10000); p.say({ op: 'start', id: 'a' }); const r = await e, took = Date.now() - t;
+    must(r.n === 200 && r.why === 'done' && near(took, 1000, 250), `${JSON.stringify(r)} in ${took} ms`); await p.close(); return `200 beats at 5 ms took ${took} ms`;
+  });
+
+  // Which Ctrl+Win+letter shortcuts Windows leaves free: what Platform.TAKEN lists.
+  await check('free shortcuts', async () => ps(`Add-Type -Name K -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint m, uint k);'; $t=''; foreach ($c in 65..90) { if (-not [P.K]::RegisterHotKey([IntPtr]::Zero, $c, 10, $c)) { $t += [char]$c } }; "taken: $t"`).trim());
+  console.log(bad ? `${bad} failed` : 'All good');
+  process.exit(bad ? 1 : 0);
+})();

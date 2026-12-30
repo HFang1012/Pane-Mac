@@ -17,3 +17,9 @@ native/pane-files
 native/pane-pointer
 native/pane-grab
 native/pane-pulse
+
+# The Windows ones (from native/win/)
+native/*.exe
+
+# Pictures and files the tests make
+test/out/

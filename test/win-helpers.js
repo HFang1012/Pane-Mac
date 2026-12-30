@@ -38,14 +38,6 @@ function open(n, ...args) {
   };
 }
 
-(async () => {
-  if (wants('desk')) await deskChecks();
-  if (wants('files')) await filesChecks();
-  if (wants('rest')) await restChecks();
-  console.log(bad ? `${bad} failed` : 'All good');
-  process.exit(bad ? 1 : 0);
-})();
-
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-test-'));
 const at = (n) => path.join(dir, n);
 const ps = (s) => execFileSync('powershell', ['-NoProfile', '-Command', s], { encoding: 'utf8' });
@@ -145,3 +137,11 @@ async function restChecks() {
   // Which Ctrl+Win+letter shortcuts Windows leaves free: what Platform.TAKEN lists.
   await check('free shortcuts', async () => ps(`Add-Type -Name K -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint m, uint k);'; $t=''; foreach ($c in 65..90) { if (-not [P.K]::RegisterHotKey([IntPtr]::Zero, $c, 10, $c)) { $t += [char]$c } }; "taken: $t"`).trim());
 }
+
+(async () => {
+  if (wants('desk')) await deskChecks();
+  if (wants('files')) await filesChecks();
+  if (wants('rest')) await restChecks();
+  console.log(bad ? `${bad} failed` : 'All good');
+  process.exit(bad ? 1 : 0);
+})();

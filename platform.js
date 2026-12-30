@@ -39,9 +39,10 @@
     : { accelerator: `Control+Command+${letter}`, symbols: ['⌃', '⌘', letter], name: `Control Command ${letter}` });
   // Letters the system keeps for itself with those two modifiers.
   //   Mac: D looks up a word, F is full screen, Q locks the Mac.
-  //   Windows: C color filters, D new desktop, F find computers, K cast, L captions, M magnifier, N narrator,
-  //   O on-screen keyboard, Q quick assist, S speech, T toolbars, V sound output.
-  const TAKEN = isWin ? ['C', 'D', 'F', 'K', 'L', 'M', 'N', 'O', 'Q', 'S', 'T', 'V'] : ['D', 'F', 'Q'];
+  //   Windows (test/win-helpers.js asks it): C color filters, D new desktop, E and P its own, F find computers,
+  //   K cast, L captions, M magnifier, N narrator, O on-screen keyboard, Q quick assist, S speech, T toolbars,
+  //   V sound output.
+  const TAKEN = isWin ? ['C', 'D', 'E', 'F', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'S', 'T', 'V'] : ['D', 'F', 'Q'];
   // Keys written out in a line of text: ⌃⌘A, or Ctrl+Win+A.
   const keys = (symbols) => symbols.join(isWin ? '+' : '');
   // The key held for commands inside a window: ⌘ on a Mac, Ctrl on Windows. `e` is a DOM key or mouse event.

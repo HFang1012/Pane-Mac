@@ -71,7 +71,13 @@ function buildOne(name, { force = false, quiet = false } = {}) {
   if (!quiet) console.log(`Built ${path.relative(root, out)}`);
   return out;
 }
-const build = (opts) => Object.keys(HELPERS).map((name) => buildOne(name, opts));
+// Every one is tried before giving up, so one run says everything that's wrong.
+function build(opts) {
+  const failed = [];
+  const out = Object.keys(HELPERS).map((name) => { try { return buildOne(name, opts); } catch (err) { failed.push(name); return null; } });
+  if (failed.length) throw new Error(`Couldn't build ${failed.join(', ')}`);
+  return out;
+}
 
 if (require.main === module) build({ force: process.argv.includes('--force') });
 module.exports = { build, buildOne };

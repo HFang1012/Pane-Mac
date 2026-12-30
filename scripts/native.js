@@ -10,7 +10,7 @@
 //
 // On Windows the same helpers come from native/win/*.cs, plus pane-desk (what Pane asks Windows while it runs).
 // They speak the same way as the Mac ones, so the rest of Pane doesn't care which it's talking to. They're built
-// with the C# compiler every Windows has (part of .NET Framework 4), so there's nothing to install.
+// with the C# compiler every Windows has (part of .NET Framework 4) and the Windows SDK's list of Windows' own types.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -29,7 +29,13 @@ const MAC = {
 
 // ---------- Windows ----------
 const NET = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET');
-const WINMD = path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'WinMetadata');
+// Windows' own types, all in one file. It comes with the Windows SDK (part of Visual Studio, and on GitHub's machines).
+const winmd = () => {
+  const dir = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Windows Kits', '10', 'UnionMetadata');
+  const found = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((v) => /^10\./.test(v)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map((v) => path.join(dir, v, 'Windows.winmd')).find((f) => fs.existsSync(f));
+  if (!found) throw new Error('This needs the Windows 10 or 11 SDK, for Windows.winmd.');
+  return found;
+};
 const facade = (name) => { // System.Runtime and friends, which Windows' own types are written against
   const dir = path.join(NET, 'assembly', 'GAC_MSIL', name);
   return fs.existsSync(dir) ? path.join(dir, fs.readdirSync(dir)[0], `${name}.dll`) : `${name}.dll`;
@@ -42,7 +48,7 @@ const csc = (refs) => (src, out) => {
   }).filter(Boolean);
   if (refs.includes('WINRT')) {
     all.push('System.Runtime.WindowsRuntime.dll', ...['System.Runtime', 'System.Threading.Tasks', 'System.IO', 'System.Collections', 'System.Runtime.InteropServices.WindowsRuntime'].map(facade));
-    all.push(...fs.readdirSync(WINMD).filter((f) => /^Windows\.(Foundation|Media|Storage|Graphics|Devices|Security|System|UI|Data|ApplicationModel|Networking|Web|Globalization|Gaming|Management|Perception|Services|AI)\.winmd$/i.test(f)).map((f) => path.join(WINMD, f)));
+    all.push(winmd());
   }
   return [path.join(NET, 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/nowarn:1701,1702,0169,0649,0414', '/utf8output',
     ...all.map((r) => `/r:${r}`), `/win32manifest:${at('win/pane.manifest')}`, `/out:${out}`, at('win/Common.cs'), src]];

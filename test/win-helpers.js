@@ -1,5 +1,5 @@
 // Asks each Windows helper real questions, on a real Windows (GitHub's; see .github/workflows/windows.yml).
-//   node test/win-helpers.js [name …]
+//   node test/win-helpers.js [desk] [files] [rest]
 const { execFileSync, spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -12,8 +12,8 @@ fs.mkdirSync(out, { recursive: true });
 process.env.PANE_DEBUG = '1';
 let bad = 0;
 const only = process.argv.slice(2);
+const wants = (group) => !only.length || only.includes(group);
 async function check(name, fn) {
-  if (only.length && !only.some((o) => name.includes(o))) return;
   const t = Date.now();
   try { const r = await Promise.race([fn(), new Promise((_, no) => setTimeout(() => no(new Error('took over 60 s')), 60000))]); console.log(`ok    ${name} (${Date.now() - t} ms)${r ? `  ${String(r).slice(0, 700)}` : ''}`); }
   catch (e) { bad++; console.log(`FAIL  ${name}: ${e.message}`); }
@@ -39,7 +39,20 @@ function open(n, ...args) {
 }
 
 (async () => {
-  // ---------- pane-desk ----------
+  if (wants('desk')) await deskChecks();
+  if (wants('files')) await filesChecks();
+  if (wants('rest')) await restChecks();
+  console.log(bad ? `${bad} failed` : 'All good');
+  process.exit(bad ? 1 : 0);
+})();
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-test-'));
+const at = (n) => path.join(dir, n);
+const ps = (s) => execFileSync('powershell', ['-NoProfile', '-Command', s], { encoding: 'utf8' });
+const near = (a, b, by) => Math.abs(a - b) <= by;
+
+// ---------- pane-desk ----------
+async function deskChecks() {
   const desk = open('pane-desk'); let id = 0;
   const ask = async (op, more = {}) => { const n = ++id, got = desk.next((j) => j.id === n, 25000); desk.say({ id: n, op, ...more }); const r = await got; if (r.error) throw new Error(r.error); return r; };
   const notepad = spawn('notepad.exe', { detached: true, stdio: 'ignore' });
@@ -64,11 +77,11 @@ function open(n, ...args) {
   await check('desk close', async () => { const r = await ask('apps'), n = r.apps.find((a) => /notepad/i.test(a.exe)); const c = await ask('close', { pid: n.pid }); await wait(800); must(!(await ask('apps')).apps.some((a) => a.pid === n.pid), 'still there'); return JSON.stringify(c); });
   await check('desk leaves with Pane', async () => { await desk.close(); });
 
-  // ---------- pane-files ----------
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-test-'));
-  const at = (n) => path.join(dir, n);
+}
+
+// ---------- pane-files ----------
+async function filesChecks() {
   // A picture with a different color in each corner, so turns and flips show.
-  const ps = (s) => execFileSync('powershell', ['-NoProfile', '-Command', s], { encoding: 'utf8' });
   ps(`Add-Type -AssemblyName System.Drawing; for ($i=0; $i -lt 4; $i++) { $b = New-Object Drawing.Bitmap 320,240; $g=[Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Gray); $g.FillRectangle([Drawing.Brushes]::Red,0,0,100,80); $g.FillRectangle([Drawing.Brushes]::Lime,220,0,100,80); $g.FillRectangle([Drawing.Brushes]::Blue,0,160,100,80); $g.FillRectangle([Drawing.Brushes]::White,(100+20*$i),100,40,40); $b.Save('${dir}\\f' + $i + '.png'); }`);
   const corners = (f) => JSON.parse(ps(`Add-Type -AssemblyName System.Drawing; $b=New-Object Drawing.Bitmap '${f}'; $w=$b.Width; $h=$b.Height; $r=@(@(20,20),@(($w-20),20),@(20,($h-20)),@(($w-20),($h-20))) | ForEach-Object { $p=$b.GetPixel($_[0],$_[1]); if($p.R -gt 170 -and $p.G -lt 90){'r'}elseif($p.G -gt 170 -and $p.R -lt 90){'g'}elseif($p.B -gt 170 -and $p.R -lt 90){'b'}else{'.'} }; ConvertTo-Json @{w=$w;h=$h;c=($r -join '')} -Compress`));
   await check('files sizes', async () => { const r = run('pane-files', 'sizes', at('f0.png'), at('nope.png')); must(r[0] === '320 240', JSON.stringify(r)); });
@@ -82,7 +95,6 @@ function open(n, ...args) {
   });
   const clip = at('clip.mp4');
   await check('files media (a clip to work on)', async () => { fs.copyFileSync(path.join(__dirname, 'clip.mp4'), clip); return JSON.stringify(run('pane-files', 'probe', clip)); });
-  const near = (a, b, by) => Math.abs(a - b) <= by;
   const media = (o) => run('pane-files', 'media', JSON.stringify(o));
   const frame = (f, s, n) => { run('pane-files', 'frame', f, String(s), at(n)); return corners(at(n)); };
   if (fs.existsSync(clip)) {
@@ -113,15 +125,16 @@ function open(n, ...args) {
   });
   await check('files hover: the desktop', async () => { process.env.PANE_HOVER_DESKTOP = '1'; const h = open('pane-files', 'hover', '0'); delete process.env.PANE_HOVER_DESKTOP; const l = h.next((j) => 'items' in j || j.error, 20000); h.say('items 40 40'); const r = await l; await h.close(); must(!r.error, r.error); return JSON.stringify(r); });
 
-  // ---------- pane-pointer ----------
+}
+
+// ---------- pane-pointer, pane-grab, pane-pulse ----------
+async function restChecks() {
   await check('pointer settings', async () => { const was = run('pane-pointer', 'get'); const now = run('pane-pointer', 'set', '{"speed":14,"scroll":5,"linear":1,"dbl":0.4,"size":2}'); must(now.speed.v === 14 && now.scroll.v === 5 && now.linear.v === 1 && now.dbl.v === 0.4 && now.size.v === 2, JSON.stringify(now)); const back = run('pane-pointer', 'set', '{"speed":null,"scroll":null,"linear":null,"dbl":null,"size":null}'); must(back.speed.v === 10 && back.linear.v === 0, JSON.stringify(back)); return JSON.stringify(was); });
   await check('pointer watch', async () => { const w = open('pane-pointer', 'watch'); const first = await w.next((j) => typeof j === 'string'); const h = w.next((j) => typeof j === 'string', 3000).catch(() => null); w.say('hide'); ps("Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 333,222"); const moved = await h; await w.close(); must(/333 222/.test(moved || ''), `first ${first}, then ${moved}`); return `${first} | ${moved}`; });
 
-  // ---------- pane-grab ----------
   await check('grab list', async () => { fs.mkdirSync(at('in')); fs.writeFileSync(at('in\\new.txt'), 'x'); const r = run('pane-grab', 'list', JSON.stringify({ dirs: [dir, at('gone')], depth: 2, order: 'recent', max: 5 })); must(r.files.some((f) => f.name === 'new.txt') && r.unreadable.length === 1, JSON.stringify(r).slice(0, 600)); });
-  await check('grab carry, put back', async () => { const g = open('pane-grab', 'carry', JSON.stringify([at('f0.png')])); await g.next((j) => j.on || j.error || j.end, 6000).then((j) => must(j.on, JSON.stringify(j))); const e = g.next((j) => j.end || j.error); g.say('cancel'); const r = await e; must(r.end === 'cancelled', JSON.stringify(r)); });
+  await check('grab carry, put back', async () => { const g = open('pane-grab', 'carry', JSON.stringify([at('in\\new.txt')])); await g.next((j) => j.on || j.error || j.end, 6000).then((j) => must(j.on, JSON.stringify(j))); const e = g.next((j) => j.end || j.error); g.say('cancel'); const r = await e; must(r.end === 'cancelled', JSON.stringify(r)); });
 
-  // ---------- pane-pulse ----------
   await check('pulse', async () => {
     const p = open('pane-pulse'); await p.next((j) => j.ev === 'ready').then((j) => must(j.tap, 'no hook'));
     p.say({ op: 'config', on: true, esc: true, master: { kind: 'key', code: 0x78, mods: 0 }, profiles: [{ id: 'a', on: true, trigger: { kind: 'key', code: 0x75, mods: 0 }, mode: 'toggle', every: 5, where: 'pointer', stop: { kind: 'count', n: 200 }, action: { kind: 'scroll', dir: 'down', amount: 1 } }] });
@@ -131,6 +144,4 @@ function open(n, ...args) {
 
   // Which Ctrl+Win+letter shortcuts Windows leaves free: what Platform.TAKEN lists.
   await check('free shortcuts', async () => ps(`Add-Type -Name K -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint m, uint k);'; $t=''; foreach ($c in 65..90) { if (-not [P.K]::RegisterHotKey([IntPtr]::Zero, $c, 10, $c)) { $t += [char]$c } }; "taken: $t"`).trim());
-  console.log(bad ? `${bad} failed` : 'All good');
-  process.exit(bad ? 1 : 0);
-})();
+}

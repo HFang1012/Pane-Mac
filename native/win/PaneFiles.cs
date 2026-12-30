@@ -463,7 +463,7 @@ namespace PaneApp {
 
       bool side = i.Turn == 90 || i.Turn == 270;
       double W = side ? i.H : i.W, H = side ? i.W : i.H; // upright, as you see it
-      var c = Json.A(o, "crop").Select(delegate(object v) { return Convert.ToDouble(v); }).ToArray();
+      var c = Json.A(o, "crop").Select(delegate(object v) { return System.Convert.ToDouble(v); }).ToArray();
       double cx = 0, cy = 0, cw = W, ch = H;
       bool cropped = c.Length == 4 && c[2] > 4 && c[3] > 4;
       if (cropped) { cx = Math.Max(0, Math.Min(c[0], W - 4)); cy = Math.Max(0, Math.Min(c[1], H - 4)); cw = Math.Min(c[2], W - cx); ch = Math.Min(c[3], H - cy); cropped = cw < W || ch < H; }

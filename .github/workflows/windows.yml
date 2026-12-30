@@ -16,25 +16,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  helpers:
+    name: Helpers (${{ matrix.part }})
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [desk, files, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - name: Install
-        run: npm ci
-      - name: Build the helpers
+      - name: Build
         run: node scripts/native.js --force
-      - name: Ask the helpers
+      - name: Ask
         if: success() || failure()
-        run: node test/win-helpers.js
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: test/out
-          if-no-files-found: ignore
+        run: node test/win-helpers.js ${{ matrix.part }}

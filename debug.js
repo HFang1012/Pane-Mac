@@ -541,11 +541,11 @@ function renderLive() {
   const fl = fpsLevel();
   const gpuSub = a ? (a.gpu ? `${bytes(a.gpu)} held` : 'of the GPU') : L.gpuMem ? `${bytes(L.gpuMem)} used` : 'GPU';
   const cells = [
-    { k: 'FPS', v: fps.value == null ? '–' : `${fps.value}`, sub: fps.value == null ? 'measuring' : fl === 'good' ? `smooth${hz ? ` · ${hz} Hz` : ''}` : `${fps.dropped} dropped`, lv: fl,
+    { k: 'FPS', v: fps.value == null ? '–' : `${fps.value}`, sub: fps.value == null ? 'measuring' : fl === 'good' ? `smooth${hz && !isWin ? ` · ${hz} Hz` : ''}` : `${fps.dropped} dropped`, lv: fl,
       tip: `Your screen, not one app: frames this panel got in the last second${hz ? `, on a ${hz} Hz screen` : ''}. ${fps.dropped} dropped. About ${fps.frameMs ? fps.frameMs.toFixed(1) : '–'} ms a frame.` },
     { k: 'Graphics', v: L.gpu == null ? '–' : `${L.gpu}%`, sub: gpuSub, lv: L.gpu == null ? 'good' : lvl(L.gpu, 70, 92),
       tip: a ? `How much of the graphics chip’s (GPU’s) time ${who} is using.` : 'How busy the graphics chip (GPU) is, and the memory its work is holding.' },
-    a && isWin ? { k: 'Network', v: '–', sub: 'whole PC only', lv: 'good', tip: `Windows only tells programs run as administrator how much each app uses the network, so ${who}’s own isn’t shown. “This PC” has all of it.` }
+    a && isWin ? { k: 'Network', v: '–', sub: 'not per app', lv: 'good', tip: `Windows only tells programs run as administrator how much each app uses the network, so ${who}’s own isn’t shown. “This PC” has all of it.` }
       : { k: 'Network', v: `↓ ${rate(L.down)}`, sub: `↑ ${rate(L.up)}`, lv: 'good',
       tip: a ? `What ${who} is downloading (↓) and uploading (↑), across all its parts.` : 'Coming in (↓) and going out (↑), across Wi-Fi, Ethernet and everything else.' },
     { k: 'Disk', v: `R ${rate(L.read)}`, sub: `W ${rate(L.write)}`, lv: 'good',

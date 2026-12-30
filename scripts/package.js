@@ -1,5 +1,9 @@
 // Builds build/Pane.app for this Mac and signs it so macOS will open it.
 //
+// On Windows it builds build/Pane (the folder Pane is installed as) and build/Pane-Setup.exe, which puts it there,
+// updates it and removes it (native/win/Setup.cs). That one has to be made on Windows. It isn't signed: Windows
+// says so the first time a downloaded Pane-Setup.exe is opened, and docs/install.ps1 goes around that.
+//
 // Signing: macOS remembers permissions (Accessibility, Screen Recording, Automation) by the app's signature.
 // An ad-hoc signature is new on every build, so each update looked like a different app and lost them all.
 // So Pane is signed with its own long-lived certificate, "Pane Signing", and every build keeps the same identity.
@@ -20,6 +24,7 @@ const os = require('os');
 const crypto = require('crypto');
 
 const root = path.join(__dirname, '..');
+const WIN = process.platform === 'win32';
 const build = path.join(root, 'build');
 const pkg = require(path.join(root, 'package.json'));
 const { readCatalog } = require('./tool-catalog.js');
@@ -102,21 +107,23 @@ function sign(app) {
   console.log(`Building Pane ${version} (from ${from})`);
 
   // Only clear what this script makes; build/ also holds the .dmg tooling.
-  fs.rmSync(path.join(build, 'Pane.app'), { recursive: true, force: true });
+  for (const f of WIN ? ['Pane', 'Pane-Setup.exe'] : ['Pane.app']) fs.rmSync(path.join(build, f), { recursive: true, force: true });
   fs.rmSync(path.join(build, '.tmp'), { recursive: true, force: true });
 
-  require('./native.js').build({ force: true }); // the native helpers (native/pane-files, native/pane-pointer, native/pane-grab, native/pane-pulse)
+  const Native = require('./native.js');
+  Native.build({ force: true }); // the native helpers (native/pane-files, native/pane-pointer, native/pane-grab, native/pane-pulse; on Windows native/pane-desk too)
   require('./uiohook.js').build(); // the key hook, without mouse-move and scroll events
 
-  const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+  const arch = process.arch === 'arm64' && !WIN ? 'arm64' : 'x64';
   const [appDir] = await packager({
     dir: root,
     name: 'Pane',
-    platform: 'darwin',
+    platform: WIN ? 'win32' : 'darwin',
     arch,
     out: path.join(build, '.tmp'),
     overwrite: true,
-    icon: path.join(root, 'assets', 'icon.icns'),
+    icon: path.join(root, 'assets', WIN ? 'icon.ico' : 'icon.icns'),
+    win32metadata: { CompanyName: 'hucklberi' }, // what Windows' Properties and Task Manager say about it
     appBundleId: 'com.pane.app',
     // Spin drives Spotify and Music with Apple Events; macOS shows this when it asks you to allow that.
     extendInfo: {
@@ -129,9 +136,12 @@ function sign(app) {
     },
     appVersion: version, // Finder's "Version" and the About window (CFBundleShortVersionString)
     buildVersion: version, // CFBundleVersion
-    ignore: [/^\/(build|assets|scripts|docs|tools|\.claude|\.github)(\/|$)/, /\/prebuilds\/(linux|win32)\//, /^\/native\/.*\.(swift|m)$/],
+    ignore: [
+      /^\/(build|scripts|docs|tools|test|\.claude|\.github)(\/|$)/, /^\/native\/(win(\/|$)|.*\.(swift|m)$)/,
+      ...(WIN ? [/^\/assets\/(?!icon\.ico$)/, /\/prebuilds\/(?!win32-x64(\/|$))/] : [/^\/assets(\/|$)/, /\/prebuilds\/(linux|win32)-/]), // the icon is for the taskbar's corner
+    ],
     // Native code can't run from inside app.asar: the key hook's .node files and the helpers sit beside it.
-    asar: { unpack: '{**/*.node,**/native/pane-files,**/native/pane-pointer,**/native/pane-grab,**/native/pane-pulse}' },
+    asar: { unpack: '{**/*.node,**/native/pane-files,**/native/pane-pointer,**/native/pane-grab,**/native/pane-pulse,**/native/*.exe}' },
     // The running app reports its version from its own package.json, so stamp the same number there.
     afterCopy: [({ buildPath }) => {
       const file = path.join(buildPath, 'package.json');
@@ -143,6 +153,20 @@ function sign(app) {
       fs.writeFileSync(path.join(buildPath, 'tools-catalog.json'), JSON.stringify(readCatalog(path.join(root, 'tools'))));
     }],
   });
+
+  if (WIN) {
+    const app = path.join(build, 'Pane'), setup = path.join(build, 'setup.exe');
+    fs.renameSync(appDir, app);
+    fs.rmSync(path.join(build, '.tmp'), { recursive: true, force: true });
+    // Pane speaks English, so Chromium's own words in 200 other languages (45 MB) stay out.
+    for (const f of fs.readdirSync(path.join(app, 'locales'))) if (!/^en-/.test(f)) fs.rmSync(path.join(app, 'locales', f));
+    Native.buildSetup(setup, version);
+    fs.copyFileSync(setup, path.join(app, 'Uninstall Pane.exe'));
+    execFileSync(setup, ['--pack', app, path.join(build, 'Pane-Setup.exe')], { stdio: 'inherit' });
+    fs.rmSync(setup);
+    console.log(`Built build/Pane and build/Pane-Setup.exe (version ${version}, ${Math.round(fs.statSync(path.join(build, 'Pane-Setup.exe')).size / 1048576)} MB)`);
+    return;
+  }
 
   fs.renameSync(path.join(appDir, 'Pane.app'), path.join(build, 'Pane.app'));
   fs.rmSync(path.join(build, '.tmp'), { recursive: true, force: true });

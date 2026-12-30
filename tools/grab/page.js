@@ -43,7 +43,7 @@ toolPage('grab', () => {
     const fresh = got.filter((p) => !S.grab.places.some((x) => x.path === p));
     if (got.length) saveGrab({ places: [...S.grab.places.map((x) => (got.includes(x.path) ? { ...x, on: true } : x)), ...fresh.map((path) => ({ path, on: true }))] });
   });
-  const base = (p) => p.split('/').filter(Boolean).pop() || p;
+  const base = (p) => p.split(Platform.isWin ? /[\\/]/ : '/').filter(Boolean).pop() || p;
   let placesKey = '';
   function renderPlaces() {
     const key = JSON.stringify(S.grab.places);

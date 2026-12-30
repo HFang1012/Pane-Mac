@@ -1,5 +1,6 @@
-# Builds Pane and publishes a GitHub release whenever a version tag (v1.2.3) is pushed.
-# The website's download button always points at the newest release, so it updates by itself.
+# Builds Pane for the Mac and for Windows and publishes a GitHub release whenever a version tag (v1.2.3) is pushed.
+# The website's download buttons always point at the newest release, so they update by themselves.
+# The two are built side by side, and a version only comes out once both are ready.
 #
 # Release a new version with:  npm run ship        (1.0.1 → 1.0.2)
 #                         or:  npm run ship:minor  (1.0.2 → 1.1.0)
@@ -20,20 +21,22 @@ on:
         default: macos-26
 
 permissions:
-  contents: write # to create the release and upload Pane.dmg
+  contents: write # to create the release and upload Pane.dmg and Pane-Setup.exe
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref_name }}-${{ github.event.inputs.runner || 'macos-26' }}
   cancel-in-progress: false
 
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
 jobs:
-  release:
+  mac:
+    name: Mac
     # Apple silicon, matching the Macs Pane is built for. A pushed tag builds on macos-26: since 1.5.40 GitHub has
     # often had no macos-15 Mac free, and the run gave up after 15 minutes without starting. To build on the
     # other one, run this by hand from the Actions tab and pick it.
     runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,22 +71,6 @@ jobs:
           echo "Built version $built for tag $TAG"
           [ "v$built" = "$TAG" ] || { echo "::error::Built $built but the tag is $TAG"; exit 1; }
 
-      # The notes are the commit titles since the last version that came out (a tag whose build failed never did).
-      # Pane shows them in its update prompt as the changelog.
-      - name: Write the changelog
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          out=" $(gh release list --limit 50 --exclude-drafts --json tagName -q '.[].tagName' | tr '\n' ' ') "
-          prev=""
-          for t in $(git tag --merged "$TAG^" --list 'v[0-9]*' --sort=-v:refname); do
-            case "$out" in *" $t "*) prev=$t; break ;; esac
-          done
-          range="${prev:+$prev..}$TAG"
-          git log --no-merges --format='- %s' "$range" | grep -v -E '^- (Release [0-9]|CI: )' > notes.md || true
-          [ -s notes.md ] || echo '- Small fixes and improvements' > notes.md
-          cat notes.md
-
       # Small updates: a patch from each of the last few releases to this one (about a megabyte instead of
       # the whole 100 MB+ disk image; see app-patch.js). Pane on any other version downloads Pane.dmg.
       # A patch that can't be made or doesn't rebuild this app exactly is just left out.
@@ -107,14 +94,124 @@ jobs:
           done
           ls -l build/patches
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: |
+            build/Pane.dmg
+            build/patches/*.patch
+          compression-level: 0
+          retention-days: 3
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24 # its npm knows the Visual Studio on this machine; 22's doesn't
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build Pane-Setup.exe
+        run: npm run package
+
+      - name: Check the version matches the tag
+        run: |
+          built=$(powershell -NoProfile -Command "(Get-Item build/Pane-Setup.exe).VersionInfo.ProductVersion" | tr -d '\r')
+          echo "Built version $built for tag $TAG"
+          [ "v$built" = "$TAG" ] || { echo "::error::Built $built but the tag is $TAG"; exit 1; }
+
+      - name: Install, update and remove it
+        run: node test/setup-win.js
+
+      # As on the Mac. Releases before 1.6 had no Windows version, so there's nothing to make a patch from.
+      - name: Make patches from earlier versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp build/Pane-Setup.exe out/
+          for old in $(gh release list --limit 20 --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' \
+                        | tr -d '\r' | grep -E '^v[0-9]+(\.[0-9]+)*$' | grep -vx "$TAG" | head -5); do
+            (
+              set -e
+              work=$(mktemp -d)
+              trap 'rm -rf "$work"' EXIT
+              gh release download "$old" --pattern Pane-Setup.exe --dir "$work"
+              "$work/Pane-Setup.exe" --extract "$(cygpath -w "$work/Pane")"
+              node scripts/make-patch.js "$work/Pane" build/Pane "out/Pane-win-${old#v}-to-${TAG#v}.patch"
+            ) || echo "::warning::No Windows patch from $old"
+          done
+          ls -l out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: out/
+          compression-level: 0
+          retention-days: 3
+
+  release:
+    name: Publish
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: in
+
+      # The Mac's files are in build/ and build/patches/ there; they all go in one folder here.
+      - name: Gather the files
+        run: |
+          mkdir out
+          find in -type f -exec mv {} out/ \;
+          ls -l out
+          [ -s out/Pane.dmg ] && [ -s out/Pane-Setup.exe ] || { echo "::error::Pane.dmg or Pane-Setup.exe is missing"; exit 1; }
+
+      # The notes are the commit titles since the last version that came out (a tag whose build failed never did).
+      # Pane shows them in its update prompt as the changelog.
+      - name: Write the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=" $(gh release list --limit 50 --exclude-drafts --json tagName -q '.[].tagName' | tr '\n' ' ') "
+          prev=""
+          for t in $(git tag --merged "$TAG^" --list 'v[0-9]*' --sort=-v:refname); do
+            case "$out" in *" $t "*) prev=$t; break ;; esac
+          done
+          range="${prev:+$prev..}$TAG"
+          git log --no-merges --format='- %s' "$range" | grep -v -E '^- (Release [0-9]|CI: )' > notes.md || true
+          [ -s notes.md ] || echo '- Small fixes and improvements' > notes.md
+          cat notes.md
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files="build/Pane.dmg $(ls build/patches/*.patch 2>/dev/null | tr '\n' ' ')"
+          files="out/Pane.dmg out/Pane-Setup.exe $(find out -name '*.patch' | tr '\n' ' ')"
           # What Pane's updater reads to find this version.
-          node scripts/update-info.js "$TAG" notes.md build/update.json $files
-          files="$files build/update.json"
+          node scripts/update-info.js "$TAG" notes.md update.json $files
+          files="$files update.json"
           if gh release view "$TAG" >/dev/null 2>&1; then
             # The release already exists (made by hand, or a re-run): replace its downloads.
             gh release upload "$TAG" $files --clobber

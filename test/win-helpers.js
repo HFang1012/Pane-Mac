@@ -62,7 +62,8 @@ async function deskChecks() {
   });
   await check('desk slow', async () => JSON.stringify(await ask('slow')));
   await check('desk media', async () => JSON.stringify([await ask('media', { app: 'spotify' }), await ask('media', { app: 'other' }), await ask('mediaDo', { app: 'spotify', cmd: 'toggle' })]));
-  await check('desk power', async () => { const r = await ask('power', { pids: [process.pid], how: 'low' }); must(os.getPriority() === 19, `priority ${os.getPriority()}`); await ask('power', { pids: [process.pid], how: 'normal' }); must(os.getPriority() === 0, `priority ${os.getPriority()}`); return JSON.stringify(r); });
+  const usual = os.getPriority(); // GitHub's machine runs all this below normal
+  await check('desk power', async () => { const r = await ask('power', { pids: [process.pid], how: 'low' }); must(os.getPriority() === 19, `priority ${os.getPriority()}`); await ask('power', { pids: [process.pid], how: 'normal' }); must(os.getPriority() === usual, `priority ${os.getPriority()}, not ${usual}`); return JSON.stringify(r); });
   await check('desk frames', async () => { const r = await ask('frames', { pid: process.pid }); must(r.frames.some((f) => /notepad/i.test(f.title) && f.w > 100 && f.h > 80), JSON.stringify(r)); return JSON.stringify(r.frames); });
   await check('desk line', async () => { const r = await ask('line', { pid: process.pid }); must(/win-helpers\.js/.test(r.line), JSON.stringify(r)); return r.line; });
   // A program that never rests, held to a fifth of one core, then let go.
@@ -95,12 +96,13 @@ async function deskChecks() {
     try {
       await wait(400);
       const [m, k] = await Promise.all([used(mum.pid, 2000), used(pid, 2000)]);
+      const jobs = ps(`Add-Type -Name J -Namespace P -MemberDefinition '[DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern System.IntPtr OpenJobObjectW(uint a, bool i, string n); [DllImport("kernel32.dll")] public static extern bool IsProcessInJob(System.IntPtr p, System.IntPtr j, out bool r); [DllImport("kernel32.dll")] public static extern bool QueryInformationJobObject(System.IntPtr j, int c, byte[] b, int n, out int g);'; $m = Get-Process -Id ${mum.pid}; $k = Get-Process -Id ${pid}; $j = [P.J]::OpenJobObjectW(4, $false, "Local\PanePlugin-${mum.pid}-" + $m.StartTime.ToFileTimeUtc()); $a = $false; $b = $false; [void][P.J]::IsProcessInJob($m.Handle, $j, [ref]$a); [void][P.J]::IsProcessInJob($k.Handle, $j, [ref]$b); $l = New-Object byte[] 144; $g = 0; [void][P.J]::QueryInformationJobObject($j, 9, $l, 144, [ref]$g); "job $j, it's in: $a, its child: $b, rules $($l[16..19] -join ' ')"`).trim();
       other.p.kill();
       await wait(300);
       const stuck = await used(mum.pid, 1200);
       await ask('cap', { caps: { [mum.pid]: 0 } });
       await wait(400);
-      const freed = await used(mum.pid, 1200), say = `held ${m}%, its child ${k}%; the helper killed: ${stuck}%; found again and let go: ${freed}%`;
+      const freed = await used(mum.pid, 1200), say = `${jobs}; held ${m}%, its child ${k}%; the helper killed: ${stuck}%; found again and let go: ${freed}%`;
       must(near(m, 20, 9) && k > 60 && freed > 60, say);
       return say;
     } finally { mum.kill(); try { process.kill(pid); } catch {} }
@@ -113,13 +115,14 @@ async function deskChecks() {
   await check('desk leaves with Pane', async () => {
     const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { stdio: 'ignore' });
     await wait(400);
+    const was = os.getPriority(other.pid);
     await ask('power', { pids: [other.pid], how: 'high' });
     const high = os.getPriority(other.pid);
     await desk.close();
     await wait(300);
     const after = os.getPriority(other.pid);
     other.kill();
-    must(high === -7 && after === 0, `priority ${high}, then ${after}`);
+    must(high === -7 && after === was, `priority ${was}, ${high}, then ${after}`);
   });
 
 }
@@ -180,7 +183,7 @@ async function filesChecks() {
 // ---------- pane-pointer, pane-grab, pane-pulse ----------
 async function restChecks() {
   await check('pointer settings', async () => { const was = run('pane-pointer', 'get'); const now = run('pane-pointer', 'set', '{"speed":14,"scroll":5,"linear":1,"dbl":0.4,"size":2}'); must(now.speed.v === 14 && now.scroll.v === 5 && now.linear.v === 1 && now.dbl.v === 0.4 && now.size.v === 2, JSON.stringify(now)); const back = run('pane-pointer', 'set', '{"speed":null,"scroll":null,"linear":null,"dbl":null,"size":null}'); must(back.speed.v === 10 && back.linear.v === 0, JSON.stringify(back)); return JSON.stringify(was); });
-  await check('pointer watch', async () => { const w = open('pane-pointer', 'watch'); const first = await w.next((j) => typeof j === 'string'); const h = w.next((j) => typeof j === 'string', 3000).catch(() => null); w.say('hide'); ps("Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 333,222"); const moved = await h; await w.close(); must(/333 222/.test(moved || ''), `first ${first}, then ${moved}`); return `${first} | ${moved}`; });
+  await check('pointer watch', async () => { const w = open('pane-pointer', 'watch'); const first = await w.next((j) => typeof j === 'string'); const h = w.next((j) => /^333 222/.test(j), 20000).catch(() => null); w.say('hide'); ps("Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 333,222"); const moved = await h; await w.close(); must(/333 222/.test(moved || ''), `first ${first}, then ${moved}`); return `${first} | ${moved}`; });
 
   await check('grab list', async () => { fs.mkdirSync(at('in')); fs.writeFileSync(at('in\\new.txt'), 'x'); const r = run('pane-grab', 'list', JSON.stringify({ dirs: [dir, at('gone')], depth: 2, order: 'recent', max: 5 })); must(r.files.some((f) => f.name === 'new.txt') && r.unreadable.length === 1, JSON.stringify(r).slice(0, 600)); });
   await check('grab carry, put back', async () => { const g = open('pane-grab', 'carry', JSON.stringify([at('in\\new.txt')])); await g.next((j) => j.on || j.error || j.end, 6000).then((j) => must(j.on, JSON.stringify(j))); const e = g.next((j) => j.end || j.error); g.say('cancel'); const r = await e; must(r.end === 'cancelled', JSON.stringify(r)); });

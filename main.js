@@ -26,6 +26,8 @@ if (process.env.PANE_USER_DATA) app.setPath('userData', process.env.PANE_USER_DA
 if (WIN) {
   app.setAppUserModelId('com.pane.app'); // so the taskbar button, notifications and shortcut are all one app
   // One Pane at a time: opening it again brings up the one that's running (a Mac does this by itself).
+  // --quit is how Pane's installer asks that one to close (native/win/Setup.cs).
+  if (process.argv.includes('--quit')) { app.requestSingleInstanceLock(); app.exit(0); }
   if (!process.env.PANE_USER_DATA && !app.requestSingleInstanceLock()) app.exit(0);
 }
 // Showing Windows' wording and keys on a Mac (PANE_AS=win32): the pages go by the browser's name for itself.
@@ -3336,7 +3338,7 @@ function buildMenu() {
 }
 
 // Windows: opening Pane again while it's running.
-app.on('second-instance', () => showSettings());
+app.on('second-instance', (_e, argv) => { if (argv.includes('--quit')) app.quit(); else showSettings(); });
 app.on('activate', () => {
   // Pane's Dock icon: a Tweak editor that was hidden comes back first, otherwise the settings window.
   const hidden = [...editors].filter((w) => !w.isDestroyed() && !w.isVisible());

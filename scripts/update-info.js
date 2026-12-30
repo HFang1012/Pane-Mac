@@ -3,12 +3,13 @@
 //   node scripts/update-info.js <tag> <notes.md> <out.json> <file>...
 // The files are the ones this release will carry. Earlier releases come from GitHub, through gh.
 const { execFileSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
 const [tag, notes, out, ...files] = process.argv.slice(2);
-if (!tag || !notes || !out || !files.some((f) => f.endsWith('.dmg'))) {
-  console.error('Usage: node scripts/update-info.js <tag> <notes.md> <out.json> <Pane.dmg> [patches...]');
+if (!tag || !notes || !out || !files.some((f) => f.endsWith('.dmg')) || !files.some((f) => path.basename(f) === 'Pane-Setup.exe')) {
+  console.error('Usage: node scripts/update-info.js <tag> <notes.md> <out.json> <Pane.dmg> <Pane-Setup.exe> [patches...]');
   process.exit(1);
 }
 const REPO = process.env.PANE_REPO || 'HFang1012/Pane-Mac';
@@ -19,6 +20,7 @@ const current = {
   assets: files.map((f) => ({
     name: path.basename(f),
     size: fs.statSync(f).size,
+    sha256: crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'),
     browser_download_url: `https://github.com/${REPO}/releases/download/${tag}/${path.basename(f)}`,
   })),
 };

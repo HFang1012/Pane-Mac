@@ -51,7 +51,7 @@ const csc = (refs, ...more) => (src, out) => {
     all.push(winmd());
   }
   return [path.join(NET, 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:winexe', '/platform:x64', '/unsafe', '/optimize+', '/nowarn:1701,1702,0169,0649,0414', '/utf8output',
-    ...all.map((r) => `/r:${r}`), `/win32manifest:${at('win/pane.manifest')}`, `/out:${out}`, at('win/Common.cs'), ...more.map(at), src]];
+    ...all.map((r) => `/r:${r}`), `/win32manifest:${at('win/pane.manifest')}`, `/out:${out}`, at('win/Common.cs'), ...more.map((m) => (m.startsWith('/') ? m : at(m))), src]];
 };
 const WPF = ['PresentationCore.dll', 'WindowsBase.dll', 'System.Xaml.dll'];
 const WIN = {
@@ -85,5 +85,16 @@ function build(opts) {
   return out;
 }
 
+// Pane-Setup.exe before Pane is put in it (see native/win/Setup.cs and scripts/package.js), with Pane's version on it.
+function buildSetup(out, version) {
+  const icon = path.join(root, 'assets', 'icon.ico'), info = `${out}.cs`, full = [...version.split('.'), '0', '0', '0'].slice(0, 4).join('.');
+  fs.writeFileSync(info, `[assembly: System.Reflection.AssemblyVersion("${full}")]\n[assembly: System.Reflection.AssemblyFileVersion("${full}")]\n[assembly: System.Reflection.AssemblyInformationalVersion("${version}")]\n`);
+  try {
+    const [cmd, args] = csc(['PresentationFramework.dll', ...WPF, 'System.IO.Compression.dll'], `/win32icon:${icon}`, `/resource:${icon},icon.ico`)(at('win/Setup.cs'), out);
+    execFileSync(cmd, [...args, info], { stdio: 'inherit' });
+  } finally { fs.rmSync(info, { force: true }); }
+  return out;
+}
+
 if (require.main === module) build({ force: process.argv.includes('--force') });
-module.exports = { build, buildOne };
+module.exports = { build, buildOne, buildSetup };

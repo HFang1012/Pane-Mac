@@ -25,6 +25,15 @@
 /* What's only for a Mac, or only for Windows (platform.js says which this is). */
 [data-os="win"] .mac, [data-os="mac"] .win { display: none !important; }
 
+/* A Mac's scroll bars only show while you scroll. Windows' are always there, so Pane draws its own: a thin rounded
+   thumb in the page's own ink, with nothing behind it. */
+html[data-os="win"] ::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+html[data-os="win"] ::-webkit-scrollbar-button, html[data-os="win"] ::-webkit-scrollbar-corner { display: none; background: transparent; }
+html[data-os="win"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-os="win"] ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: color-mix(in srgb, var(--ink) 24%, transparent) padding-box; }
+html[data-os="win"] ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink) 42%, transparent); }
+html[data-os="win"] ::-webkit-scrollbar-thumb:active { background-color: color-mix(in srgb, var(--ink) 58%, transparent); }
+
 /* Away's theme: warm oat paper, plum graphite, lilac with apricot. */
 [data-theme="away"] {
   --paper: #ECE6DD;

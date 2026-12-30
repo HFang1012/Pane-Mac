@@ -1,5 +1,6 @@
 # Checks Pane on Windows whenever something it's made of changes: builds the helpers and the key hook, asks each
-# helper real questions, then runs Pane itself and keeps pictures of its windows. A release is release.yml's job.
+# helper real questions, runs Pane itself and keeps pictures of its windows, and installs, updates and removes a
+# packaged one. windows-latest is Windows 11's insides and windows-2022 is Windows 10's. A release is release.yml's job.
 name: Windows
 
 on:
@@ -17,13 +18,14 @@ concurrency:
 
 jobs:
   helpers:
-    name: Helpers (${{ matrix.part }})
-    runs-on: windows-latest
+    name: Helpers (${{ matrix.part }}, ${{ matrix.on }})
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         part: [desk, files, rest]
+        on: [windows-latest, windows-2022]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,14 +38,18 @@ jobs:
         run: node test/win-helpers.js ${{ matrix.part }}
 
   app:
-    name: Pane itself
-    runs-on: windows-latest
+    name: Pane itself (${{ matrix.on }})
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-latest, windows-2022]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24 # its npm knows the Visual Studio on GitHub's newest Windows; 22's doesn't
           cache: npm
       - name: Install, and build the key hook
         run: npm ci
@@ -67,6 +73,38 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: success() || failure()
         with:
-          name: pictures
+          name: pictures-${{ matrix.on }}
           path: test/out
           retention-days: 7
+
+  installer:
+    name: Installer
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build reads its version from the newest tag
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Build Pane-Setup.exe
+        run: npm run package
+      - name: Install, update and remove it
+        run: node test/setup-win.js
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with:
+          name: pictures-setup
+          path: test/out
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with:
+          name: Pane-Setup
+          path: build/Pane-Setup.exe
+          retention-days: 7
+          compression-level: 0

@@ -14,6 +14,7 @@
   position: relative; display: grid; align-content: start; gap: 8px; height: 372px; margin: 14px -8px 0; padding: 0 8px 12px;
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; -webkit-app-region: no-drag;
 }
+[data-os="win"] .pu-list { scrollbar-width: auto; scrollbar-color: auto; } /* base.css draws it */
 .pu-list.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 .pu-empty { margin: 4px 0; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 .pu-prof { border-radius: 20px; background: var(--well); padding: 9px 12px 10px 9px; transition: background 200ms ease; }

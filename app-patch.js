@@ -3,6 +3,8 @@
 // 32-byte hash of app.asar into its framework). So instead of the whole 120 MB disk image, a release can
 // ship a patch from an earlier version: about a megabyte that turns that version's Pane.app into this one.
 //
+// Windows' Pane, a folder with Pane.exe in it, works the same way.
+//
 //   make(oldApp, newApp, outFile)   in the release workflow (scripts/make-patch.js)
 //   apply(patchFile, oldApp, out)   in the updater: rebuilds the new Pane.app at `out` from the installed one
 //

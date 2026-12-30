@@ -283,6 +283,8 @@
        past that the list scrolls, and the scroll stays in the menu rather than moving the page behind. */
     max-height: calc(100vh - 67px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   }
+  [data-os="win"] .switch-menu { scrollbar-width: auto; } /* base.css draws it */
+  html[data-os="win"] { scrollbar-gutter: stable; } /* the room for it is always there, so going between tools doesn't shift the page */
   .switch-menu.open { opacity: 1; scale: 1; pointer-events: auto; }
   .switch-menu .menu-title { margin: 4px 10px 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
   .tool-item {

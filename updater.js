@@ -7,9 +7,15 @@
 //      goes wrong) download the whole Pane.dmg and copy Pane.app out of it. Either way, check it's the
 //      version we expect and properly signed
 //   3. put it where this Pane.app is (or in /Applications, if Pane is running from the disk image) and reopen
+//
+// On Windows a running program can't be swapped, so Pane-Setup.exe does step 3 once Pane has quit (it's also what
+// installs Pane: native/win/Setup.cs). For a whole update that's the download itself, checked against the
+// fingerprint in update.json. For a small one (Pane-win-<this>-to-<new>.patch) the new Pane is rebuilt next to this
+// one here, and the copy of Setup that comes with Pane only puts it in place.
 const { app, net, BrowserWindow } = require('electron');
 const { execFile, spawn } = require('child_process');
 const fs = require('original-fs'); // plain fs treats app.asar as a folder, which breaks copying and removing apps
+const crypto = require('crypto');
 const os = require('os');
 const path = require('path');
 const AppPatch = require('./app-patch.js');
@@ -20,6 +26,9 @@ const REPO = 'HFang1012/Pane-Mac';
 const INFO = `https://github.com/${REPO}/releases/latest/download/update.json`;
 // Only asked if that file can't be read.
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
+const WIN = process.platform === 'win32';
+const WHOLE = WIN ? /^Pane-Setup\.exe$/ : /\.dmg$/; // the release's file with all of Pane in it
+const patchName = (from, to) => `Pane-${WIN ? 'win-' : ''}${from}-to-${to}.patch`;
 const FIRST_CHECK = 15 * 1000;
 const EVERY = 5 * 60 * 1000;
 
@@ -56,7 +65,9 @@ const run = (cmd, args) => new Promise((resolve, reject) =>
 // ---------- where the update goes ----------
 // The Pane.app this process is running from (…/Pane.app/Contents/MacOS/Pane).
 const bundlePath = () => path.resolve(app.getPath('exe'), '..', '..', '..');
-const canInstall = () => app.isPackaged && bundlePath().endsWith('.app');
+// On Windows, the folder Pane is installed in. One that wasn't installed (no uninstaller in it) isn't updated.
+const home = () => path.dirname(app.getPath('exe'));
+const canInstall = () => app.isPackaged && (WIN ? fs.existsSync(path.join(home(), 'Uninstall Pane.exe')) : bundlePath().endsWith('.app'));
 // Running from the disk image, or from the hidden read-only copy macOS makes of an app that was
 // never moved (App Translocation): the update goes to /Applications instead.
 function installTarget() {
@@ -120,7 +131,7 @@ async function check({ manual = false } = {}) {
     }
     const version = latest.tag_name.replace(/^v/, '');
     latestAssets = latest.assets || [];
-    latestAsset = latestAssets.find((a) => a.name.endsWith('.dmg')) || null;
+    latestAsset = latestAssets.find((a) => WHOLE.test(a.name)) || null;
     // Pops up by itself once per version, unless skipped; the update button in the corner always offers it.
     const seen = was.version === version;
     const popUp = manual || (!seen && store.get().skipped !== version);
@@ -218,6 +229,39 @@ async function prepare(asset, version, patch = null) {
   }
 }
 
+// ---------- Windows: getting it ready ----------
+// The fingerprint GitHub or update.json gives a file.
+const fingerprint = (asset) => asset.sha256 || (/^sha256:([0-9a-f]{64})$/.exec(asset.digest || '') || [])[1];
+const sha256 = (file) => new Promise((resolve, reject) => {
+  const h = crypto.createHash('sha256');
+  fs.createReadStream(file).on('error', reject).on('data', (b) => h.update(b)).on('end', () => resolve(h.digest('hex')));
+});
+// Returns the Setup to run once Pane has quit, and what to tell it. It deletes itself afterwards.
+async function prepareWin(asset, version, patch = null, dir = home()) {
+  const setup = path.join(os.tmpdir(), `Pane-Setup-${version}-${Date.now()}.exe`);
+  if (patch) {
+    const file = `${setup}.patch`, staged = `${dir}.new`;
+    try {
+      await download(patch.browser_download_url, patch.size, file);
+      fs.rmSync(staged, { recursive: true, force: true });
+      const made = AppPatch.apply(file, dir, staged);
+      if (made.to !== version) throw new Error(`it makes version ${made.to}`);
+      fs.copyFileSync(path.join(staged, 'Uninstall Pane.exe'), setup);
+      return { setup, args: ['--swap'] };
+    } catch (err) {
+      console.warn('Small update failed, downloading the whole app instead:', err.message);
+      try { fs.rmSync(staged, { recursive: true, force: true }); } catch {} // Setup clears it too
+      progress(0);
+    } finally { fs.rmSync(file, { force: true }); }
+  }
+  try {
+    await download(asset.browser_download_url, asset.size, setup);
+    const want = fingerprint(asset);
+    if (!want || (await sha256(setup)) !== want) throw new Error('The download was damaged. Try again.');
+    return { setup, args: ['--update'] };
+  } catch (err) { fs.rmSync(setup, { force: true }); throw err; }
+}
+
 // Puts the new app in place. The old one is set aside first and comes back if anything fails,
 // so Pane is never left missing.
 const SWAP = `
@@ -261,13 +305,17 @@ function reopenAfterExit({ work, target, pid, openIt = true }) {
 
 async function install() {
   if (state.status !== 'available' && state.status !== 'error') return;
-  if (!latestAsset) { await check({ manual: true }); if (!latestAsset) return; }
+  if (!latestAsset) {
+    await check({ manual: true });
+    if (!latestAsset) { if (WIN && state.version) set({ status: 'error', error: `Pane ${state.version} isn’t out for Windows yet. Try again in a little while.`, open: true }); return; }
+  }
   if (!canInstall()) { set({ status: 'error', error: 'Updates install from the Pane app, not a development build.', open: true }); return; }
+  if (WIN) { await installWin(); return; }
   let ready;
   const target = installTarget();
   try {
     set({ status: 'downloading', progress: 0, error: '', open: true });
-    const patch = latestAssets.find((a) => a.name === `Pane-${currentVersion()}-to-${state.version}.patch`) || null;
+    const patch = latestAssets.find((a) => a.name === patchName(currentVersion(), state.version)) || null;
     ready = await prepare(latestAsset, state.version, patch);
     set({ status: 'installing' });
     progress(2); // the Dock's bar spins while it's put in place
@@ -285,6 +333,26 @@ async function install() {
   app.quit();
 }
 
+async function installWin() {
+  try {
+    set({ status: 'downloading', progress: 0, error: '', open: true });
+    const patch = latestAssets.find((a) => a.name === patchName(currentVersion(), state.version)) || null;
+    const { setup, args } = await prepareWin(latestAsset, state.version, patch);
+    set({ status: 'installing' });
+    progress(2);
+    // It waits for this Pane to go, shows a small card while it works, and opens the new one.
+    const child = spawn(setup, [...args, String(process.pid)], { detached: true, stdio: 'ignore', cwd: os.tmpdir() });
+    await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+    child.unref();
+  } catch (err) {
+    progress(-1);
+    set({ status: 'error', error: `The update didn't finish. ${err.message}` });
+    return;
+  }
+  progress(-1);
+  app.quit();
+}
+
 // ---------- wiring ----------
 function start(opts = {}) {
   if (opts.store) store = opts.store;
@@ -296,4 +364,4 @@ function start(opts = {}) {
   timer = setInterval(() => check(), EVERY);
 }
 
-module.exports = { start, check, get, install, later, skip, open, newer, changelog, _test: { fetchReleases, prepare, swapIn, reopenAfterExit } };
+module.exports = { start, check, get, install, later, skip, open, newer, changelog, _test: { fetchReleases, prepare, prepareWin, swapIn, reopenAfterExit } };

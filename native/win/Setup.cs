@@ -230,19 +230,20 @@ namespace PaneApp {
       Drop(Old); Drop(New);
       if (!Soon(delegate { if (Directory.Exists(Home)) Directory.Delete(Home, true); }, 12)) throw new Exception("Something is holding on to Pane's files. Close anything using them and try again.");
     }
-    /// <summary>This program can't delete the folder it's running from, so a copy in the temporary folder does.</summary>
+    /// <summary>This program can't delete the folder it's running from, so a copy in the temporary folder does, once this one has ended.</summary>
     public static bool FromCopy(string[] args) {
       string me = Pack.Me;
       if (!me.StartsWith(Home + "\\", StringComparison.OrdinalIgnoreCase)) return false;
       string copy = Path.Combine(Path.GetTempPath(), "Pane-Setup-" + Process.GetCurrentProcess().Id + ".exe");
       File.Copy(me, copy, true);
-      using (var p = Process.Start(new ProcessStartInfo(copy, string.Join(" ", args)) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() })) if (args.Contains("--quiet")) p.WaitForExit();
+      Process.Start(new ProcessStartInfo(copy, string.Join(" ", args) + " --after " + Process.GetCurrentProcess().Id) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() }).Dispose();
       return true;
     }
-    /// <summary>The copy goes too, a moment after it ends.</summary>
+    /// <summary>The copy goes too, a moment after it ends. So does the one the updater downloads (updater.js). Both go by
+    /// name: the temporary folder's own path can come in a short form ("RUNNER~1") that doesn't match this one's.</summary>
     public static void Tidy() {
       string me = Pack.Me;
-      if (!Path.GetFileName(me).StartsWith("Pane-Setup-") || !me.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase)) return;
+      if (!Path.GetFileName(me).StartsWith("Pane-Setup-")) return;
       Try(delegate { Process.Start(new ProcessStartInfo("cmd.exe", "/d /c ping -n 4 127.0.0.1 >nul & del /q \"" + me + "\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() }); });
     }
   }
@@ -541,6 +542,7 @@ namespace PaneApp {
         if ((i = Array.IndexOf(a, "--pictures")) >= 0) { Card.Pictures(a[i + 1]); return 0; }
         bool remove = a.Contains("--uninstall") || Path.GetFileName(Pack.Me).Equals("Uninstall Pane.exe", StringComparison.OrdinalIgnoreCase);
         if (remove && Work.FromCopy(a.Contains("--uninstall") ? a : a.Concat(new[] { "--uninstall" }).ToArray())) return 0;
+        if (a.Contains("--after")) Work.WaitFor(After(a, "--after"));
         // One at a time: opened twice, the second leaves it to the first.
         var one = new Mutex(false, "Local\\Pane-Setup");
         try { if (!one.WaitOne(quiet || a.Contains("--update") || a.Contains("--swap") ? 120000 : 0)) return 2; } catch (AbandonedMutexException) { }

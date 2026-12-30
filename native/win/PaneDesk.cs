@@ -241,7 +241,7 @@ namespace PaneApp {
             bool there = Marshal.GetLastWin32Error() == 183;
             if (job == IntPtr.Zero) continue;
             if (!there) {
-              var rules = new byte[144]; rules[17] = 0x10; // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: what it starts isn't in the job
+              var rules = new byte[144]; rules[17] = 0x18; // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: what it starts isn't in the job, or may leave it
               if (pct <= 0 || !SetInformationJobObject(job, 9, rules, rules.Length) || !AssignProcessToJobObject(job, p)) { Win.CloseHandle(job); if (pct <= 0) n++; continue; }
               IntPtr hold; DuplicateHandle(GetCurrentProcess(), job, p, out hold, 0, false, 2);
             }

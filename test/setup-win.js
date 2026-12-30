@@ -97,12 +97,15 @@ async function check(name, fn) {
   });
   server.close();
   await check('closes when asked', async () => { spawnSync(exe, ['--quit'], { env, timeout: 15000 }); await until(() => !panes().length, `Pane to close; still ${panes()}`, 10000); });
+  // "Uninstall Pane" hands over to a copy of itself and ends, so its folder can go.
+  const gone = async () => { await until(() => !fs.existsSync(home), 'its folder to go', 40000); await wait(500); };
   await check('uninstalls', async () => {
     spawn(exe, [], { env, detached: true, stdio: 'ignore' }).unref(); await until(main, 'Pane'); await wait(2500);
-    run(un, '--uninstall', '--quiet');
-    must(!fs.existsSync(home), `left ${fs.existsSync(home) && fs.readdirSync(home)}`); must(!fs.existsSync(link), 'left its shortcut'); must(!reg('DisplayName'), 'still listed'); must(!panes().length, 'still running'); must(fs.existsSync(data), 'took the settings too');
+    run(un, '--uninstall', '--quiet'); await gone();
+    must(!fs.existsSync(link), 'left its shortcut'); must(!reg('DisplayName'), 'still listed'); must(!panes().length, 'still running'); must(fs.existsSync(data), 'took the settings too');
   });
-  await check('takes the settings when told to', () => { fs.writeFileSync(path.join(data, 'settings.json'), '{}'); run(setup, '--quiet'); run(un, '--uninstall', '--quiet', '--everything'); must(!fs.existsSync(data) && !fs.existsSync(home), 'still there'); });
+  await check('takes the settings when told to', async () => { fs.writeFileSync(path.join(data, 'settings.json'), '{}'); run(setup, '--quiet'); run(un, '--uninstall', '--quiet', '--everything'); await gone(); must(!fs.existsSync(data), 'the settings are still there'); });
+  await check('leaves nothing behind', () => until(() => !fs.readdirSync(os.tmpdir()).some((n) => /^Pane-Setup-/.test(n)), 'the copies to go'));
   const log = path.join(os.tmpdir(), 'Pane-Setup.log');
   if (fs.existsSync(log)) console.log(`--- Pane-Setup.log\n${fs.readFileSync(log, 'utf8')}`);
   console.log(bad ? `${bad} failed` : 'All good');

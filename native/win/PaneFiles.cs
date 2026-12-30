@@ -563,7 +563,11 @@ namespace PaneApp {
     }
 
     static async Task<BitmapSource> Picture(Windows.Graphics.Imaging.ImageStream st) {
-      using (st) { var ms = new MemoryStream(); await st.AsStreamForRead().CopyToAsync(ms); ms.Position = 0; return BitmapDecoder.Create(ms, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0]; }
+      using (st) {
+        var ms = new MemoryStream(); st.Seek(0); await st.AsStreamForRead().CopyToAsync(ms); ms.Position = 0;
+        try { return BitmapDecoder.Create(ms, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0]; }
+        catch (NotSupportedException) { throw new NotSupportedException("Windows gave " + ms.Length + " bytes of " + st.ContentType + " for a frame of the video."); }
+      }
     }
     static async Task<MediaComposition> Whole(StorageFile file) { var comp = new MediaComposition(); comp.Clips.Add(await MediaClip.CreateFromFileAsync(file)); return comp; }
     public static async Task Frame(string input, double at, string output) {
@@ -596,7 +600,12 @@ namespace PaneApp {
           for (int j = at; j < Math.Min(count, at + 12); j++) times.Add(TimeSpan.FromSeconds(Math.Min(end, s + j / fps)));
           var shots = await comp.GetThumbnailsAsync(times, tw, th, VideoFramePrecision.NearestFrame);
           for (int j = 0; j < shots.Count; j++) {
-            BitmapSource b = await Picture(shots[j]);
+            BitmapSource b = null;
+            // Asked for many at once, Windows now and then leaves one empty. Asked again for just that one, it's there.
+            for (int go = 0; b == null; go++) {
+              try { b = await Picture(go == 0 ? shots[j] : await comp.GetThumbnailAsync(times[j], tw, th, VideoFramePrecision.NearestFrame)); }
+              catch (NotSupportedException) { if (go == 3) throw; }
+            }
             if (b.PixelWidth != tw || b.PixelHeight != th) b = new TransformedBitmap(b, new ScaleTransform((double)tw / b.PixelWidth, (double)th / b.PixelHeight));
             if (x != 0 || y != 0 || w != b.PixelWidth || h != b.PixelHeight) b = new CroppedBitmap(b, new Int32Rect(x, y, Math.Min(w, b.PixelWidth - x), Math.Min(h, b.PixelHeight - y)));
             if (!m.IsIdentity) b = new TransformedBitmap(b, new MatrixTransform(m));

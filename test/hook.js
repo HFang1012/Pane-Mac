@@ -4,7 +4,7 @@ const { uIOhook, UiohookKey: K } = require('uiohook-napi');
 const { execFileSync } = require('child_process');
 if (process.platform !== 'win32') { console.log('Windows only.'); process.exit(0); }
 const heard = [];
-for (const type of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel']) uIOhook.on(type, (e) => heard.push({ type, ...e }));
+for (const type of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel']) uIOhook.on(type, (e) => heard.push({ ...e, type }));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const must = (ok, why) => { if (!ok) throw new Error(`${why}; heard ${JSON.stringify(heard)}`); };
 // user32 itself, for what the hook's own keyTap can't press: scan codes, the mouse.

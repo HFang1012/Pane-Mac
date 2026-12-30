@@ -49,7 +49,12 @@ const tests = {
     if (mac) {
       assert(/No errors/.test(sh('/usr/bin/unzip', '-t', at('z.zip'))));
       sh('/usr/bin/ditto', '-x', '-k', at('z.zip'), at('back'));
-    } else sh('powershell', '-NoProfile', '-Command', `Expand-Archive -LiteralPath '${at('z.zip')}' -DestinationPath '${at('back')}'`);
+    } else {
+      // Explorer lists it, and .NET unpacks it.
+      const seen = sh('powershell', '-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject Shell.Application).NameSpace('${fs.realpathSync.native(at('z.zip'))}').Items() | ForEach-Object { Split-Path -Leaf $_.Path }`).split(/\r?\n/).filter(Boolean);
+      assert.deepEqual(seen.map((n) => n.normalize('NFC')).sort(), ['inner', 'naïve 日本.txt', 'zero']);
+      sh('powershell', '-NoProfile', '-Command', `Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory('${at('z.zip')}', '${at('back')}')`);
+    }
     assert.deepEqual(fs.readdirSync(at('back')).map((n) => n.normalize('NFC')).sort(), ['inner', 'naïve 日本.txt', 'zero']);
     assert.equal(fs.readFileSync(path.join(at('back'), 'naïve 日本.txt'), 'utf8'), 'hello');
     assert(fs.readFileSync(path.join(at('back'), 'inner', 'big.bin')).equals(big));

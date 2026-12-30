@@ -25,7 +25,6 @@ using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Windows.Media.Editing;
-using Windows.Media.Effects;
 using Windows.Media.MediaProperties;
 using Windows.Media.Transcoding;
 using Windows.Storage;
@@ -102,11 +101,17 @@ namespace PaneApp {
   // ---------- hover: the file under the pointer ----------
   static class Hover {
     [ComImport, Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39")] class ShellWindowsClass { }
-    [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
-    interface IShellWindows {
-      [DispId(0x60020000)] int Count { get; }
-      [DispId(0)] [return: MarshalAs(UnmanagedType.IDispatch)] object Item([MarshalAs(UnmanagedType.Struct)] object i);
-      [DispId(0x60020007)] [return: MarshalAs(UnmanagedType.IDispatch)] object FindWindowSW([In] ref object loc, [In] ref object root, int cls, out int hwnd, int opts);
+    [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    interface IShellWindows { // in the order Windows keeps them; only Count, Item and FindWindowSW are used
+      int Count { get; }
+      [return: MarshalAs(UnmanagedType.IDispatch)] object Item([MarshalAs(UnmanagedType.Struct)] object i);
+      [return: MarshalAs(UnmanagedType.IUnknown)] object NewEnum();
+      void Register([MarshalAs(UnmanagedType.IDispatch)] object d, int hwnd, int cls, out int cookie);
+      void RegisterPending(int thread, [In] ref object loc, [In] ref object root, int cls, out int cookie);
+      void Revoke(int cookie);
+      void OnNavigate(int cookie, [In] ref object loc);
+      void OnActivated(int cookie, short on);
+      [return: MarshalAs(UnmanagedType.IDispatch)] object FindWindowSW([In] ref object loc, [In] ref object root, int cls, out int hwnd, int opts);
     }
     [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IServiceProvider { [PreserveSig] int QueryService(ref Guid sid, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
@@ -255,7 +260,8 @@ namespace PaneApp {
       RECT vr; Win.GetWindowRect(view, out vr);
       var clip = new Rect(vr.l, vr.t, Math.Max(0, vr.W), Math.Max(0, vr.H));
       AutomationElementCollection found;
-      using (ask.Activate()) found = AutomationElement.FromHandle(view).FindAll(TreeScope.Descendants, rows);
+      var root = AutomationElement.FromHandle(view); // before asking for bare facts only: this one has to stay a live thing to ask
+      using (ask.Activate()) found = root.FindAll(TreeScope.Descendants, rows);
       foreach (AutomationElement e in found) {
         Rect r = e.Cached.BoundingRectangle;
         List<int> l;
@@ -355,8 +361,10 @@ namespace PaneApp {
   // ---------- wifi: Plugin's "join a network" ----------
   static class Wifi {
     public static async Task Run(string what) {
-      var access = await Windows.Devices.WiFi.WiFiAdapter.RequestAccessAsync();
-      bool named = access == Windows.Devices.WiFi.WiFiAccessStatus.Allowed; // Windows 11 asks for Location first, like a Mac
+      // With nobody signed in to say yes, Windows can leave this question open for good.
+      var asked = Windows.Devices.WiFi.WiFiAdapter.RequestAccessAsync().AsTask();
+      await Task.WhenAny(asked, Task.Delay(6000));
+      bool named = asked.IsCompleted && asked.Result == Windows.Devices.WiFi.WiFiAccessStatus.Allowed; // Windows 11 asks for Location first, like a Mac
       var ifs = new List<object>(); var nets = new List<object>(); var seen = new HashSet<string>();
       var all = named ? (await Windows.Devices.WiFi.WiFiAdapter.FindAllAdaptersAsync()).ToList() : new List<Windows.Devices.WiFi.WiFiAdapter>();
       if (what == "join") {
@@ -490,37 +498,28 @@ namespace PaneApp {
         ow *= k; oh *= k;
       }
       uint rw = Even(ow), rh = Even(oh);
-      var clip = await MediaClip.CreateFromFileAsync(file);
-      clip.TrimTimeFromStart = TimeSpan.FromSeconds(s);
-      if (e < i.Duration - 0.01) clip.TrimTimeFromEnd = TimeSpan.FromSeconds(Math.Max(0, clip.OriginalDuration.TotalSeconds - e));
-      clip.Volume = mute ? 0 : Math.Max(0, Math.Min(1, vol));
-      if (cropped || turn != 0 || rw != (uint)W || rh != (uint)H) {
-        // Crop and turn, then flip: two steps, so a flip is always of what you see.
-        bool across = turn % 180 != 0;
-        clip.VideoEffectDefinitions.Add(new VideoTransformEffectDefinition {
-          CropRectangle = new Windows.Foundation.Rect(cx, cy, cw, ch), Rotation = (MediaRotation)(turn / 90), OutputSize = new Windows.Foundation.Size(rw, rh), ProcessingAlgorithm = MediaVideoProcessingAlgorithm.MrfCrf444,
-        });
-      }
-      if (fh && fv) clip.VideoEffectDefinitions.Add(new VideoTransformEffectDefinition { Rotation = MediaRotation.Clockwise180Degrees });
-      else if (fh || fv) clip.VideoEffectDefinitions.Add(new VideoTransformEffectDefinition { Mirror = fh ? MediaMirroringOptions.Horizontal : MediaMirroringOptions.Vertical });
-      var comp = new MediaComposition();
-      comp.Clips.Add(clip);
-      var p = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p);
-      p.Video.Width = rw; p.Video.Height = rh;
+      if (rw < 48 || rh < 48) throw new Stop("That’s too small for a video. Make the crop bigger.");
       uint fps = (uint)Math.Max(1, Math.Round(i.Fps));
-      p.Video.FrameRate.Numerator = fps; p.Video.FrameRate.Denominator = 1;
-      p.Video.PixelAspectRatio.Numerator = 1; p.Video.PixelAspectRatio.Denominator = 1;
       double bits = squeezed ? Math.Max(300000, (double)rw * rh * fps * (0.025 + 0.2 * q)) : Math.Max(2000000, (double)rw * rh * fps * 0.2);
       if (squeezed && i.VRate > 0) bits = Math.Min(bits, Math.Max(300000, i.VRate * 0.95));
-      p.Video.Bitrate = (uint)Math.Min(bits, 100000000);
-      if (mute || !i.Audio) p.Audio = null;
-      else {
-        uint ar = squeezed ? AudioRate(q) : 192000;
-        if (squeezed && i.ARate > 64000) ar = Math.Min(ar, (uint)Math.Max(64000, Math.Floor(i.ARate / 32000) * 32000));
-        p.Audio = AudioEncodingProperties.CreateAac(i.Rate == 48000 ? 48000u : 44100u, 2, Aac(ar));
+      uint ar = squeezed ? AudioRate(q) : 192000;
+      if (squeezed && i.ARate > 64000) ar = Math.Min(ar, (uint)Math.Max(64000, Math.Floor(i.ARate / 32000) * 32000));
+      Pcm sound = null;
+      if (!mute && i.Audio) {
+        // The sound first, as plain samples: trimmed, at its volume, and at a speed the AAC encoder takes.
+        string wav = Temp("wav");
+        try {
+          var w = MediaEncodingProfile.CreateWav(AudioEncodingQuality.High);
+          w.Audio = AudioEncodingProperties.CreatePcm(i.Rate == 48000 ? 48000u : 44100u, i.Channels == 1 ? 1u : 2u, 16);
+          await Convert(file, wav, w, s, e < i.Duration - 0.01 ? e : 0, 0, 0);
+          sound = Pcm.Read(wav);
+          if (vol < 0.999) sound.Gain(Math.Max(0, vol));
+        } finally { try { File.Delete(wav); } catch { } }
       }
-      var why = await comp.RenderToFileAsync(await Fresh(output), MediaTrimmingPreference.Precise, p).AsTask(Report(0, 1));
-      if (why != TranscodeFailureReason.None) throw new Stop("Windows couldn't save this video (" + why + ").");
+      var shape = new Shape { W = i.W, H = i.H, Upright = i.Turn, Turn = turn, Cx = cx, Cy = cy, Cw = cw, Ch = ch, FlipH = fh, FlipV = fv, OutW = (int)rw, OutH = (int)rh };
+      // The graphics card's encoder is many times faster. Where it won't take a size or a speed, Windows' own does.
+      try { Movie.Save(input, output, shape, s, e, (int)fps, (uint)Math.Min(bits, 100000000), sound, Aac(ar), true); }
+      catch (COMException) { File.Delete(output); Movie.Save(input, output, shape, s, e, (int)fps, (uint)Math.Min(bits, 100000000), sound, Aac(ar), false); }
       Brand(output, format);
     }
     // The AAC encoder takes four speeds only.

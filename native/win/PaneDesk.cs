@@ -4,6 +4,7 @@
 // One JSON line in, { id, op, … }, and one line out, { id, … } or { id, error }. It ends when Pane does.
 //   front                 the app in front: { pid, exe, name, hwnd, title }
 //   activate { hwnd }     brings a window forward
+//   polite { hwnd }       says a window that covers the screen isn't a full-screen game, so notifications still show
 //   mask                  a key that does nothing, so letting go of Alt or Win doesn't open a menu or Start
 //   apps                  apps with a window, and ones by the clock: [{ pid, exe, name, title, hwnd, kind }]
 //   close { pid }         asks an app's windows to close, like clicking their X
@@ -60,6 +61,7 @@ namespace PaneApp {
       switch (op) {
         case "front": return Front(Win.GetForegroundWindow());
         case "activate": return new Obj("ok", Win.Activate(new IntPtr((long)Json.N(q, "hwnd"))));
+        case "polite": return new Obj("ok", SetPropW(new IntPtr((long)Json.N(q, "hwnd")), "NonRudeHWND", new IntPtr(1)));
         case "apps": return new Obj("apps", Apps());
         case "close": return new Obj("n", Close((uint)Json.N(q, "pid")));
         case "stats": return Stats.Look();
@@ -76,6 +78,7 @@ namespace PaneApp {
         default: throw new Exception("pane-desk doesn't know " + op);
       }
     }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetPropW(IntPtr h, string name, IntPtr v);
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern bool PlaySoundW(string name, IntPtr m, uint f);
 
     // ---------- apps ----------

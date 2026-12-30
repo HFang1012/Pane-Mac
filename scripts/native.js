@@ -40,7 +40,7 @@ const facade = (name) => { // System.Runtime and friends, which Windows' own typ
   const dir = path.join(NET, 'assembly', 'GAC_MSIL', name);
   return fs.existsSync(dir) ? path.join(dir, fs.readdirSync(dir)[0], `${name}.dll`) : `${name}.dll`;
 };
-const csc = (refs) => (src, out) => {
+const csc = (refs, ...more) => (src, out) => {
   const all = [...new Set(['System.dll', 'System.Core.dll', 'System.Web.Extensions.dll', 'Microsoft.CSharp.dll', ...refs])].map((r) => {
     if (r === 'WINRT') return null;
     const wpf = path.join(NET, 'Framework64', 'v4.0.30319', 'WPF', r);
@@ -50,13 +50,13 @@ const csc = (refs) => (src, out) => {
     all.push('System.Runtime.WindowsRuntime.dll', ...['System.Runtime', 'System.Threading.Tasks', 'System.IO', 'System.Collections', 'System.Runtime.InteropServices.WindowsRuntime'].map(facade));
     all.push(winmd());
   }
-  return [path.join(NET, 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/nowarn:1701,1702,0169,0649,0414', '/utf8output',
-    ...all.map((r) => `/r:${r}`), `/win32manifest:${at('win/pane.manifest')}`, `/out:${out}`, at('win/Common.cs'), src]];
+  return [path.join(NET, 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:winexe', '/platform:x64', '/unsafe', '/optimize+', '/nowarn:1701,1702,0169,0649,0414', '/utf8output',
+    ...all.map((r) => `/r:${r}`), `/win32manifest:${at('win/pane.manifest')}`, `/out:${out}`, at('win/Common.cs'), ...more.map(at), src]];
 };
 const WPF = ['PresentationCore.dll', 'WindowsBase.dll', 'System.Xaml.dll'];
 const WIN = {
   'pane-desk': { src: at('win/PaneDesk.cs'), make: csc(['WINRT', 'System.Management.dll']) },
-  'pane-files': { src: at('win/PaneFiles.cs'), make: csc(['WINRT', ...WPF, 'UIAutomationClient.dll', 'UIAutomationTypes.dll']) },
+  'pane-files': { src: at('win/PaneFiles.cs'), also: at('win/Movie.cs'), make: csc(['WINRT', ...WPF, 'UIAutomationClient.dll', 'UIAutomationTypes.dll'], 'win/Movie.cs') },
   'pane-pointer': { src: at('win/PanePointer.cs'), make: csc([]) },
   'pane-grab': { src: at('win/PaneGrab.cs'), make: csc(['System.Windows.Forms.dll', 'System.Drawing.dll']) },
   'pane-pulse': { src: at('win/PanePulse.cs'), make: csc([]) },
@@ -65,8 +65,8 @@ const HELPERS = process.platform === 'win32' ? WIN : MAC;
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
 function buildOne(name, { force = false, quiet = false } = {}) {
-  const { src, make } = HELPERS[name], out = at(name + EXE);
-  const from = EXE ? [src, at('win/Common.cs')] : [src];
+  const { src, also, make } = HELPERS[name], out = at(name + EXE);
+  const from = EXE ? [src, at('win/Common.cs'), ...(also ? [also] : [])] : [src];
   const fresh = fs.existsSync(out) && from.every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
   if (fresh && !force) return out;
   // Built beside its place and moved in, so a helper that's running isn't written over.

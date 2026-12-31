@@ -7,24 +7,29 @@ let app = NSApplication.shared, D = CGDisplayBounds(CGMainDisplayID()), args = C
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil else { print("Only on GitHub's Macs."); exit(0) }
 typealias B = NSWindow.CollectionBehavior
 let all: B = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-struct Kind { var name: String, level = 3000, traits: B = all, picture = false, space: Int32? = nil, opaque = false }
+struct Kind { var name: String, level = 3000, traits: B = all, picture = false, space: Int32? = nil, opaque = false, other = false }
 let kinds = [
-  Kind(name: "as Hide's, with a picture over it", picture: true), Kind(name: "as Hide's, on its own"), Kind(name: "at 998", level: 998), Kind(name: "as high as it goes", level: 2147483628),
-  Kind(name: "not stationary", traits: [.canJoinAllSpaces, .fullScreenAuxiliary]), Kind(name: "every Space, nothing else", traits: [.canJoinAllSpaces]), Kind(name: "stationary, every Space", traits: [.canJoinAllSpaces, .stationary]),
-  Kind(name: "opaque", opaque: true), Kind(name: "a Space of its own, 1", space: 1), Kind(name: "a Space of its own, 100", space: 100), Kind(name: "a Space of its own, 100, with a picture", picture: true, space: 100),
+  Kind(name: "as Hide's, on its own"), Kind(name: "a Space of its own, 100", space: 100), Kind(name: "a Space of its own, 100, with a picture", picture: true, space: 100),
+  Kind(name: "another program's window, lifted there", space: 100, other: true), Kind(name: "another program's, not lifted", other: true),
 ]
 func area(_ i: Int) -> CGRect { CGRect(x: 40 + CGFloat(i % 4) * 230, y: 120 + CGFloat(i / 4) * 150, width: 200, height: 120) } // from the top left
 
+if args.last == "other" { // a window of another program's, as Pane's drawing layer is to Hide's helper. It says its number, over a cover of the third kind too
+  app.setActivationPolicy(.accessory); var keep: [NSWindow] = []
+  for r in [area(3), area(4), area(2).insetBy(dx: 60, dy: 30)] { let w = NSPanel(contentRect: NSRect(x: r.minX, y: D.height - r.maxY, width: r.width, height: r.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    w.isOpaque = false; w.backgroundColor = .systemBlue; w.ignoresMouseEvents = true; w.hidesOnDeactivate = false; w.level = NSWindow.Level(rawValue: 3010); w.collectionBehavior = all; w.orderFrontRegardless(); keep.append(w); print(w.windowNumber) }
+  app.run()
+}
 if args.last == "covers" { // the covers' own process
   app.setActivationPolicy(.accessory)
   let sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
   func f<T>(_ n: String, _ t: T.Type) -> T { unsafeBitCast(dlsym(sky, n)!, to: t) }
   let conn = f("SLSMainConnectionID", (@convention(c) () -> Int32).self)()
-  func ownSpace(_ level: Int32, _ w: [NSWindow]) {
+  func ownSpace(_ level: Int32, _ w: [Int]) {
     let s = f("SLSSpaceCreate", (@convention(c) (Int32, Int32, CFDictionary?) -> Int32).self)(conn, 1, nil)
     _ = f("SLSSpaceSetAbsoluteLevel", (@convention(c) (Int32, Int32, Int32) -> Int32).self)(conn, s, level)
     _ = f("SLSShowSpaces", (@convention(c) (Int32, CFArray) -> Int32).self)(conn, [s] as CFArray)
-    _ = f("SLSSpaceAddWindowsAndRemoveFromSpaces", (@convention(c) (Int32, Int32, CFArray, Int32) -> Int32).self)(conn, s, w.map { $0.windowNumber } as CFArray, 7)
+    print("  lifted \(w) to \(level): ", f("SLSSpaceAddWindowsAndRemoveFromSpaces", (@convention(c) (Int32, Int32, CFArray, Int32) -> Int32).self)(conn, s, w as CFArray, 7))
   }
   var keep: [NSWindow] = []
   func panel(_ r: CGRect, _ k: Kind, _ c: NSColor, _ up: Int) -> NSPanel {
@@ -32,11 +37,15 @@ if args.last == "covers" { // the covers' own process
     w.isOpaque = k.opaque; w.backgroundColor = c; w.hasShadow = false; w.ignoresMouseEvents = true; w.hidesOnDeactivate = false; w.animationBehavior = .none
     w.level = NSWindow.Level(rawValue: k.level + up); w.collectionBehavior = k.traits; keep.append(w); return w
   }
-  for (i, k) in kinds.enumerated() {
+  let o = Process(), pipe = Pipe(); o.executableURL = Bundle.main.executableURL; o.arguments = ["run", args[2], "other"]; o.standardOutput = pipe; try! o.run(); Thread.sleep(forTimeInterval: 1)
+  let theirs = String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self).split(separator: "\n").compactMap { Int($0) }
+  signal(SIGTERM) { _ in kill(0, SIGKILL) }
+  for (i, k) in kinds.enumerated() where !k.other {
     let c = panel(area(i), k, .systemRed, 0); c.orderFrontRegardless(); var mine: [NSWindow] = [c]
     if k.picture { let p = panel(area(i).insetBy(dx: 2, dy: 2), k, .systemGreen, 1); p.alphaValue = 0.99; p.sharingType = .none; p.orderFrontRegardless(); mine.append(p) }
-    if let l = k.space { ownSpace(l, mine) }
+    if let l = k.space { ownSpace(l, mine.map { $0.windowNumber } + (k.picture ? [theirs[2]] : [])) }
   }
+  ownSpace(100, [theirs[0]])
   app.run()
 }
 
@@ -64,6 +73,7 @@ Task { @MainActor in
     let s = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false), d = s.displays.first { $0.displayID == CGMainDisplayID() }!, o = Out()
     let st = SCStream(filter: SCContentFilter(display: d, excludingWindows: []), configuration: conf, delegate: nil); try st.addStreamOutput(o, type: .screen, sampleHandlerQueue: DispatchQueue(label: "s")); try await st.startCapture(); await nap(1)
     for way in ["in", "out", "in again", "out again"] { o.name = way; o.saved = 0; o.n = 0; o.odd = o.odd.map { _ in 0 }; o.armed = true; full.toggleFullScreen(nil); await nap(2.5); o.armed = false
+      if way == "in" { let i = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: d, excludingWindows: []), configuration: conf); try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[2] + "/hide-spaces settled.png")) }
       print("full screen \(way), \(o.n) frames:"); for (i, k) in kinds.enumerated() { print("  \(o.odd[i] == 0 ? "stays " : "LEAKS ") \(o.odd[i])  \(k.name)") } }
     c.terminate()
   } catch { print("FAIL  \(error)") }

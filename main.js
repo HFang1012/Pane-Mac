@@ -1787,6 +1787,7 @@ function setJotEnabled(on) {
 // them, ⌘A for all; files already selected in Finder come along. Return, or a click on one of them, opens them together.
 // The file under the pointer comes from native/pane-files, which reads Finder through Accessibility.
 const TweakFiles = require('./tweak-files.js');
+const Movie = require('./movie.js');
 let target = null; // { wins: Map(displayId -> BrowserWindow), helper, hit, asks, poll, picks, press }
 const editors = new Set(); // Tweak's editor windows
 
@@ -2291,7 +2292,7 @@ ipcMain.handle('tweak:save', async (e, job) => {
     let dest;
     if (job.kind === 'image') dest = await TweakFiles.saveImage(src, job, p, opts);
     else if (job.kind === 'text') dest = await TweakFiles.saveText(src, job, p, opts);
-    else if (job.kind === 'media') dest = await TweakFiles.saveMedia(src, job, p, opts);
+    else if (job.kind === 'media') { startTrying(w, 'measure'); startTrying(w, 'sample'); dest = await TweakFiles.saveMedia(src, job, p, opts); }
     else if (job.kind === 'zip') dest = await TweakFiles.saveZip(src, job, p, opts);
     else return { error: 'Nothing to save.' };
     if (!dest) return { ok: true, kept: true, path: src, name: path.basename(src), size: fs.statSync(src).size }; // squeezing it didn't help
@@ -2339,6 +2340,39 @@ ipcMain.handle('tweak:probe', async (e, file) => {
   const w = editorFor(e), src = w && fileOf(w, file);
   if (!src) return null;
   try { return JSON.parse(String(await TweakFiles.run(helperPath(), ['probe', src])).trim().split('\n').pop()); } catch { return null; }
+});
+// ---------- video compression (movie.js): the types this computer writes, what a setting comes to, a frame of it ----------
+// A Mac writes them all. A PC writes H.264, and HEVC and AV1 if its graphics card does: that's found out by making a
+// moment of one and reading it back.
+let codecs = WIN ? null : Promise.resolve(['hevc', 'hevc-slow', 'h264']);
+const codecsWith = (src) => (codecs ??= Promise.all(['hevc', 'av1'].map((codec) =>
+  Movie.sample(helperPath(), { input: src, codec, videoBits: 1500000, maxSide: 1280 }, 0.02, { fps: 30 }).then(() => codec, () => null)))
+  .then((l) => ['h264', ...l.filter(Boolean)]));
+ipcMain.handle('tweak:codecs', (e) => { const w = editorFor(e); return w ? codecsWith(w.filePath) : ['h264']; });
+// Each window runs one of each at a time: a new one, a save or closing the window stops the last.
+const trying = new WeakMap(); // window -> { measure, sample }: what stops them
+function startTrying(w, what) {
+  let on = trying.get(w);
+  if (!on) { trying.set(w, on = {}); w.once('closed', () => { on.measure?.abort(); on.sample?.abort(); }); }
+  on[what]?.abort();
+  return (on[what] = new AbortController()).signal;
+}
+ipcMain.handle('tweak:measure', async (e, job) => {
+  const w = editorFor(e);
+  if (!w) return;
+  const signal = startTrying(w, 'measure');
+  if (!job) return;
+  const { key, base, steps, fps, quick } = job;
+  try {
+    await Movie.measure(helperPath(), { ...base, input: w.filePath }, steps, { fps, quick, signal, tell: (m) => { if (!signal.aborted && !w.isDestroyed()) w.webContents.send('tweak:measured', { key, ...m }); } });
+  } catch (err) { if (!signal.aborted) console.warn('Measuring failed:', err.message); }
+});
+ipcMain.handle('tweak:sample', async (e, job) => {
+  const w = editorFor(e);
+  if (!w) return null;
+  const signal = startTrying(w, 'sample');
+  if (!job) return null;
+  try { return await Movie.sample(helperPath(), { ...job.ops, input: w.filePath }, job.at, { fps: job.fps, before: job.before, short: job.short, signal }); } catch (err) { return signal.aborted ? null : { error: err.message }; }
 });
 // A picked part of a picture onto the clipboard (Copy and Cut in the editor).
 // (This Electron's clipboard is the async one, in ClipboardItems like the web's: there's no writeImage.)

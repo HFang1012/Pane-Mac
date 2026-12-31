@@ -2,6 +2,7 @@
 //   npx electron test/app.js                   on a Mac. Nothing shows: no window, no Dock icon, no shortcut taken.
 //   PANE_AS=win32 npx electron test/app.js     the same, with Windows' keys, words and looks
 //   … test/app.js looks, or … test/app.js ways  only the windows, or only the ways each tool opens
+//   … test/app.js squeeze                      only a video being compressed (PANE_TEST_CLIP: another video to use)
 //   … test/app.js ways:jot,spin,wheels          only those, to run several at once (`wheels`: a wheel that stays, dots, the pages)
 // On Windows (GitHub's; .github/workflows/windows.yml) it's all real: windows show, and files are really saved.
 const electron = require('electron');
@@ -11,7 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const WIN = process.platform === 'win32', tag = WIN ? 'win' : process.env.PANE_AS === 'win32' ? 'as-win' : 'mac';
-const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks)/.test(a)) || '').split(':');
+const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze)/.test(a)) || '').split(':');
 const out = path.join(__dirname, 'out', some ? `${tag}-${some.replace(/\W/g, '-')}` : tag), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-app-'));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
@@ -204,6 +205,7 @@ async function look() {
     await wait(800);
     return got.join(' ');
   });
+  if (part === 'squeeze') { await squeeze(T, at); return; }
   if (part !== 'looks') await ways(T, set);
   if (part === 'ways') return;
   for (const id of await js(set, '[...document.querySelectorAll("[data-tool]")].map((x) => x.dataset.tool)').then((l) => [...new Set(['more', ...T.tools.list().map((t) => t.id), ...l])])) {
@@ -225,6 +227,7 @@ async function look() {
       win.destroy();
     });
   }
+  await squeeze(T, at);
   const W = global.__scrawlTest.winUI;
   if (W) {
     await step('tray menu', async () => { W.test.openPop(); const p = await until(() => W.test.pop()?.open && W.test.pop(), 'the menu'); await shot(p.win, 'tray', 700); W.test.closePop(); });
@@ -232,6 +235,103 @@ async function look() {
   }
   await step('away', async () => { T.showAway(true); const w = await until(() => T.awayWins()[0], 'Away'); await shot(w.win || w, 'away', 2500); T.hideAway(); await wait(900); });
   for (const [id, w] of T.overlays) if (w?.webContents) await step(`overlay ${id}`, async () => { await loaded(w); });
+}
+
+// A video being compressed: the size follows the slider, the types, a size you type, before and after on the picture,
+// and what's saved is what was said.
+async function squeeze(T, at) {
+  const js = (w, code) => w.webContents.executeJavaScript(code, true);
+  const size = (f) => fs.statSync(f).size, MB = 1048576;
+  fs.copyFileSync(process.env.PANE_TEST_CLIP || path.join(__dirname, 'clip.mp4'), at('squeeze.mp4'));
+  const had = new Set(T.tweak.editors);
+  T.tweak.open(at('squeeze.mp4'));
+  const w = await until(() => [...T.tweak.editors].find((x) => !had.has(x)), 'the editor');
+  const wasSize = size(at('squeeze.mp4'));
+  const drag = (v) => js(w, `(() => { const i = document.querySelector('.compress input[type=range]'); i.value = ${v}; i.dispatchEvent(new Event('input')); const n = $('ctype').value; i.dispatchEvent(new Event('change')); return n; })()`);
+  const shown = () => js(w, "document.querySelector('.cmp').className.replace('hello', '').trim()");
+  const settled = (what) => until(async () => (await shown()) === 'cmp on', what, 20000);
+  const bytes = (t) => { const m = /([\d.]+) (MB|KB|bytes)/.exec(t); return m[1] * { MB, KB: 1024, bytes: 1 }[m[2]]; };
+  await step('compress: the size follows the slider at once', async () => {
+    await loaded(w);
+    await until(() => js(w, "!!document.querySelector('.compress .typing') && document.querySelectorAll('.compress .seg button').length > 2 && !!$('ctype').value && $('video').readyState >= 2"), 'the card');
+    const got = []; for (const v of [80, 60, 59.5, 40, 20, 0]) got.push(await drag(v));
+    if (new Set(got).size !== got.length) throw new Error(`some sizes didn’t change: ${got}`);
+    if (got.map(bytes).some((n, i, l) => i && n >= l[i - 1])) throw new Error(`not smaller and smaller: ${got}`);
+    return got.join(', ');
+  });
+  await step('compress: before and after on the video', async () => {
+    await drag(5); await settled('the frame, compressed');
+    const r = await js(w, "[...document.querySelectorAll('.cmp img')].map((i) => [i.naturalWidth, i.naturalHeight, i.src.slice(0, 5)])");
+    if (r.some((x) => !x[0] || x[2] !== 'blob:')) throw new Error(JSON.stringify(r));
+    // Both are the same moment and the same way up: close to each other, but not the same.
+    const off = await js(w, `(() => { const px = [...document.querySelectorAll('.cmp img')].map((i) => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 64, 48); return x.getImageData(0, 0, 64, 48).data; }); let d = 0; for (let i = 0; i < px[0].length; i++) d += Math.abs(px[0][i] - px[1][i]); return d / px[0].length; })()`);
+    if (off > 12) throw new Error(`they’re ${off.toFixed(1)} apart`);
+    await shot(w, 'squeeze-compare', 1300);
+    await js(w, "document.querySelector('.cmp .closer').click(); document.querySelector('.cmp .closer').click()"); await shot(w, 'squeeze-closer', 600); await js(w, "document.querySelector('.cmp .closer').click()");
+    const go = await js(w, "$('video').play().then(() => new Promise((r) => setTimeout(() => { const c = document.querySelector('.cmp').className; $('video').pause(); r(c); }, 200)))");
+    if (go.includes(' on')) throw new Error('it should be gone while playing');
+    await settled('it to come back when paused');
+    return `${off.toFixed(2)} apart`;
+  });
+  await step('compress: turned and cropped', async () => {
+    await js(w, "commit({ ...state, rot: 90, crop: { x: 0, y: 0, w: Math.round(K.W / 2 / 2) * 2, h: K.H } })"); await settled('the turned frame');
+    await shot(w, 'squeeze-turned', 700);
+    const p = await js(w, 'JSON.stringify(K.sizeUI.plan())');
+    await js(w, "commit({ ...state, rot: 0, crop: null })"); await settled('the frame again');
+    return p;
+  });
+  const save = async (name) => {
+    const before = new Set(fs.readdirSync(path.dirname(at('x'))));
+    await js(w, "document.querySelector('[data-mode=copy]').click()");
+    const said = await js(w, "$('ctype').value"), note = await js(w, "document.querySelector('.compress .note').textContent"), t = Date.now();
+    await js(w, 'save()');
+    const made = fs.readdirSync(path.dirname(at('x'))).find((f) => !before.has(f) && /mp4$/.test(f) && !f.startsWith('.'));
+    if (!made) throw new Error(`nothing saved: ${await js(w, "$('toastMsg').textContent")}`);
+    const n = size(at(made));
+    return { n, said, text: `${name}: said ${said}, came to ${(n / MB).toFixed(2)} MB in ${((Date.now() - t) / 1000).toFixed(1)} s. ${note}` };
+  };
+  for (const [codec, name] of (await js(w, 'codecList.map((c) => [c, CODECS[c].name])')).filter(([c]) => c !== 'hevc-slow' || !process.env.PANE_TEST_CLIP)) {
+    await step(`compress: saved as ${name}`, async () => {
+      await js(w, `[...document.querySelectorAll('.compress .seg button')].find((b) => b.dataset.v === '${codec}').click()`);
+      await drag(35);
+      await js(w, "new Promise((r) => { let n = 0; scrawl.on('tweak:measured', () => { if (++n === 2) r(); }); setTimeout(r, 9000); })");
+      const r = await save(name), off = r.n / bytes(r.said) - 1;
+      if (Math.abs(off) > (process.env.PANE_TEST_CLIP ? 0.1 : 0.25)) throw new Error(`${Math.round(off * 100)}% off. ${r.text}`);
+      return r.text;
+    });
+  }
+  await step('compress: a size you type', async () => {
+    const want = Math.round(wasSize * (process.env.PANE_TEST_CLIP ? 0.4 : 0.8) / 1024);
+    if (!process.env.PANE_TEST_CLIP) await js(w, 'commit({ ...state, mute: true })'); // its sound alone is bigger
+    await js(w, `(() => { const b = $('ctype'); b.focus(); b.value = '${want} kb'; b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); b.blur(); b.dispatchEvent(new FocusEvent('blur')); })()`);
+    if (!(await js(w, 'state.target'))) throw new Error('the size wasn’t taken');
+    await settled('the frame at that size');
+    await shot(w, 'squeeze-target', 500);
+    const r = await save(`${want} KB`);
+    if (r.n > want * 1024 || (process.env.PANE_TEST_CLIP && r.n < want * 1024 * 0.7)) throw new Error(r.text);
+    return r.text;
+  });
+  await step('compress: several at once', async () => {
+    fs.copyFileSync(path.join(__dirname, 'clip.mp4'), at('squeeze2.mp4'));
+    const before = new Set(T.tweak.editors);
+    T.tweak.open([at('squeeze.mp4'), at('squeeze2.mp4')]);
+    const b = await until(() => [...T.tweak.editors].find((x) => !before.has(x)), 'the editor');
+    await loaded(b);
+    await until(() => js(b, "document.querySelectorAll('.compress .seg button').length > 1"), 'the types');
+    await js(b, "[...document.querySelectorAll('.compress .seg button')].at(-1).click()");
+    await until(() => js(b, "/\\d/.test($('cest').textContent)"), 'a size');
+    await shot(b, 'squeeze-several', 900);
+    const got = await js(b, "$('cest').textContent + ' ' + document.querySelector('.compress .note').textContent");
+    b.destroy();
+    return got;
+  });
+  await step('compress: Original puts it all back', async () => {
+    await js(w, "document.querySelector('.compress .seg button').click()");
+    if (!process.env.PANE_TEST_CLIP) await js(w, 'commit({ ...state, mute: false })');
+    if (await js(w, 'isDirty()')) throw new Error('still changed');
+    await until(async () => (await shown()) !== 'cmp on', 'the comparison to go');
+  });
+  w.destroy();
 }
 
 try { require('../main.js'); } catch (e) { bad(e.stack); process.exit(1); }

@@ -8,7 +8,7 @@ const PLAIN_PIC = { edges: [0, 0, 0, 0], ratio: 0, at: 0.5, rot: 0, fh: false, f
 const PLAIN_ADJ = { b: 100, c: 100, s: 100, blur: 0, bw: false };
 const noEdits = () => ({
   image: { ...PLAIN_PIC, size: null, adj: { ...PLAIN_ADJ }, q: 100, colors: 100 }, // size: { pct } or { w, h } (either can be empty)
-  video: { ...PLAIN_PIC, from: 0, off: 0, vol: 1, mute: false, squeeze: 100, gifFps: null, gifWidth: null }, // from, off: seconds cut at each end
+  video: { ...PLAIN_PIC, from: 0, off: 0, vol: 1, mute: false, squeeze: 100, codec: null, gifFps: null, gifWidth: null }, // from, off: seconds cut at each end
   audio: { from: 0, off: 0, vol: 1, squeeze: 100 },
   text: { ops: [] },
   name: { base: '', first: 1, find: '', to: '', before: '', after: '' },
@@ -326,8 +326,14 @@ const BatchKind = {
     if (!p?.duration) throw new Error('Pane can’t read this file.');
     if (p.duration - r.from - r.off < 0.1) throw new Error(`Only ${p.duration.toFixed(1)} seconds long: too short for that cut.`);
     const ops = { start: r.from, end: p.duration - r.off, volume: r.vol, quality: r.squeeze / 100 };
-    if (it.kind === 'video') Object.assign(ops, { crop: uprightCrop(r, it.w, it.h), rotate: r.rot, flipH: r.fh, flipV: r.fv, mute: r.mute, gifFps: r.gifFps, gifWidth: r.gifWidth });
+    if (it.kind === 'video') Object.assign(ops, { crop: uprightCrop(r, it.w, it.h), rotate: r.rot, flipH: r.fh, flipV: r.fv, mute: r.mute, gifFps: r.gifFps, gifWidth: r.gifWidth, ...planOps(this.planFor(it, ops)) });
+    else if (r.squeeze < 100) ops.audioBits = sqAudio(ops.quality, p.aRate);
     return ops;
+  },
+  // What its picture is made into (squeeze.js), or null when that's left alone.
+  planFor(it, ops) {
+    const r = state.video, c = uprightCrop(r, it.w, it.h);
+    return ['gif', 'm4a', ...LOSSLESS_SOUND].includes(this.target(it).ext) ? null : mediaPlan(it.p, { start: ops.start, end: ops.end, crop: c && { w: c[2], h: c[3] }, mute: r.mute, squeeze: r.squeeze, codec: r.codec });
   },
   async job(it, ext) {
     if (it.kind === 'image') return this.encode(it, ext);
@@ -481,12 +487,18 @@ const BatchKind = {
   mediaSqueeze() {
     const k = this.tab, g = this.squeezeCard(() => this.measureMedia());
     const s = this.slide(g.host, { label: 'Quality', min: 0, max: 100, fmt: (v) => (v >= 100 ? 'As it is' : `${v}%`) }, () => state[k].squeeze, (v) => ({ squeeze: v }));
+    if (k === 'video') {
+      const types = segRow(g.host, 'Type', typeChoices(), (c) => this.set(c ? { codec: c, squeeze: state.video.squeeze < 100 ? state.video.squeeze : 70 } : { codec: null, squeeze: 100 }));
+      const sync = () => types.set(state.video.squeeze < 100 ? state.video.codec || codecList[0] : '');
+      this.syncs.push(sync);
+      askCodecs().then(() => { types.fill(typeChoices()); sync(); });
+    }
     this.syncs.push(() => {
-      const ext = this.of(k).map((it) => this.target(it).ext), can = ext.some((x) => !LOSSLESS_SOUND.includes(x) && x !== 'gif'), v = state[k].squeeze / 100, cap = sqLong(v);
+      const ext = this.of(k).map((it) => this.target(it).ext), can = ext.some((x) => !LOSSLESS_SOUND.includes(x) && x !== 'gif'), v = state[k].squeeze / 100;
       s.el.hidden = !can;
       this.cc.note(!can ? (ext.includes('gif') ? 'Lower the GIF settings below for smaller files.' : 'These types keep every sample, so they can’t be made smaller. Save as M4A instead.')
         : v >= 0.999 ? 'Keeps the quality they have. Slide left to make them all smaller.'
-          : k === 'audio' ? `Sound at ${sqAudio(v, 0) / 1000} kbps or less.` : `${cap ? `At most ${cap} × ${(cap * 9) / 16}. ` : ''}${v >= 0.6 ? 'Looks the same on most screens.' : v >= 0.3 ? 'Good for sending.' : 'Small, and softer.'}`);
+          : k === 'audio' ? `Sound at ${sqAudio(v, 0) / 1000} kbps or less.` : CODECS[state.video.codec || codecList[0]].note);
     });
   },
   videoTools() {
@@ -655,7 +667,7 @@ const BatchKind = {
       let ops;
       try { ops = await this.mediaEdits(it); } catch { sum += it.size || 0; continue; }
       const crop = ops.crop && { w: ops.crop[2], h: ops.crop[3] };
-      const n = mediaEstimate(it.p, it.kind, this.target(it).ext, { s: { ...ops, crop, vol: ops.volume, squeeze: ops.quality * 100 }, own: it.own });
+      const n = mediaEstimate(it.p, it.kind, this.target(it).ext, { s: { ...ops, crop, vol: ops.volume, squeeze: ops.quality * 100, codec: ops.codec }, own: it.own });
       if (n == null) return null;
       sum += this.onlySqueeze(it) ? Math.min(n, it.size) : n;
     }

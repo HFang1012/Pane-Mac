@@ -178,6 +178,20 @@ async function filesChecks() {
     await check('files a clip on its side', async () => { const p = run('pane-files', 'probe', phone); const f = frame(phone, 0.5, 'p5.png'); media({ input: phone, output: at('ph.mp4'), format: 'mp4', flipH: true, volume: 0.5 }); const c = frame(at('ph.mp4'), 0.5, 'p6.png'); media({ input: phone, output: at('ph.gif'), format: 'gif', gifFps: 5, gifWidth: 120 }); const g = corners(at('ph.gif')); must(p.w === 240 && f.c === 'br.g' && c.c === 'rbg.' && c.w === 240 && g.c === 'br.g', JSON.stringify([p, f, c, g])); return JSON.stringify(run('pane-files', 'probe', at('ph.mp4'))); });
     await check('files media crop, turn, trim and squeeze', async () => { media({ input: clip, output: at('all.mp4'), format: 'mp4', crop: [160, 0, 160, 240], rotate: 270, start: 0.5, end: 1.5, quality: 0.5, volume: 0.3 }); const p = run('pane-files', 'probe', at('all.mp4')), c = frame(at('all.mp4'), 0.5, 'p7.png'); must(p.w === 240 && p.h === 160 && near(p.duration, 1, 0.12) && c.c[0] === 'g' && p.aRate, JSON.stringify([p, c])); return JSON.stringify(p); });
     await check('files media squeeze', async () => { media({ input: clip, output: at('s.mov'), format: 'mov', quality: 0.1 }); must(fs.readFileSync(at('s.mov')).toString('latin1', 4, 12) === 'ftypqt  ', 'not a MOV'); return `${fs.statSync(clip).size} → ${fs.statSync(at('s.mov')).size}`; });
+    // What Pane's Compress card asks for (squeeze.js, movie.js): a type, a rate, a longest side, and a size to fit in.
+    const Movie = require('../movie.js'), exe = path.join(__dirname, '..', 'native', 'pane-files.exe'), box = (f) => fs.readFileSync(f).toString('latin1');
+    for (const codec of ['h264', 'hevc', 'av1']) await check(`files compress ${codec}`, async () => {
+      const out = at(`z-${codec}.mp4`);
+      try { await Movie.ask(exe, ['media', JSON.stringify({ input: clip, output: out, format: 'mp4', start: 0, end: 2, codec, videoBits: 60000, maxSide: 200, mute: true })]); }
+      catch (e) { if (codec === 'h264') throw e; return `not on this computer: ${e.message}`; }
+      const p = run('pane-files', 'probe', out), c = frame(out, 0.5, `z-${codec}.png`), mark = { h264: 'avc1', hevc: 'hvc1', av1: 'av01' }[codec];
+      must(p.w <= 200 && p.w > 150 && !p.aRate && c.c === 'rgb.', JSON.stringify([p, c]));
+      must(box(out).includes(mark), `not ${mark}`);
+      return JSON.stringify([p, c, fs.statSync(out).size]);
+    });
+    await check('files compress to a size', async () => { const out = at('fit.mp4'), target = 12000; await Movie.save(exe, { input: clip, output: out, format: 'mp4', start: 0, end: 2, codec: 'h264', videoBits: 200000, maxBits: 400000, mute: true, targetBytes: target }); must(fs.statSync(out).size <= target, `${fs.statSync(out).size}`); return `${fs.statSync(out).size} of ${target}`; });
+    await check('files compress, measured', async () => { const got = []; await Movie.measure(exe, { input: clip, start: 0, end: 2 }, [30000, 90000].map((b) => ({ at: b, ops: { codec: 'h264', videoBits: b } })), { fps: 30, tell: (m) => got.push(m) }); must(got.length === 2 && got.every((m) => m.bits > 0), JSON.stringify(got)); return JSON.stringify(got); });
+    await check('files compress, before and after', async () => { const r = await Movie.sample(exe, { input: clip, codec: 'h264', videoBits: 60000 }, 1, { fps: 30, before: true }); must(r.before?.length > 500 && r.after?.length > 500, JSON.stringify(Object.keys(r))); return `${r.before.length}, ${r.after.length}`; });
     await check('files media mute', async () => { media({ input: clip, output: at('m.mp4'), format: 'mp4', mute: true }); const p = run('pane-files', 'probe', at('m.mp4')); must(!p.aRate, JSON.stringify(p)); });
     await check('files media gif', async () => { media({ input: clip, output: at('g.gif'), format: 'gif', gifFps: 10, gifWidth: 160, rotate: 90 }); const c = corners(at('g.gif')); must(c.w === 160 && c.c === 'br.g', JSON.stringify(c)); return `${fs.statSync(at('g.gif')).size} bytes`; });
   }

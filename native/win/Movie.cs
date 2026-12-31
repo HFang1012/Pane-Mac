@@ -1,5 +1,5 @@
 // Video, one frame at a time, for pane-files: read each frame with Media Foundation, crop, turn, flip and scale it
-// here, and write it out as H.264. Windows' own effect for this only works on PCs with the right graphics driver.
+// here, and write it out as H.264 (or HEVC or AV1, where this PC can). Windows' own effect for this only works on PCs with the right graphics driver.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -61,10 +61,17 @@ namespace PaneApp {
       Video = new Guid("73646976-0000-0010-8000-00AA00389B71"), Audio = new Guid("73647561-0000-0010-8000-00AA00389B71"), Rgb = new Guid("00000016-0000-0010-8000-00AA00389B71"),
       H264 = new Guid("34363248-0000-0010-8000-00AA00389B71"), Pcm16 = new Guid("00000001-0000-0010-8000-00AA00389B71"), AacKind = new Guid("00001610-0000-0010-8000-00AA00389B71"),
       Processing = new Guid("fb394f3d-ccf1-42ee-bbb3-f9b845d5681d"), Hardware = new Guid("a634a91c-822b-41b9-a494-4de4643612b0"), Container = new Guid("150ff23f-4abc-478b-ac4f-e1916fba1cca"),
+      Profile = new Guid("ad76a80b-2d5c-4e0b-b375-64e520137036"),
+      // What the encoder is told (codecapi.h): how to spend the bits, how often a key frame comes, frames that look
+      // both ways, and care over speed.
+      RateMode = new Guid("1c0608e9-370c-4710-8a58-cb6181c42423"), MeanRate = new Guid("f7222374-2144-4815-b550-a37f8e12ee52"), KeyEvery = new Guid("95f31b26-95a4-41aa-9303-246a7fc6eef1"),
+      Between = new Guid("8d390aac-dc5c-4200-b57f-814d04babab2"), Care = new Guid("98332df8-03cd-476b-89fa-3f9e442dec9f"),
       Mpeg4 = new Guid("dc6cd05d-b9d0-40ef-bd35-fa622c1ab28a"), None = Guid.Empty;
     const uint VIDEO = 0xFFFFFFFC, ALL = 0xFFFFFFFE;
     const long SECOND = 10000000;
 
+    // Four letters name each kind of video.
+    static Guid Kind(string codec) { return codec == "hevc" ? new Guid("43564548-0000-0010-8000-00AA00389B71") : codec == "av1" ? new Guid("31305641-0000-0010-8000-00AA00389B71") : H264; }
     static IMFMediaType Type(Guid major, Guid sub, out IMFAttributes a) { IMFMediaType t; MFCreateMediaType(out t); a = (IMFAttributes)t; a.SetGUID(ref Major, ref major); a.SetGUID(ref Sub, ref sub); return t; }
     static long Pair(int hi, int lo) { return (long)hi << 32 | (uint)lo; }
     static void Drop(object o) { if (o != null) Marshal.ReleaseComObject(o); }
@@ -113,7 +120,7 @@ namespace PaneApp {
     }
 
     /// Seconds in and out. `sound` is already trimmed and at its own volume, or null.
-    public static void Save(string input, string output, Shape s, double from, double to, int fps, uint bits, Pcm sound, uint soundBits, bool hardware) {
+    public static void Save(string input, string output, Shape s, double from, double to, int fps, uint bits, Pcm sound, uint soundBits, bool hardware, string codec, bool tuned) {
       MFStartup(0x00020070, 0);
       IMFSourceReader reader = null; IMFSinkWriter writer = null;
       try {
@@ -128,12 +135,18 @@ namespace PaneApp {
         MFCreateAttributes(out a, 3); a.SetUINT32(ref Hardware, hardware ? 1 : 0); a.SetGUID(ref Container, ref Mpeg4);
         MFCreateSinkWriterFromURL(output, IntPtr.Zero, a, out writer);
         int video, audio = -1;
-        var o = Type(Video, H264, out t);
+        var o = Type(Video, Kind(codec), out t);
         t.SetUINT64(ref Size, Pair(s.OutW, s.OutH)); t.SetUINT64(ref Rate, Pair(fps, 1)); t.SetUINT64(ref Pixel, Pair(1, 1)); t.SetUINT32(ref Interlace, 2); t.SetUINT32(ref Bits, (int)bits); t.SetUINT32(ref Matrix, s.OutH >= 720 ? 1 : 2);
+        if (tuned && codec == "h264") t.SetUINT32(ref Profile, 100); // High
         writer.AddStream(o, out video);
         var n = Type(Video, Rgb, out t);
         t.SetUINT64(ref Size, Pair(s.OutW, s.OutH)); t.SetUINT64(ref Rate, Pair(fps, 1)); t.SetUINT64(ref Pixel, Pair(1, 1)); t.SetUINT32(ref Interlace, 2); t.SetUINT32(ref Stride, s.OutW * 4); t.SetUINT32(ref Whole, 1);
-        writer.SetInputMediaType(video, n, null);
+        IMFAttributes how = null;
+        if (tuned) {
+          MFCreateAttributes(out how, 5);
+          how.SetUINT32(ref RateMode, 2); how.SetUINT32(ref MeanRate, (int)bits); how.SetUINT32(ref KeyEvery, fps * 10); how.SetUINT32(ref Between, 2); how.SetUINT32(ref Care, 80);
+        }
+        writer.SetInputMediaType(video, n, how);
         if (sound != null) {
           var so = Type(Audio, AacKind, out t);
           t.SetUINT32(ref Channels, sound.Channels); t.SetUINT32(ref Speed, sound.Rate); t.SetUINT32(ref Depth, 16); t.SetUINT32(ref Bytes, (int)(soundBits / 8));

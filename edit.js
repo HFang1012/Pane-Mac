@@ -26,6 +26,7 @@ const I = {
   left: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   right: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   flipH: '<path d="M12 3v18"/><path d="M8 7 3 12l5 5V7zM16 7l5 5-5 5V7z"/>',
+  compare: '<path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/>',
   flipV: '<path d="M3 12h18"/><path d="M7 8l5-5 5 5H7zM7 16l5 5 5-5H7z"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   unlock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
@@ -233,11 +234,24 @@ function cropGroup({ size, getCrop, setCrop, onLive, live }) {
 // A slider for how hard to squeeze, and what that comes to: about how big the file will be, how much of the
 // original that saves, and a bar of the new size against the old. `estimate()` is run a moment after each
 // change (the newest one wins) and answers with a size in bytes, or null when it can't tell.
-function compressCard({ title = 'Compress', estimate, orig = () => F.size }) {
+// With `typed`, the size is also a field: type the one you want, and typed(bytes) hears it.
+function compressCard({ title = 'Compress', estimate, orig = () => F.size, typed = null }) {
   const g = group(title, '<span class="pct" id="cpct"></span>');
   g.classList.add('compress');
   const host = el('div', 'cslider');
-  const est = el('div', 'est', '<b id="cest">…</b><span id="cwas"></span>');
+  const est = el('div', 'est', `<b id="cest">…</b>${typed ? '<input class="num" id="ctype" aria-label="Size to aim for" title="Type the size you need, like 8 MB" spellcheck="false" autocomplete="off">' : ''}<span id="cwas"></span>`);
+  const box = typed && est.querySelector('input');
+  let showing = '', slow = 0;
+  if (typed) {
+    box.addEventListener('focus', () => box.select());
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') box.blur(); else if (e.key === 'Escape') { e.stopPropagation(); box.value = showing; box.blur(); } });
+    box.addEventListener('blur', () => {
+      if (box.value.trim() === showing) return;
+      const n = sizeTyped(box.value);
+      box.value = showing;
+      if (n) typed(n); else toast('Type a size, like 8 MB or 700 KB.', null, true);
+    });
+  }
   const meter = el('div', 'meter', '<i id="cnew"></i>');
   const note = el('p', 'note', '');
   g.append(host, est, meter, note);
@@ -245,11 +259,13 @@ function compressCard({ title = 'Compress', estimate, orig = () => F.size }) {
   const run = async () => {
     if (!g.isConnected) return; // the panel was rebuilt meanwhile
     const my = ++gen;
-    g.classList.add('busy');
-    $('cest').textContent = 'Working it out…';
+    // The last number stays while the next is worked out; only a slow one says so.
+    clearTimeout(slow);
+    slow = setTimeout(() => { if (my === gen) g.classList.add('busy'); }, 150);
     let size = null;
     try { size = await estimate(); } catch { size = null; }
     if (my !== gen || !g.isConnected) return;
+    clearTimeout(slow);
     g.classList.remove('busy');
     show(size);
   };
@@ -257,7 +273,9 @@ function compressCard({ title = 'Compress', estimate, orig = () => F.size }) {
     const was = orig();
     $('cwas').textContent = was ? `now ${fmtSize(was)}` : '';
     if (size == null) { $('cest').textContent = 'Can’t tell yet'; $('cpct').textContent = ''; $('cnew').style.width = '0'; return; }
-    $('cest').textContent = `≈ ${fmtSize(Math.max(0, Math.round(size)))}`;
+    showing = fmtFine(Math.max(0, Math.round(size)));
+    $('cest').textContent = `≈ ${showing}`;
+    if (typed && document.activeElement !== box) box.value = showing;
     const pct = was ? Math.round((1 - size / was) * 100) : 0;
     const p = $('cpct');
     p.textContent = !was ? '' : pct > 0 ? `saves ${pct}%` : pct < 0 ? `${-pct}% bigger` : 'same size';
@@ -274,9 +292,11 @@ function compressCard({ title = 'Compress', estimate, orig = () => F.size }) {
       host.hidden = false;
     },
     hideSlider() { host.hidden = true; },
+    canType(on) { if (typed) est.classList.toggle('typing', !!on); },
     note(text) { note.textContent = text || ''; note.hidden = !text; },
     soon(ms = 260) { clearTimeout(timer); gen++; timer = setTimeout(run, ms); },
     now: run,
+    put(size) { clearTimeout(timer); clearTimeout(slow); gen++; g.classList.remove('busy'); show(size); }, // known already
   };
 }
 
@@ -1198,56 +1218,6 @@ function waitMeta(media) {
   });
 }
 
-// How hard saving squeezes a video or a song: Quality 100 keeps it as it is; lower writes it again at a lower bit
-// rate (and, lower still, smaller on screen). These are the helper's numbers (native/pane-files, squeeze*), so
-// the estimate matches what saving does.
-const sqLong = (q) => (q < 0.2 ? 960 : q < 0.45 ? 1280 : q < 0.7 ? 1920 : null);
-const sqBpp = (q) => 0.025 + 0.2 * q;
-const sqAudio = (q, src) => { let r = q < 0.25 ? 64000 : q < 0.5 ? 96000 : q < 0.75 ? 128000 : 160000; if (src > 64000) r = Math.min(r, Math.max(64000, Math.floor(src / 32000) * 32000)); return r; };
-const M4A_RATE = 256000; // what macOS's own M4A export writes
-function mediaEstimate(P, kind, ext, { s = state, own = F.own } = {}) {
-  if (!P || !s || ext === 'gif') return null;
-  const dur = Math.max(0, s.end - s.start), q = (s.squeeze ?? 100) / 100, aSrc = P.aRate || 0;
-  if (['wav', 'aiff', 'caf'].includes(ext)) return (P.sampleRate || 44100) * Math.max(1, P.channels || 2) * 2 * dur + 4096;
-  if (kind === 'audio' || ext === 'm4a') {
-    const r = q < 0.999 ? sqAudio(q, aSrc) : own === 'm4a' && (s.vol ?? 1) >= 0.999 ? aSrc : M4A_RATE;
-    return (r * dur) / 8 + 4096;
-  }
-  let w = P.w || 0, h = P.h || 0;
-  if (s.crop) { w = s.crop.w; h = s.crop.h; }
-  const area = P.w && P.h ? (w * h) / (P.w * P.h) : 1, a = s.mute ? 0 : aSrc;
-  if (q >= 0.999) return (((P.vRate || 0) * area + a) * dur) / 8 + 8192;
-  const cap = sqLong(q);
-  if (cap && w && h) { const k = Math.min(1, cap / Math.max(w, h), (cap * 9) / 16 / Math.min(w, h)); w *= k; h *= k; }
-  let vb = Math.max(300000, w * h * (P.fps || 30) * sqBpp(q));
-  if (P.vRate) vb = Math.min(vb, Math.max(300000, P.vRate * 0.95));
-  const ab = s.mute || !aSrc ? 0 : sqAudio(q, aSrc);
-  return (((vb + ab) * dur) / 8) * 1.12 + 8192; // encoders run a little over their target
-}
-function squeezeCard(kind) {
-  let probe = null;
-  const P = () => (probe ??= scrawl.invoke('tweak:probe'));
-  let ext = '';
-  const cc = compressCard({ estimate: async () => mediaEstimate(await P(), kind, ext) });
-  const toM4A = button('Save as M4A instead', () => setFormat('m4a'), 'tbtn sm');
-  cc.g.append(toM4A);
-  const le = liveEdit();
-  const sync = () => {
-    const lossless = ['wav', 'aiff', 'caf'].includes(ext);
-    const soundOut = kind === 'audio' || ext === 'm4a';
-    toM4A.hidden = !lossless;
-    if (lossless) { cc.hideSlider(); cc.note(`${ext.toUpperCase()} keeps every sample, so it can’t be made smaller.`); return; }
-    const v = state.squeeze ?? 100, q = v / 100;
-    cc.slider({ label: 'Quality', min: 0, max: 100, value: v, fmt: (x) => (x >= 100 ? 'As it is' : `${x}%`),
-      onInput: (x) => { le.input({ ...state, squeeze: x }); sync(); changed(); }, onChange: () => le.done() });
-    const cap = sqLong(q);
-    cc.note(q >= 0.999 ? 'Keeps the quality it has. Slide left to make it smaller.'
-      : soundOut ? `Sound at ${sqAudio(q, 0) / 1000} kbps. ${q >= 0.5 ? 'Sounds the same to most ears.' : 'Fine for voices.'}`
-        : `${cap ? `At most ${cap} × ${(cap * 9) / 16}. ` : ''}${q >= 0.6 ? 'Looks the same on most screens.' : q >= 0.3 ? 'Good for sending.' : 'Small, and softer.'}`);
-  };
-  return { sync, soon: () => cc.soon(), onFormat: (e) => { ext = e; cc.g.hidden = e === 'gif'; sync(); cc.soon(60); } };
-}
-
 // ============ video ============
 const VideoKind = {
   async init() {
@@ -1257,7 +1227,7 @@ const VideoKind = {
     this.v = v;
     await waitMeta(v);
     this.W = v.videoWidth; this.H = v.videoHeight;
-    state = { start: 0, end: v.duration, crop: null, rot: 0, fh: false, fv: false, vol: 1, mute: false, gifFps: null, gifWidth: null, squeeze: 100 };
+    state = { start: 0, end: v.duration, crop: null, rot: 0, fh: false, fv: false, vol: 1, mute: false, gifFps: null, gifWidth: null, squeeze: 100, codec: null, side: 0, target: null };
     this.crop = cropBox($('frame'), {
       size: () => ({ w: this.W, h: this.H }), get: () => state.crop,
       set: (r) => { state.crop = r; },
@@ -1271,6 +1241,7 @@ const VideoKind = {
       getRange: range, setRange: (r) => { state = { ...state, ...r }; },
       begin: () => { pre = JSON.stringify(state); }, end: () => { if (pre !== JSON.stringify(state)) { hist.past.push(pre); hist.future = []; changed(); this.trim.sync(); } },
     });
+    this.compare = compareView(this);
     this.tools(range);
     new ResizeObserver(() => this.layout()).observe($('wrap'));
     this.filmstrip();
@@ -1286,6 +1257,7 @@ const VideoKind = {
     // Cropping works on the upright picture; the turn and flips show again after.
     $('frame').style.transform = this.crop.isLive() ? 'none' : `scale(${state.fh ? -1 : 1}, ${state.fv ? -1 : 1}) rotate(${state.rot}deg)`;
     this.crop.place(k);
+    this.compare?.place();
   },
   apply() {
     this.layout();
@@ -1311,11 +1283,11 @@ const VideoKind = {
   },
   tools(range) {
     this.trim = trimGroup(this.v, { getRange: range, commitRange: (r) => commit({ ...state, ...r }), tl: this.tl });
-    this.sizeUI = squeezeCard('video'); // high up: making a clip small enough to send is a common reason to be here
+    this.sizeUI = squeezeCard('video', this.compare); // high up: making a clip small enough to send is a common reason to be here
     this.cropUI = cropGroup({
       size: () => ({ w: this.W, h: this.H }), live: () => this.crop.isLive(),
       getCrop: () => state.crop, setCrop: (r) => commit({ ...state, crop: r }),
-      onLive: (on) => { this.crop.live(on); this.layout(); this.cropUI.sync(); },
+      onLive: (on) => { this.crop.live(on); this.layout(); this.cropUI.sync(); this.compare.refresh(); },
     });
     const turn = group('Turn and flip');
     const row = el('div', 'row fill');
@@ -1348,14 +1320,16 @@ const VideoKind = {
   onFormat(ext) { this.gif.hidden = ext !== 'gif'; this.sizeUI.onFormat(ext); },
   estimateSoon() { this.sizeUI?.soon(); },
   async job() {
-    return { kind: 'media', ops: { start: state.start, end: state.end, crop: state.crop ? [state.crop.x, state.crop.y, state.crop.w, state.crop.h] : null, rotate: state.rot, flipH: state.fh, flipV: state.fv, volume: state.vol, mute: state.mute, gifFps: state.gifFps, gifWidth: state.gifWidth, quality: (state.squeeze ?? 100) / 100 } };
+    const p = this.sizeUI.plan();
+    if (p?.short) throw new Error('That size is too small for a clip this long.');
+    return { kind: 'media', ops: { start: state.start, end: state.end, crop: state.crop ? [state.crop.x, state.crop.y, state.crop.w, state.crop.h] : null, rotate: state.rot, flipH: state.fh, flipV: state.fv, volume: state.vol, mute: state.mute, gifFps: state.gifFps, gifWidth: state.gifWidth, quality: (state.squeeze ?? 100) / 100, ...planOps(p), ...(p && state.target ? { targetBytes: state.target, maxBits: Math.round(p.hi) } : {}) } };
   },
-  info() { const c = state.crop; return `${fmtTime(state.end - state.start)}${c ? `, ${c.w} × ${c.h}` : ''}`; },
+  info() { const c = this.sizeUI?.plan() || state.crop; return `${fmtTime(state.end - state.start)}${c ? `, ${c.w} × ${c.h}` : ''}`; },
   keys(e) {
     if (e.key === ' ') { this.tl.play(); return true; }
     if (e.key === 'i') { commit({ ...state, start: Math.min(this.v.currentTime, state.end - 0.1) }); return true; }
     if (e.key === 'o') { commit({ ...state, end: Math.max(this.v.currentTime, state.start + 0.1) }); return true; }
-    if ((e.key === 'Escape' || e.key === 'Enter') && this.crop.isLive()) { this.crop.live(false); this.layout(); this.cropUI.sync(); return true; }
+    if ((e.key === 'Escape' || e.key === 'Enter') && this.crop.isLive()) { this.crop.live(false); this.layout(); this.cropUI.sync(); this.compare.refresh(); return true; }
     return false;
   },
 };
@@ -1444,7 +1418,7 @@ const AudioKind = {
   apply() { this.a.volume = state.vol; this.vol.set(Math.round(state.vol * 100)); this.trim.sync(); this.sizeUI.sync(); this.drawWave(); },
   onFormat(ext) { this.sizeUI.onFormat(ext); },
   estimateSoon() { this.sizeUI?.soon(); },
-  async job() { return { kind: 'media', ops: { start: state.start, end: state.end, volume: state.vol, quality: (state.squeeze ?? 100) / 100 } }; },
+  async job() { return { kind: 'media', ops: { start: state.start, end: state.end, volume: state.vol, quality: (state.squeeze ?? 100) / 100, audioBits: state.squeeze < 100 ? sqAudio(state.squeeze / 100, 0) : undefined } }; },
   info() { return fmtTime(state.end - state.start); },
   keys(e) {
     if (e.key === ' ') { this.tl.play(); return true; }

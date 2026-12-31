@@ -11,10 +11,11 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
-const { execFile, spawn } = require('child_process');
+const { execFile } = require('child_process');
 const { pipeline } = require('stream/promises');
 
 const Pack = require('./tweak-pack.js');
+const Movie = require('./movie.js');
 const WIN = process.platform === 'win32';
 // What Windows can't open or write. (HEIC opens with Microsoft's free extension, but nothing free writes it.)
 const only = (list, not) => (WIN ? list.filter((x) => !not.includes(x)) : list);
@@ -511,30 +512,12 @@ async function saveZip(src, { text, inner, level, original, stem: newStem }, p, 
 }
 
 // ---------- video and sound ----------
-function saveMedia(src, { ops, ext }, p, opts) {
+async function saveMedia(src, { ops, ext }, p, opts) {
   const tmp = sideTmp(p.dest, ext);
-  return new Promise((resolve, reject) => {
-    const job = { input: src, output: tmp, format: ext, ...ops };
-    const child = spawn(opts.helper, ['media', JSON.stringify(job)], { windowsHide: true });
-    let last = null, buf = '';
-    child.stdout.on('data', (d) => {
-      buf += d;
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 1);
-        try {
-          const m = JSON.parse(line);
-          if (typeof m.progress === 'number') opts.progress?.(m.progress);
-          else last = m;
-        } catch {}
-      }
-    });
-    child.on('error', (err) => reject(err));
-    child.on('close', async () => {
-      if (!last?.ok) { fsp.rm(tmp, { force: true }).catch(() => {}); reject(new Error(last?.error || 'Saving didn’t work.')); return; }
-      try { resolve(await settle(src, tmp, p, opts)); } catch (err) { fsp.rm(tmp, { force: true }).catch(() => {}); reject(err); }
-    });
-  });
+  try {
+    await Movie.save(opts.helper, { ...ops, input: src, output: tmp, format: ext }, opts.progress);
+    return await settle(src, tmp, p, opts);
+  } catch (err) { fsp.rm(tmp, { force: true }).catch(() => {}); throw err; }
 }
 
 module.exports = { kindOf, load, meta, plan, rename, renameAll, zipMany, list, dirStats, ENDING, saveImage, estimateImage, saveText, saveZip, zipInto, zipEstimate, saveMedia, freeName, extOf, stem, FORMATS, LABEL, run };

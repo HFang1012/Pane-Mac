@@ -295,11 +295,16 @@ struct MediaOpts: Decodable {
   var gifWidth: Double?
   var size: String? // full | smaller | smallest: how hard to squeeze the file (older; quality wins)
   var quality: Double? // 0…1: how much to keep. 1 is as it is
+  // Worked out by the editor (edit.js, mediaPlan), so its estimate and what comes out are the same sum:
+  var codec: String? // hevc | hevc-slow | h264
+  var videoBits: Double? // a second, of picture
+  var audioBits: Int? // a second, of sound
+  var maxSide: Double? // the longest side, at most (the short one keeps to 9/16 of it)
   var q: Double { quality ?? (size == "smallest" ? 0.15 : size == "smaller" ? 0.55 : 1) }
-  var squeezed: Bool { q < 0.999 }
+  var squeezed: Bool { videoBits != nil || q < 0.999 }
 }
 
-// What a squeeze keeps, from quality q (0…1). Mirrored in edit.js.
+// What a squeeze keeps, from quality q (0…1), when it's asked for by quality alone.
 func squeezeLongSide(_ q: Double) -> CGFloat? { q < 0.2 ? 960 : q < 0.45 ? 1280 : q < 0.7 ? 1920 : nil }
 func squeezeBitsPerPixel(_ q: Double) -> Double { 0.025 + 0.2 * q }
 func squeezeAudioRate(_ q: Double) -> Int { q < 0.25 ? 64000 : q < 0.5 ? 96000 : q < 0.75 ? 128000 : 160000 }
@@ -357,7 +362,7 @@ func media(_ json: String) {
     if o.flipH == true { (t, size) = normalizedAfter(t, size, CGAffineTransform(scaleX: -1, y: 1)) }
     if o.flipV == true { (t, size) = normalizedAfter(t, size, CGAffineTransform(scaleX: 1, y: -1)) }
     // A hard squeeze also makes it smaller on screen: no bigger than 960×540, 1280×720 or 1920×1080.
-    if o.squeezed, let cap = squeezeLongSide(o.q) {
+    if o.squeezed, let cap = o.videoBits != nil ? o.maxSide.map({ CGFloat($0) }) : squeezeLongSide(o.q) {
       let long = max(size.width, size.height), short = min(size.width, size.height)
       let k = min(1, cap / long, cap * 9 / 16 / short)
       if k < 1 {
@@ -419,7 +424,7 @@ func media(_ json: String) {
   if !audioOut, let vc = videoComp, o.squeezed {
     let srcRate = Double(srcVideo?.estimatedDataRate ?? 0)
     let srcAudio = Double(asset.tracks(withMediaType: .audio).first?.estimatedDataRate ?? 0)
-    squeezeVideo(comp, vc, mix, q: o.q, srcRate: srcRate, srcAudio: srcAudio, fileType: fileType, out: outURL)
+    squeezeVideo(comp, vc, mix, o, srcRate: srcRate, srcAudio: srcAudio, fileType: fileType, out: outURL)
     return
   }
 
@@ -442,7 +447,7 @@ func media(_ json: String) {
 
   if viaM4A {
     let srcAudio = Int(asset.tracks(withMediaType: .audio).first?.estimatedDataRate ?? 0)
-    var rate = squeezeAudioRate(o.q) // AAC won't go lower than 64 kbps for stereo here
+    var rate = o.audioBits ?? squeezeAudioRate(o.q) // AAC won't go lower than 64 kbps for stereo here
     if srcAudio > 64000 { rate = min(rate, max(64000, srcAudio / 32000 * 32000)) } // never more than it had
     let kbps = String(rate)
     let fmt: [String] = squeeze ? ["-f", "m4af", "-d", "aac", "-b", kbps] : o.format == "wav" ? ["-f", "WAVE", "-d", "LEI16"] : o.format == "aiff" ? ["-f", "AIFF", "-d", "BEI16"] : ["-f", "caff", "-d", "LEI16"]
@@ -457,8 +462,9 @@ func media(_ json: String) {
 }
 
 // Reads the edited picture and sound (crop, turns, trim, volume all applied by the composition) and writes
-// them again with HEVC at a set bit rate (H.264 where HEVC can't go) and AAC sound.
-func squeezeVideo(_ comp: AVComposition, _ vc: AVVideoComposition, _ mix: AVAudioMix?, q: Double, srcRate: Double, srcAudio: Double, fileType: AVFileType, out: URL) {
+// them again at a set bit rate, as HEVC or H.264, with AAC sound. The encoder is let look ahead, order frames as it
+// likes and keep key frames ten seconds apart: about a third smaller for the same picture than left to itself.
+func squeezeVideo(_ comp: AVComposition, _ vc: AVVideoComposition, _ mix: AVAudioMix?, _ o: MediaOpts, srcRate: Double, srcAudio: Double, fileType: AVFileType, out: URL) {
   let reader: AVAssetReader, writer: AVAssetWriter
   do { reader = try AVAssetReader(asset: comp); writer = try AVAssetWriter(outputURL: out, fileType: fileType) } catch { fail("Couldn't start making it smaller.") }
   let vOut = AVAssetReaderVideoCompositionOutput(videoTracks: comp.tracks(withMediaType: .video),
@@ -479,16 +485,31 @@ func squeezeVideo(_ comp: AVComposition, _ vc: AVVideoComposition, _ mix: AVAudi
   }
   let w = vc.renderSize.width, h = vc.renderSize.height
   let fps = vc.frameDuration.seconds > 0 ? 1 / vc.frameDuration.seconds : 30
-  var bitrate = max(300_000, Double(w * h) * fps * squeezeBitsPerPixel(q))
+  var bitrate = max(300_000, Double(w * h) * fps * squeezeBitsPerPixel(o.q))
   if srcRate > 0 { bitrate = min(bitrate, max(300_000, srcRate * 0.95)) } // a squeeze never comes out bigger
-  var aRate = squeezeAudioRate(q)
+  var aRate = squeezeAudioRate(o.q)
   if srcAudio > 64000 { aRate = min(aRate, max(64000, Int(srcAudio) / 32000 * 32000)) }
-  func videoSettings(_ codec: AVVideoCodecType) -> [String: Any] {
-    [AVVideoCodecKey: codec, AVVideoWidthKey: w, AVVideoHeightKey: h,
-     AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitrate, AVVideoExpectedSourceFrameRateKey: fps]]
+  if let v = o.videoBits { bitrate = max(20_000, v); aRate = max(64000, min(256000, o.audioBits ?? aRate)) }
+  func videoSettings(_ codec: AVVideoCodecType, slow: Bool, tuned: Bool) -> [String: Any] {
+    var how: [String: Any] = [AVVideoAverageBitRateKey: bitrate, AVVideoExpectedSourceFrameRateKey: fps]
+    if tuned {
+      how[AVVideoAllowFrameReorderingKey] = true
+      how[AVVideoMaxKeyFrameIntervalDurationKey] = 10
+      how[AVVideoMaxKeyFrameIntervalKey] = Int(fps * 10)
+      if codec == .h264 { how[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel; how[AVVideoH264EntropyModeKey] = AVVideoH264EntropyModeCABAC }
+      if !slow { how["LookAheadFrames"] = 20; how["SpatialAdaptiveQPLevel"] = -1 }
+    }
+    var all: [String: Any] = [AVVideoCodecKey: codec, AVVideoWidthKey: w, AVVideoHeightKey: h, AVVideoCompressionPropertiesKey: how]
+    // macOS's own software encoder: many times slower than the chip's, and smaller again.
+    if slow { all[AVVideoEncoderSpecificationKey] = ["EnableHardwareAcceleratedVideoEncoder": false, "RequireHardwareAcceleratedVideoEncoder": false, "EncoderID": "com.apple.videotoolbox.videoencoder.hevc.vcp"] }
+    return all
   }
-  let codec: AVVideoCodecType = writer.canApply(outputSettings: videoSettings(.hevc), forMediaType: .video) ? .hevc : .h264
-  let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings(codec))
+  // The first this Mac can do: an older one may not know the look-ahead settings, or HEVC.
+  let wanted: AVVideoCodecType = o.codec == "h264" ? .h264 : .hevc
+  var ways = [videoSettings(wanted, slow: false, tuned: true), videoSettings(wanted, slow: false, tuned: false), videoSettings(.h264, slow: false, tuned: false)]
+  if o.codec == "hevc-slow" { ways.insert(videoSettings(.hevc, slow: true, tuned: true), at: 0) }
+  guard let settings = ways.first(where: { writer.canApply(outputSettings: $0, forMediaType: .video) }) else { fail("Can't make a video this size.") }
+  let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
   vIn.expectsMediaDataInRealTime = false
   writer.add(vIn)
   var aIn: AVAssetWriterInput?

@@ -456,7 +456,10 @@ namespace PaneApp {
       string output = Json.S(o, "output"), format = Json.S(o, "format");
       string size = Json.S(o, "size");
       double q = Json.N(o, "quality", size == "smallest" ? 0.15 : size == "smaller" ? 0.55 : 1), vol = Json.N(o, "volume", 1);
-      bool squeezed = q < 0.999, mute = Json.B(o, "mute");
+      // Worked out by the editor (edit.js, mediaPlan), so its estimate and what comes out are the same sum.
+      double asked = Json.N(o, "videoBits"), side0 = Json.N(o, "maxSide"), soundAsked = Json.N(o, "audioBits");
+      string codec = Json.S(o, "codec"); if (codec != "hevc" && codec != "av1") codec = "h264";
+      bool squeezed = asked > 0 || q < 0.999, mute = Json.B(o, "mute");
       bool audioOut = format == "m4a" || format == "wav" || format == "aiff" || format == "caf";
       var file = await Open(input);
       Info i;
@@ -493,8 +496,9 @@ namespace PaneApp {
           if (ready.CanTranscode) { await ready.TranscodeAsync().AsTask(Report(0, 1)); if (new FileInfo(output).Length > 1000) { Brand(output, format); return; } }
         } catch { }
       }
-      if (squeezed && LongSide(q) > 0) {
-        double cap = LongSide(q), k = Math.Min(1, Math.Min(cap / Math.Max(ow, oh), cap * 9 / 16 / Math.Min(ow, oh)));
+      double cap = asked > 0 ? side0 : squeezed ? LongSide(q) : 0;
+      if (cap > 0) {
+        double k = Math.Min(1, Math.Min(cap / Math.Max(ow, oh), cap * 9 / 16 / Math.Min(ow, oh)));
         ow *= k; oh *= k;
       }
       uint rw = Even(ow), rh = Even(oh);
@@ -502,8 +506,10 @@ namespace PaneApp {
       uint fps = (uint)Math.Max(1, Math.Round(i.Fps));
       double bits = squeezed ? Math.Max(300000, (double)rw * rh * fps * (0.025 + 0.2 * q)) : Math.Max(2000000, (double)rw * rh * fps * 0.2);
       if (squeezed && i.VRate > 0) bits = Math.Min(bits, Math.Max(300000, i.VRate * 0.95));
+      if (asked > 0) bits = Math.Max(20000, asked);
       uint ar = squeezed ? AudioRate(q) : 192000;
       if (squeezed && i.ARate > 64000) ar = Math.Min(ar, (uint)Math.Max(64000, Math.Floor(i.ARate / 32000) * 32000));
+      if (asked > 0 && soundAsked > 0) ar = (uint)soundAsked;
       Pcm sound = null;
       if (!mute && i.Audio) {
         // The sound first, as plain samples: trimmed, at its volume, and at a speed the AAC encoder takes.
@@ -518,8 +524,16 @@ namespace PaneApp {
       }
       var shape = new Shape { W = i.W, H = i.H, Upright = i.Turn, Turn = turn, Cx = cx, Cy = cy, Cw = cw, Ch = ch, FlipH = fh, FlipV = fv, OutW = (int)rw, OutH = (int)rh };
       // The graphics card's encoder is many times faster. Where it won't take a size or a speed, Windows' own does.
-      try { Movie.Save(input, output, shape, s, e, (int)fps, (uint)Math.Min(bits, 100000000), sound, Aac(ar), true); }
-      catch (COMException) { File.Delete(output); Movie.Save(input, output, shape, s, e, (int)fps, (uint)Math.Min(bits, 100000000), sound, Aac(ar), false); }
+      // One that doesn't know the finer settings is asked again without them.
+      for (int go = 0; ; go++) {
+        try { Movie.Save(input, output, shape, s, e, (int)fps, (uint)Math.Min(bits, 100000000), sound, Aac(ar), go % 2 == 0, codec, squeezed && go < 2); break; }
+        catch (Exception x) {
+          if (!(x is COMException || x is ArgumentException || x is NotSupportedException || x is NotImplementedException || x is InvalidCastException) || go == 3) throw;
+          if (go == 1 && !squeezed) throw;
+          if (Environment.GetEnvironmentVariable("PANE_DEBUG") != null) Console.Error.WriteLine("try " + go + ": " + x.Message);
+          File.Delete(output);
+        }
+      }
       Brand(output, format);
     }
     // The AAC encoder takes four speeds only.

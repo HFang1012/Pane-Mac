@@ -172,6 +172,39 @@
   .compress .meter i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--act); box-shadow: inset 0 -2px 0 var(--act-lip); transition: width 420ms var(--smooth); }
   .compress .meter.worse i { background: #E4789A; box-shadow: none; }
 
+  .compress .est { align-items: center; min-height: 32px; }
+  .compress #ctype { display: none; width: 116px; font-size: 15px; font-weight: 800; padding: 0 9px; }
+  .compress .typing b { display: none; }
+  .compress .typing #ctype { display: block; }
+  .compress .chips { gap: 6px; }
+  .seg.fill { display: flex; }
+  .seg.fill button { flex: 1 1 auto; padding: 0 5px; font-size: 11.5px; }
+
+  /* Before and after, over the paused video: the same frame twice, cut by a line you drag. */
+  @property --cut { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+  .cmp { --cut: 50%; --zoom: 1; position: absolute; left: 50%; top: 50%; translate: -50% -50%; overflow: hidden; cursor: ew-resize; touch-action: none;
+    opacity: 0; visibility: hidden; transition: opacity 180ms ease, visibility 0s 180ms; }
+  .cmp.on { opacity: 1; visibility: visible; transition: opacity 180ms ease; }
+  .cmp .side, .cmp .lens { position: absolute; inset: 0; overflow: hidden; }
+  .cmp .now { clip-path: inset(0 0 0 var(--cut)); }
+  .cmp .lens { transform: scale(var(--zoom)); transition: transform 320ms var(--smooth); }
+  .cmp .side img { position: absolute; left: 50%; top: 50%; max-width: none; -webkit-user-drag: none; }
+  .cmp .split { position: absolute; top: 0; bottom: 0; left: var(--cut); width: 2px; margin-left: -1px; background: var(--act); box-shadow: 0 0 0 1px rgba(18, 19, 42, 0.35); outline: none; }
+  .cmp .split i { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; background: var(--act); color: var(--ink); box-shadow: inset 0 -3px 0 var(--act-lip), 0 4px 12px rgba(5, 6, 20, 0.45); transition: scale 200ms var(--bouncy); }
+  .cmp .split svg { width: 18px; height: 18px; }
+  .cmp:hover .split i { scale: 1.08; } .cmp.held .split i { scale: 0.94; }
+  .cmp .split:focus-visible i { outline: 2.5px solid #ECEDFB; outline-offset: 2px; }
+  .cmp .tag, .cmp .closer { position: absolute; font-size: 11.5px; font-weight: 800; line-height: 1.4; color: #ECEDFB; background: rgba(18, 19, 42, 0.86); padding: 4px 10px; border-radius: 8px; white-space: nowrap; }
+  .cmp .tag { bottom: 10px; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .cmp .tag b { color: #A6A9CF; margin-left: 6px; } .cmp .tag b:empty { display: none; }
+  .cmp .tag.l { left: 10px; } .cmp .tag.r { right: 10px; } .cmp .tag.r b { color: var(--act); }
+  .cmp .closer { top: 10px; right: 10px; cursor: pointer; transition: transform 160ms var(--bouncy); }
+  .cmp .closer:hover { background: #12132A; } .cmp .closer:active { transform: scale(0.92); }
+  .cmp.busy .tag.r b { animation: cmpwait 700ms ease-in-out infinite alternate; }
+  @keyframes cmpwait { to { opacity: 0.35; } }
+  .cmp.hello { animation: cmpin 1000ms var(--smooth) backwards; }
+  @keyframes cmpin { from { --cut: 92%; } }
+
   /* Audio: the waveform on the mat. */
   .wave-wrap { position: relative; width: 100%; height: 100%; display: grid; align-content: center; gap: 18px; padding: 30px 44px; }
   .wave-wrap canvas { width: 100%; height: 220px; display: block; }
@@ -508,6 +541,7 @@
 <div class="drop" id="drop">Drop to open here</div>
 <script src="platform.js"></script>
 <script src="tools.js"></script>
+<script src="squeeze.js"></script>
 <script src="batch.js"></script>
 <script src="edit.js"></script>
 </body>

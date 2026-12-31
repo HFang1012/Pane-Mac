@@ -45,7 +45,7 @@ const tests = {
   // A shortcut with Fn belongs to Pane: Pane hears it, and the app in front doesn't.
   async 'a shortcut with Fn is kept from the app in front'() {
     const seen = (more) => press(`${more}[W.U]::keybd_event(0x7C, 0x64, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150; $x = [W.V]::GetAsyncKeyState(0x7C); [W.U]::keybd_event(0x7C, 0x64, 2, [UIntPtr]::Zero); ${more ? FN(3) : ''}Write-Output ($x -band 0x8000)`).toString().trim();
-    take([K.F13 | 16 << 16]);
+    take([K.F13]); // with Fn and nothing else
     try {
       const alone = seen(''), withFn = seen(FN(1));
       await wait(300);

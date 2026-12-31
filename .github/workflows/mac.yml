@@ -34,7 +34,7 @@ jobs:
         run: node scripts/native.js --force
       - name: Is anything Hide covers in a share?
         run: node test/hide.js
-      - name: And in Mission Control?
+      - name: And in Mission Control and full screen?
         if: success() || failure()
         run: node test/hide.js mission
       - uses: actions/upload-artifact@v7

@@ -223,11 +223,11 @@ namespace PaneApp {
     }
     static void ShowNow(IntPtr h) { Win.ShowWindow(h, 4); }
     static void Fade(Shape s, int from, int to, Action done) {
-      int i = 0; var t = new System.Windows.Forms.Timer { Interval = 15 };
-      t.Tick += delegate {
-        i++; byte a = (byte)(from + (to - from) * Math.Min(1, i / 8.0));
+      var clock = System.Diagnostics.Stopwatch.StartNew(); var t = new System.Windows.Forms.Timer { Interval = 15 };
+      t.Tick += delegate { // by the clock: a busy PC lets few ticks through
+        double k = Math.Min(1, clock.ElapsedMilliseconds / 120.0); byte a = (byte)(from + (to - from) * k);
         if (s.picture != null && s.picture.Handle != IntPtr.Zero) SetLayeredWindowAttributes(s.picture.Handle, 0, a, 2);
-        if (i >= 8) { t.Stop(); t.Dispose(); if (done != null) done(); }
+        if (k >= 1) { t.Stop(); t.Dispose(); if (done != null) done(); }
       };
       t.Start();
     }

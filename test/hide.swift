@@ -35,7 +35,9 @@ func edges(_ whole: CGImage, _ area: CGRect) -> Edges {
       if abs(d) > 3, (d > 0) != up || last.isEmpty { up = d > 0; last.append(x) }; while let f = last.first, x - f > 16 { last.removeFirst() }; most.lines = max(most.lines, last.count) } }
   return most
 }
-func keep(_ i: CGImage, _ name: String) { // for a look afterwards: only the stripes, never the rest of the screen
+let github = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil
+func keep(_ i: CGImage, _ name: String) { // for a look afterwards. GitHub's Macs only: on anyone else's, a leak is a picture of their screen
+  guard github else { return }
   let s = CGFloat(i.width) / D.width, c = i.cropping(to: CGRect(x: X * s, y: Y * s, width: W * s, height: H * s))!
   try? NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[2] + "/hide-" + name + ".png"))
 }
@@ -48,12 +50,25 @@ func above(_ area: CGRect) -> [String] {
 var over = Set<String>()
 Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in for w in above(CGRect(x: X, y: Y, width: W, height: H)) { over.insert(w) } }
 final class Out: NSObject, SCStreamOutput { var most = Edges(), n = 0, odd = 0; let area: CGRect; let ctx = CIContext(); init(_ a: CGRect) { area = a }
-  func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of t: SCStreamOutputType) { if let p = b.imageBuffer { let c = CIImage(cvPixelBuffer: p); if let i = ctx.createCGImage(c, from: c.extent) { let e = edges(i, area); most.add(e); n += 1; if e.lines >= 3 { odd += 1; if odd == 1 { keep(i, "LEAK live") } } } } } }
+  func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of t: SCStreamOutputType) { if let p = b.imageBuffer { let c = CIImage(cvPixelBuffer: p); if let i = ctx.createCGImage(c, from: c.extent) { let e = edges(i, area); most.add(e); n += 1; if e.lines >= 3 { odd += 1; if odd == 1 || odd == 5 { keep(i, "LEAK live \(odd)") }; let k = n; DispatchQueue.main.async { leaked("live frame \(k)") } } } } } }
+
+// What else was going on, to go with a leak: Spaces changing, apps coming to the front, and which of the windows here were really up.
+let began = Date(); var diary: [String] = []
+func note(_ s: String) { diary.append(String(format: "%.2f s ", Date().timeIntervalSince(began)) + s) }
+for (n, s) in [(NSWorkspace.activeSpaceDidChangeNotification, "another Space"), (NSWorkspace.didActivateApplicationNotification, "another app in front"), (NSWorkspace.screensDidSleepNotification, "the screen slept"), (NSWorkspace.sessionDidResignActiveNotification, "another user")] {
+  NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { _ in note(s) } }
+func up() -> String {
+  let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], 0) as? [[String: Any]] ?? []
+  func n(_ f: (Int, String) -> Bool) -> Int { all.filter { f($0[kCGWindowLayer as String] as? Int ?? 0, $0[kCGWindowOwnerName as String] as? String ?? "") }.count }
+  return "covers up: \(n { l, o in l == 998 && o.contains("pane-hide") }), stripes up: \(n { l, o in l == 900 && o.contains("hide-eye") })"
+}
+func leaked(_ how: String) { note("LEAK in \(how); \(up())") }
 
 // ---------- Hide's helper ----------
 final class Hide { let p = Process(), i = Pipe(), o = Pipe(); var heard = ""
   init(_ args: [String]) { p.executableURL = URL(fileURLWithPath: helper); p.arguments = args; p.standardInput = i; p.standardOutput = o
-    o.fileHandleForReading.readabilityHandler = { h in let s = String(decoding: h.availableData, as: UTF8.self); DispatchQueue.main.async { self.heard += s } }; try! p.run() }
+    o.fileHandleForReading.readabilityHandler = { h in let d = h.availableData; if d.isEmpty { h.readabilityHandler = nil; return } // it quit: a closed pipe would call this forever
+      let s = String(decoding: d, as: UTF8.self); DispatchQueue.main.async { self.heard += s } }; try! p.run() }
   func tell(_ o: [String: Any]) { i.fileHandleForWriting.write(try! JSONSerialization.data(withJSONObject: o) + Data([10])) }
   func end() { try? i.fileHandleForWriting.close(); p.waitUntilExit() } }
 func shape(_ id: String, _ kind: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ more: [String: Any] = [:]) -> [String: Any] { ["id": id, "kind": kind, "display": Int(main), "x": x, "y": y, "w": w, "h": h, "r": 10].merging(more) { $1 } }
@@ -62,11 +77,12 @@ let whole = [shape("a", "box", X - 6, Y - 6, W + 12, H + 12)]
 let pile = [shape("a", "box", X - 6, Y - 6, W + 12, H + 12), shape("b", "box", X + 40, Y + 20, 160, 110), shape("c", "oval", X + 60, Y + 10, 180, 150), shape("d", "box", X + 20, Y + 30, 220, 120)]
 let brush = [shape("e", "brush", X - 60, Y + 20, W + 120, 140, ["size": 140, "pts": [X + 10, Y + 90, X + 100, Y + 90, X + 200, Y + 90, X + W - 10, Y + 90]])]
 
-let mission = CommandLine.arguments.count > 3 // Mission Control, which takes over the screen: only on GitHub's Macs
+let mission = CommandLine.arguments.count > 3 // Mission Control and full screen, which take over the screen: only on GitHub's Macs
+if mission && !github { print("Only on GitHub's Macs."); exit(0) }
 func nap(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
 Task { @MainActor in
   do {
-    let conf = SCStreamConfiguration(); conf.width = Int(D.width) * 2; conf.height = Int(D.height) * 2; conf.showsCursor = false
+    let conf = SCStreamConfiguration(); let real = CGDisplayCopyDisplayMode(main)!; conf.width = real.pixelWidth; conf.height = real.pixelHeight; /* any bigger, and macOS 26 leaves the rest empty */ conf.showsCursor = false
     func shot(_ f: SCContentFilter) async throws -> CGImage { try await SCScreenshotManager.captureImage(contentFilter: f, configuration: conf) }
     func filters() async throws -> [(String, SCContentFilter)] {
       let c = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true), d = c.displays.first { $0.displayID == main }!
@@ -75,15 +91,16 @@ Task { @MainActor in
     }
     secret.orderFrontRegardless()
     let mid = CGRect(x: X + 14, y: Y + 34, width: W - 28, height: H - 68)
-    var there = false; for _ in 0..<10 where !there { await nap(0.4); there = edges(try await shot(try await filters()[0].1), mid).lines > 3 }
-    say(there, "the stripes are there to be seen")
+    var there = Edges(); for _ in 0..<10 where there.lines <= 3 { await nap(0.4); there = edges(try await shot(try await filters()[0].1), mid) }
+    say(there.lines > 3 && there.step > 200, "the stripes are there to be seen (\(there.step), \(there.lines))")
+    guard there.lines > 3 else { exit(1) } // nothing below would mean anything
 
     for (name, list, area) in mission ? [] : [("a box", whole, CGRect(x: X, y: Y, width: W, height: H)), ("four on top of each other", pile, CGRect(x: X, y: Y, width: W, height: H)), ("a brush line", brush, mid)] {
       for mode in name == "a box" ? ["blur", "blocks", "solid"] : ["blur"] {
         let h = Hide([]); h.tell(["op": "look", "look": mode, "color": "#20242C"]); h.tell(["op": "shapes", "shapes": list]); await nap(1.1)
         say(h.heard.contains("\"on\":true"), "\(name), \(mode): your picture of it is on")
         let fs = try await filters()
-        for (n, f) in fs { var worst = Edges(); for k in 0..<3 { let i = try await shot(f), e = edges(i, area); if e.lines >= 3 { keep(i, "LEAK \(name)") }; worst.add(e); if k == 0 && n == fs[0].0 { keep(i, "\(name) \(mode)") } }; say(worst.lines < 3 && (mode != "solid" || worst.step == 0), "\(name), \(mode): a screenshot of \(n) has nothing in it (\(worst.step), \(worst.lines))") }
+        for (n, f) in fs { var worst = Edges(); for k in 0..<3 { let i = try await shot(f), e = edges(i, area); if e.lines >= 3 { keep(i, "LEAK \(name)"); leaked("a screenshot of \(n)") }; worst.add(e); if k == 0 && n == fs[0].0 { keep(i, "\(name) \(mode)") } }; say(worst.lines < 3 && (mode != "solid" || worst.step == 0), "\(name), \(mode): a screenshot of \(n) has nothing in it (\(worst.step), \(worst.lines))") }
         if mode == "blur" {
           let outs = fs.prefix(2).map { _ in Out(area) }, live = zip(fs, outs).map { SCStream(filter: $0.0.1, configuration: conf, delegate: nil) }
           for (s, o) in zip(live, outs) { try s.addStreamOutput(o, type: .screen, sampleHandlerQueue: DispatchQueue(label: "s")); try await s.startCapture() }
@@ -120,8 +137,23 @@ Task { @MainActor in
       var worst = Edges(); let everywhere = CGRect(x: 0, y: 30, width: D.width, height: D.height - 60)
       for k in 0..<12 { let i = try await shot(try await filters()[0].1); let e = edges(i, everywhere); worst.add(e); all(i, "\(k)"); await nap(0.12) }
       print("note  in Mission Control: \(worst.step), \(worst.lines)")
-      h.end()
+      try? { let m = Process(); m.executableURL = URL(fileURLWithPath: "/usr/bin/open"); m.arguments = ["-a", "Mission Control"]; try m.run() }(); await nap(1.5)
+      // Another Space, by way of full screen: the stripes fill it, so there's something to hide wherever the covers are.
+      secret.orderOut(nil); app.setActivationPolicy(.regular); app.activate(ignoringOtherApps: true)
+      final class Wide: NSView { override func draw(_ r: NSRect) { NSColor.black.setFill(); bounds.fill(); NSColor.white.setFill(); var x: CGFloat = 0; while x < bounds.width { NSRect(x: x, y: 0, width: 2, height: bounds.height).fill(); x += 4 } } }
+      let full = NSWindow(contentRect: NSRect(x: 0, y: 0, width: D.width, height: D.height - 60), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+      full.collectionBehavior = [.fullScreenPrimary]; full.contentView = Wide(); plain.orderOut(nil); full.makeKeyAndOrderFront(nil)
+      h.tell(["op": "shapes", "shapes": whole]); await nap(1.5)
+      let area = CGRect(x: X, y: Y, width: W, height: H), o = Out(area), s = SCStream(filter: try await filters()[0].1, configuration: conf, delegate: nil)
+      try s.addStreamOutput(o, type: .screen, sampleHandlerQueue: DispatchQueue(label: "s")); try await s.startCapture()
+      for k in 0..<4 { note("full screen \(k % 2 == 0 ? "in" : "out")"); full.toggleFullScreen(nil)
+        for _ in 0..<8 { let i = try await shot(try await filters()[0].1), e = edges(i, area); if e.lines >= 3 { keep(i, "LEAK full screen \(k)"); leaked("a screenshot") }; await nap(0.1) }
+        await nap(1) }
+      try await s.stopCapture()
+      say(o.n > 5 && o.odd == 0 && !diary.contains { $0.contains("LEAK in a screenshot") }, "in and out of full screen, nothing in a live share or a screenshot (\(o.n) frames, \(o.odd) with something, \(o.most.step), \(o.most.lines))")
+      full.orderOut(nil); h.end()
     }
+    if diary.contains(where: { $0.contains("LEAK") }) { print("      What happened when:\n        " + diary.prefix(60).joined(separator: "\n        ")) }
     if !over.isEmpty { print("      Drawn over the covers meanwhile: \(over.sorted().joined(separator: "; "))") }
   } catch { say(false, "\(error)") }
   exit(bad == 0 ? 0 : 1)

@@ -52,7 +52,7 @@ if (!WIN) {
   const never = (c, args) => ['pane-pointer', 'pane-pulse', 'afplay', 'osascript'].includes(base(c)) || (base(c) === 'pane-grab' && args?.[0] === 'carry');
   // Hide's would cover parts of their screen: what it's told lands in a file instead.
   const hide = (c) => base(c) === 'pane-hide';
-  cp.spawn = (c, args, ...rest) => (hide(c) ? spawn('/bin/sh', ['-c', `echo '{"ev":"ready"}'; exec cat >> '${path.join(dir, 'hide-told')}'`], ...rest) : never(c, args) ? spawn('/bin/sh', ['-c', 'cat > /dev/null'], ...rest) : spawn(c, args, ...rest));
+  cp.spawn = (c, args, ...rest) => (hide(c) && !process.env.HIDE_REAL ? spawn('/bin/sh', ['-c', `echo '{"ev":"ready"}'; exec cat >> '${path.join(dir, 'hide-told')}'`], ...rest) : never(c, args) ? spawn('/bin/sh', ['-c', 'cat > /dev/null'], ...rest) : spawn(c, args, ...rest));
   cp.execFile = (c, args, ...rest) => (never(c, args) ? execFile('/usr/bin/false', [], ...rest) : execFile(c, args, ...rest));
   for (const f of ['show', 'showInactive', 'focus', 'moveTop', 'maximize', 'restore', 'setFullScreen', 'setSimpleFullScreen']) BrowserWindow.prototype[f] = () => {};
   app.focus = () => {};
@@ -378,6 +378,19 @@ async function hideThings(T, set) {
   const pick = async (id) => { const w = await wheel(); const p = await slice(w, id); send(w, 'mouseMove', ...p); await wait(60); send(w, 'mouseDown', ...p, { button: 'left', clickCount: 1 }); send(w, 'mouseUp', ...p, { button: 'left', clickCount: 1 }); await until(() => !find('wheel.html'), 'the wheel to go'); };
   const layer = async () => { const w = await until(() => find('draw.html'), 'somewhere to draw'); await until(() => js(w, 'document.getElementById("say").textContent.length > 0'), 'it to be ready'); await wait(250); return w; };
   let w;
+  // HIDE_REAL=1: the real helper, started by Pane as it would be. A small box in a corner for a few seconds, and only what's inside it is captured.
+  if (process.env.HIDE_REAL) {
+    await step('hide: with its real helper', async () => {
+      const d = electron.screen.getPrimaryDisplay(), box = { id: 'real', kind: 'box', x: 24, y: d.bounds.height - 260, w: 260, h: 120 }; let on = false;
+      H().test.put(box, d); const hear = (b) => { if (/"live","on":true/.test(b)) on = true; }; await until(() => H().test.helper(), 'the helper'); H().test.helper().stdout.on('data', hear);
+      await until(() => on, 'your picture of it'); await wait(700);
+      const f = path.join(dir, 'real.png'); require('child_process').execFileSync('/usr/sbin/screencapture', ['-x', '-R', `${box.x + 8},${box.y + 8},${box.w - 16},${box.h - 16}`, f]);
+      const i = electron.nativeImage.createFromPath(f), { width } = i.getSize(), px = i.toBitmap(); fs.unlinkSync(f); let most = 0;
+      for (let k = 4; k < px.length; k += 4) if ((k / 4) % width) most = Math.max(most, Math.abs(px[k] - px[k - 4]));
+      must(most <= 6, `something sharp is in a capture of it (a step of ${most})`);
+    });
+    return;
+  }
   await step('hide: the wheel', async () => {
     w = await wheel(); await shot(w, 'hide-wheel', 200);
     const p = await slice(w, 'box'); send(w, 'mouseMove', ...p); await shot(w, 'hide-wheel-box', 350);

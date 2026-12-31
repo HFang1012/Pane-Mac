@@ -4,7 +4,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const TYPES = ['mp3', 'wav', 'wave', 'm4a', 'aac', 'aiff', 'aif', 'caf', 'mp4'];
+// What the engine on each can read.
+const TYPES = ['mp3', 'wav', 'wave', 'm4a', 'aac', 'aiff', 'aif', 'mp4', ...(process.platform === 'win32' ? ['flac', 'wma'] : ['caf'])];
 const typeOf = (f) => path.extname(f).slice(1).toLowerCase();
 const LONGEST = 80; // a name
 const tidy = (name) => String(name).replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, LONGEST);

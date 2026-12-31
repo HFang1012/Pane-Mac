@@ -108,14 +108,15 @@ function rename(id) {
 }
 
 // ---------- the display ----------
+const ANYWHERE = Platform.isWin ? 'Alt+Shift+1 to 9' : '⌃⌥1 to 9';
 const top1 = () => V.playing[V.playing.length - 1];
 let dragging = null; // seconds, while the position is being dragged
 function drawDisplay() {
   const v = top1(), name = (id) => V.sounds.find((s) => s.id === id)?.name || '';
   $('lcd').classList.toggle('on', !!v);
   setText($('hint'), !V.on ? 'Cue is off.' : V.problem ? V.problem : !V.sounds.length ? 'Your sounds play here, and in your call.'
-    : V.oldBoard && V.choices.anywhere ? 'Press 1 to 9. Micro Sound Board is open, so ⌃⌥1 to 9 play there.'
-      : V.choices.anywhere ? 'Press 1 to 9. In any other app, ⌃⌥1 to 9.' : 'Press 1 to 9, or click a pad.');
+    : V.oldBoard && V.choices.anywhere ? `Press 1 to 9. Micro Sound Board is open, so ${ANYWHERE} play there.`
+      : V.choices.anywhere ? `Press 1 to 9. In any other app, ${ANYWHERE}.` : 'Press 1 to 9, or click a pad.');
   if (!v) return;
   setText($('lcd').querySelector('.title span'), name(v.id));
   const p = $('pause');
@@ -323,7 +324,7 @@ function padMenu(id, by) {
   openPop(by.querySelector('.dots'), `pad:${id}`, (box) => {
     box.append(item('Rename', () => { closePop(); rename(id); }));
     if (V.playing.some((v) => v.id === id)) box.append(item('Stop this sound', () => { closePop(); scrawl.send('cue:stop', id); }));
-    box.append(item('Move to Trash', () => { closePop(); scrawl.send('cue:remove', id); }, 'danger'));
+    box.append(item(Platform.say('Move to Trash'), () => { closePop(); scrawl.send('cue:remove', id); }, 'danger'));
   });
 }
 function devicesPop(by, which) {
@@ -331,7 +332,7 @@ function devicesPop(by, which) {
     const list = el('div', 'list'), all = V.devices?.[which === 'output' ? 'outputs' : 'microphones'] || [], now = V.devices?.[which]?.uid, chosen = V.choices[which];
     box.append(el('h3', '', which === 'output' ? 'Play your sounds on' : 'Your microphone'));
     const row = (label, uid, on) => { const b = item(label, () => { mix({ [which]: uid }); closePop(); }); b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', on); b.insertAdjacentHTML('beforeend', ICON.tick); return b; };
-    list.append(row('Whatever the Mac uses', null, !chosen));
+    list.append(row(Platform.say('Whatever the Mac uses'), null, !chosen));
     for (const d of all) list.append(row(d.name, d.uid, !!chosen && d.uid === now));
     box.append(list);
     if (which === 'microphone') box.append(el('div', 'line'), flip('Less noise', V.choices.noise, () => mix({ noise: !V.choices.noise })));

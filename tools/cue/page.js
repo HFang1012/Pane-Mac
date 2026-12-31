@@ -6,6 +6,7 @@ toolPage('cue', ({ on }) => {
   const $c = (id) => document.getElementById(id);
   const card = page.querySelector('.card');
   let V = null; // what main.js last said
+  const local = Platform.say, isWin = Platform.isWin; // the Mac's words, or Windows'
   const mix = (patch) => scrawl.send('cue:set', patch);
   const clock = (s) => (s < 9.95 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 
@@ -72,13 +73,13 @@ toolPage('cue', ({ on }) => {
       key.classList.toggle('bare', i > 8);
       key.querySelector('path').setAttribute('d', playing ? 'M2 2h8v8H2z' : 'M3 1.8v8.4L10 6z');
       key.setAttribute('aria-label', `${playing ? 'Stop' : 'Play'} ${s.name}`);
-      bin.setAttribute('aria-label', `Move ${s.name} to the Trash`);
+      bin.setAttribute('aria-label', `Move ${s.name} to the ${local('Trash')}`);
       r.classList.toggle('on', playing);
       r.classList.toggle('lost', s.missing);
       if (document.activeElement !== name && name.value !== s.name) name.value = s.name;
       long.textContent = s.missing ? 'File missing' : s.length ? clock(s.length) : '';
     });
-    $c('cuCount').textContent = !V.sounds.length ? 'MP3, WAV, M4A, AAC, AIFF, CAF or MP4.' : V.sounds.length > 9 ? `${V.sounds.length} sounds. The first nine have a key.` : `${V.sounds.length} sound${V.sounds.length === 1 ? '' : 's'}`;
+    $c('cuCount').textContent = !V.sounds.length ? (isWin ? 'MP3, WAV, M4A, AAC, AIFF, FLAC, WMA or MP4.' : 'MP3, WAV, M4A, AAC, AIFF, CAF or MP4.') : V.sounds.length > 9 ? `${V.sounds.length} sounds. The first nine have a key.` : `${V.sounds.length} sound${V.sounds.length === 1 ? '' : 's'}`;
     $c('cuBring').hidden = !V.others;
     $c('cuBring').textContent = `Copy ${V.others} sound${V.others === 1 ? '' : 's'} from Micro Sound Board`;
     requestAnimationFrame(fade);
@@ -86,7 +87,7 @@ toolPage('cue', ({ on }) => {
 
   // ---------- calls ----------
   const step = (el, done, now) => { el.classList.toggle('done', !!done); el.classList.toggle('next', !done && !!now); };
-  $c('cuCable').addEventListener('click', (e) => { e.currentTarget.blur(); scrawl.send('cue:cable', 'install'); });
+  $c('cuCable').addEventListener('click', (e) => { e.currentTarget.blur(); scrawl.send('cue:cable', isWin && V.cable.quiet ? 'sound' : 'install'); });
   let armed = null;
   $c('cuCableOut').addEventListener('click', () => {
     const b = $c('cuCableOut');
@@ -97,6 +98,14 @@ toolPage('cue', ({ on }) => {
     scrawl.send('cue:cable', 'remove');
   });
   $c('cuMic').addEventListener('click', (e) => { e.currentTarget.blur(); scrawl.send('cue:allow', 'mic'); });
+  // Windows only takes a driver Microsoft has signed, so there the cable is one you put in yourself.
+  function renderWinCable(c) {
+    $c('cuCableSay').textContent = c.quiet ? 'Your PC is playing into the cable, so you can’t hear it. Choose your headphones as its output again.'
+      : c.name ? `You have ${c.name}. Calls can use it as their microphone.`
+        : 'VB-CABLE is a free one. Open its download, run VBCABLE_Setup_x64 as administrator, then restart your PC.';
+    $c('cuCable').hidden = !!c.name && !c.quiet;
+    $c('cuCable').textContent = c.quiet ? 'Sound settings' : 'Get VB-CABLE';
+  }
   function renderCall() {
     const c = V.cable, other = !c.have && !!c.name, ready = !!c.have || other, mic = V.mic.access === 'granted', live = V.call.state === 'connected';
     $c('cuCableSay').textContent = c.work === 'install' ? 'Your Mac asks for your password, then brings its sound back with the cable in it.'
@@ -107,14 +116,15 @@ toolPage('cue', ({ on }) => {
               : 'Pane’s own virtual audio cable. Your Mac asks for your password, and all sound stops for a moment.';
     $c('cuCable').hidden = !!c.work || (!!c.have && !c.old);
     $c('cuCable').textContent = c.old ? 'Update it' : 'Add it';
-    $c('cuCable').classList.toggle('ghost', other);
+    $c('cuCable').classList.toggle('ghost', other && !isWin);
+    if (isWin) renderWinCable(c);
     $c('cuCableOut').hidden = !c.have || !!c.work;
     $c('cuCableBad').hidden = !c.trouble;
     $c('cuCableBad').textContent = c.trouble;
     $c('cuMic').hidden = mic || !V.up;
     $c('cuMic').textContent = V.mic.access === 'denied' ? 'Open settings' : 'Allow';
-    $c('cuInputHead').textContent = `Set your call’s input to ${c.name || 'Pane Cable'}`;
-    step($c('cuStepCable'), ready && !c.old, true);
+    $c('cuInputHead').textContent = `Set your call’s input to ${c.name || (isWin ? 'the cable' : 'Pane Cable')}`;
+    step($c('cuStepCable'), ready && !c.old && !c.quiet, true);
     step($c('cuStepMic'), mic, ready);
     step($c('cuStepInput'), live, ready && mic);
   }
@@ -140,7 +150,7 @@ toolPage('cue', ({ on }) => {
       menu.className = 'cu-menu';
       menu.setAttribute('role', 'menu');
       const now = V.choices[which] && V.devices[which]?.uid;
-      for (const d of [{ uid: null, name: 'Whatever the Mac uses' }, ...V.devices[which === 'output' ? 'outputs' : 'microphones']]) {
+      for (const d of [{ uid: null, name: local('Whatever the Mac uses') }, ...V.devices[which === 'output' ? 'outputs' : 'microphones']]) {
         const x = document.createElement('button');
         x.setAttribute('role', 'menuitemradio');
         x.setAttribute('aria-checked', (d.uid || null) === (now || null));
@@ -168,7 +178,7 @@ toolPage('cue', ({ on }) => {
       b.firstChild.textContent = !V.choices[w] ? 'Automatic' : d?.name || (V.devices ? 'None' : 'The one you picked');
       b.disabled = !V.devices;
     }
-    const say = (w) => (!V.devices ? '' : V.choices[w] ? 'Only while it’s plugged in.' : V.devices[w] ? `${V.devices[w].name}, like your Mac.` : 'None found.');
+    const say = (w) => (!V.devices ? '' : V.choices[w] ? 'Only while it’s plugged in.' : V.devices[w] ? local(`${V.devices[w].name}, like your Mac.`) : 'None found.');
     $c('cuOutSay').textContent = V.problem || say('output');
     $c('cuMicSay').textContent = V.mic.problem || say('microphone');
     page.querySelectorAll('[data-flag]').forEach((b) => b.setAttribute('aria-checked', !!V.choices[b.dataset.flag]));

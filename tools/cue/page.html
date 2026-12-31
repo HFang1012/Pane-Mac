@@ -46,7 +46,7 @@
     <div class="tips chunky rise" style="--d:330ms" aria-label="Good to know">
       <span class="tips-tag">Good to know</span>
       <ul>
-        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M10.5 9.5l2-1.5v8"/></svg></span><span><b>1 to 9</b> play the first nine while the board is open. <b>⌃⌥1 to 9</b> play them from any app.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M10.5 9.5l2-1.5v8"/></svg></span><span><b>1 to 9</b> play the first nine while the board is open. <b><span class="mac">⌃⌥1</span><span class="win">Alt+Shift+1</span> to 9</b> play them from any app.</span></li>
         <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8M9.5 4v6L6 14.5h12L14.5 10V4M12 14.5V21"/></svg></span><span>The <b>pin</b> keeps the board open while you use other apps.</span></li>
         <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></span><span>Your microphone is only on <b>while a call is listening</b> to Cue.</span></li>
       </ul>
@@ -67,7 +67,7 @@
       </div>
       <div data-tab="call" hidden>
         <ol class="cu-steps">
-          <li id="cuStepCable"><h3>Add Pane Cable</h3><p id="cuCableSay"></p><div class="cu-do"><button class="pill" id="cuCable">Add it</button><button class="cu-quiet" id="cuCableOut" hidden>Remove</button></div><p class="cu-bad" id="cuCableBad" hidden></p></li>
+          <li id="cuStepCable"><h3><span class="mac">Add Pane Cable</span><span class="win">Add an audio cable</span></h3><p id="cuCableSay"></p><div class="cu-do"><button class="pill" id="cuCable">Add it</button><button class="cu-quiet" id="cuCableOut" hidden>Remove</button></div><p class="cu-bad" id="cuCableBad" hidden></p></li>
           <li id="cuStepMic"><h3>Allow your microphone</h3><p>So the call hears your voice along with your sounds.</p><div class="cu-do"><button class="pill" id="cuMic">Allow</button></div></li>
           <li id="cuStepInput"><h3 id="cuInputHead"></h3><p>In Discord that’s Settings › Voice &amp; Video. Leave the output on your headphones.</p></li>
           <li><h3>Turn off what the call cleans up</h3><p>Echo cancellation, noise suppression and automatic gain take your sounds for noise.</p></li>
@@ -80,7 +80,7 @@
           <div class="row"><div><h3>Your microphone</h3><p id="cuMicSay"></p></div><button class="cu-pick" data-which="microphone"></button></div>
           <div class="row"><div><h3>Test it</h3><p id="cuTestSay">Only you see this. Nothing is sent.</p></div><div class="cu-test"><i class="cu-meter"><i></i></i><button class="pill ghost" id="cuTest">Test</button></div></div>
           <div class="row"><div><h3>Less noise</h3><p>Hushes the hiss and hum between your words.</p></div><button class="switch" role="switch" data-flag="noise" aria-label="Less noise"></button></div>
-          <div class="row"><div><h3>⌃⌥1 to 9 in any app</h3><p id="cuKeysSay"></p></div><button class="switch" role="switch" data-flag="anywhere" aria-label="Play from any app"></button></div>
+          <div class="row"><div><h3><span class="mac">⌃⌥1</span><span class="win">Alt+Shift+1</span> to 9 in any app</h3><p id="cuKeysSay"></p></div><button class="switch" role="switch" data-flag="anywhere" aria-label="Play from any app"></button></div>
           <div class="row"><div><h3>Keep the board open</h3><p>It stays up while you use other apps.</p></div><button class="switch" role="switch" data-flag="pinned" aria-label="Keep the board open"></button></div>
         </div>
       </div>

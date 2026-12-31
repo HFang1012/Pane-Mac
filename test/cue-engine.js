@@ -1,6 +1,7 @@
-// Stands in for native/pane-cue in test/app.js: it answers as the real one does (native/cue/Cue.swift), with a made-up
+// Stands in for native/pane-cue in test/app.js: it answers as the real one does (native/cue/Cue.swift, native/win/PaneCue.cs), with a made-up
 // call, apps and meters, and opens no device. So Cue's windows can be tried on any computer without a sound.
-let config = {}, voices = [], next = 1, watch = false, testing = false, access = process.env.PANE_CUE_NEW ? { mic: process.env.PANE_CUE_MIC || 'undecided', apps: 'undecided' } : { mic: 'granted', apps: 'granted' };
+let config = {}, voices = [], next = 1, watch = false, testing = false, access = process.env.PANE_CUE_NEW ? { mic: process.env.PANE_CUE_MIC || ((process.env.PANE_AS || process.platform) === 'win32' ? 'granted' : 'undecided'), apps: (process.env.PANE_AS || process.platform) === 'win32' ? 'granted' : 'undecided' } : { mic: 'granted', apps: 'granted' };
+const WIN = (process.env.PANE_AS || process.platform) === 'win32', CABLE = WIN ? { name: 'CABLE Output', ours: false, quiet: process.env.PANE_CUE_QUIET === '1' } : { name: 'BlackHole 2ch', ours: false };
 const LONG = { default: 3.2 }, long = (id) => LONG[id] ?? 2 + (parseInt(id, 36) % 90 || 1.4) / 3;
 const send = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 const outputs = [{ uid: 'phones', name: 'Headphones' }, { uid: 'speakers', name: 'MacBook Pro Speakers' }];
@@ -10,7 +11,7 @@ function state() {
   const mode = process.env.PANE_CUE_NEW ? 'none' : 'connected'; // PANE_CUE_NEW: as on a Mac that has never had it
   send({
     ev: 'state', outputs, microphones, output: outputs.find((d) => d.uid === config.output) || outputs[0], microphone: microphones.find((d) => d.uid === config.microphone) || microphones[0],
-    ...(mode === 'none' ? {} : { cable: { name: 'BlackHole 2ch', ours: false } }), hasOurs: false, call: { state: mode, ...(mode === 'connected' || mode === 'wrong' ? { app: 'Discord' } : {}) },
+    ...(mode === 'none' ? {} : { cable: CABLE }), hasOurs: false, call: { state: mode, ...(mode === 'connected' || mode === 'wrong' ? { app: 'Discord' } : {}) },
     apps: APPS.map(([id, name, playing]) => {
       const on = config.appsOn?.includes(id) || (config.allApps && !config.appsOff?.includes(id) && playing);
       return { id, name, path: '/System/Applications/Music.app', open: true, playing, hears: false, state: id === 'com.hnc.Discord' && config.allApps && !config.appsOn?.includes(id) ? 'held' : on ? (playing ? 'live' : 'waiting') : 'off' };

@@ -177,15 +177,14 @@
     { id: 'debug', name: 'Debug', blurb: say('See what’s slowing your Mac down.'), theme: 'debug', bg: '#F1E6E3', builtin: true, source: 'debug.js' },
     // Not `builtin`: these are downloaded from GitHub on the More page (toolbox.js). Their code is in tools/<id>/.
     // `keys` is what they open with to start, and shows in the demo you see before you have one. (Windows keeps
-    // ⌃⌘M and ⌃⌘P for itself.)
+    // ⌃⌘M, ⌃⌘P and ⌃⌘C for itself.)
     { id: 'plugin', name: 'Plugin', blurb: say('Give an app more of your Mac, or less.'), theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: shortcut(isWin ? 'U' : 'P') },
     { id: 'mouse', name: 'Pointer', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: shortcut(isWin ? 'I' : 'M') },
     { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: shortcut('G') },
     { id: 'hide', name: 'Hide', blurb: 'Blur things for whoever’s watching.', theme: 'hide', bg: '#DFE2E0', source: 'tools/hide/', keys: shortcut('H') },
     { id: 'pulse', name: 'Pulse', blurb: 'Clicks and keys, on repeat.', theme: 'pulse', bg: '#F3E4D4', source: 'tools/pulse/', keys: { symbols: ['F6'], name: 'F6' } },
-    // Windows would need an audio cable signed by Microsoft, so this one is only for a Mac.
-    { id: 'cue', name: 'Cue', blurb: 'A soundboard for your calls.', theme: 'cue', bg: '#E8E2DB', source: 'tools/cue/', keys: shortcut('C'), macOnly: true },
-  ].filter((t) => !(isWin && t.macOnly));
+    { id: 'cue', name: 'Cue', blurb: 'A soundboard for your calls.', theme: 'cue', bg: '#E8E2DB', source: 'tools/cue/', keys: shortcut(isWin ? 'X' : 'C') },
+  ];
   // The last thing in the tool menu: where tools are added and taken out.
   const MORE = { id: 'more', name: 'More', blurb: 'Add or remove tools.', theme: 'more', bg: '#E7E5E0' };
   const find = (id) => TOOLS.find((t) => t.id === id) || null;

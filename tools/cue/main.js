@@ -4,9 +4,10 @@
 // Press ⌃⌘C and the board opens at the pointer: your sounds on pads, and a small mixer under them. A pad plays in
 // your headphones and into your call, with your microphone and any apps you pick mixed in. ⌃⌥1 to 9 play the first
 // nine from any app. The call hears it all through a virtual audio cable, which it uses as its microphone: Pane's own
-// (cable.js), or BlackHole if you have that.
+// (cable.js), or BlackHole if you have that. Windows only takes drivers signed by Microsoft, so there it's one you
+// install yourself: VB-CABLE, or another like it. The keys there are Ctrl+Win+H, and Alt+Shift+1 to 9.
 //
-// native/pane-cue does the sound (native/cue/). It runs while Cue is on, but opens the microphone, your apps and the
+// native/pane-cue does the sound (native/cue/, and native/win/PaneCue.cs on Windows). It runs while Cue is on, but opens the microphone, your apps and the
 // cable only while a call is listening. This file keeps it told what you've chosen, keeps the sounds (library.js),
 // and tells the board and the settings page what's going on, in words.
 const { app, dialog, screen, shell, systemPreferences } = require('electron');
@@ -19,17 +20,18 @@ const Library = require('./library.js');
 const LOUDEST = 2; // twice as loud as it came
 const UNDO = 9000; // how long a removed sound can come back
 const CARD = { width: 408, height: 566, edge: 14 }; // the board, and the clear room around it for its shadow
-const PRIVACY = 'x-apple.systempreferences:com.apple.preference.security?';
-const PANES = { mic: 'Privacy_Microphone', apps: 'Privacy_ScreenCapture' };
+const SETTINGS = Platform.isWin ? { mic: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound' }
+  : { mic: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone', apps: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture' };
+const VB_CABLE = 'https://vb-audio.com/Cable/'; // Windows
 
 const defaults = {
   mode: 'shortcut', // 'shortcut' or 'double' (tapped twice): the board stays until you're done. 'hold': it's up while the key is held
-  keys: Platform.shortcut('C'), // ⌃⌘C
+  keys: Platform.shortcut(Platform.isWin ? 'X' : 'C'), // ⌃⌘C. Windows keeps Ctrl+Win+C for color filters
   key: Platform.heldKey('Ctrl', 'Shift'), // left ⌃ and left ⇧ together
   headphones: 1, call: 1, mic: 1, // how loud, 0 to 2: sounds in your headphones, sounds in the call, your voice in the call
   micOn: true,
   noise: true, // takes the hiss and hum out between your words
-  anywhere: true, // ⌃⌥1 to 9 play from any app
+  anywhere: true, // ⌃⌥1 to 9 play from any app (Alt+Shift on Windows)
   output: null, microphone: null, // the devices you picked, or whatever the Mac uses
   allApps: false, appsOn: [], appsOff: [], appVolumes: {}, appNames: {}, // which apps the call hears
   pinned: false, // the board stays open while you use other apps
@@ -168,7 +170,7 @@ function start(pane) {
     if (!S().enabled) return { state: 'off', title: 'Cue is off', say: 'Turn it on to play into a call.' };
     if (!st) return { state: 'wait', title: 'Starting…', say: '' };
     const { state, app: name } = st.call, cable = st.cable?.name;
-    if (state === 'none') return { state, title: 'Only you hear this', say: 'Add Pane Cable to play into calls.' };
+    if (state === 'none') return { state, title: 'Only you hear this', say: Platform.isWin ? 'Add an audio cable to play into calls.' : 'Add Pane Cable to play into calls.' };
     if (state === 'connected') return { state, title: `${name} can hear you`, say: hearsWords() };
     if (state === 'wrong') return { state, title: `${name} can’t hear this`, say: `Change its input to ${cable}.` };
     return { state, title: 'Ready for a call', say: `Set its input to ${cable}.` };
@@ -184,8 +186,8 @@ function start(pane) {
     }
   }
   function view() {
-    const s = S(), have = Cable.installed();
-    newest ??= Cable.versionOf(cableAt());
+    const s = S(), have = Platform.isWin ? '' : Cable.installed();
+    if (!Platform.isWin) newest ??= Cable.versionOf(cableAt());
     const { keys, key, mode, enabled, ...choices } = s;
     return {
       on: enabled, up: !!st, choices,
@@ -197,7 +199,7 @@ function start(pane) {
       mic: { access: st?.micAccess || 'undecided', live: !!st?.micLive, problem: st?.micProblem || '' },
       appAccess: st?.appAccess || 'undecided',
       problem: st?.outputProblem || st?.callProblem || '',
-      cable: { have, old: !!have && have < newest, name: st?.cable?.name || '', heard: !!st?.hasOurs, work, trouble },
+      cable: { have, old: !!have && have < newest, name: st?.cable?.name || '', heard: !!st?.hasOurs, quiet: !!st?.cable?.quiet, work, trouble },
       others: s.brought ? 0 : library.others(older).length,
       oldBoard: !!st?.oldBoard,
       undo: library.waiting(),
@@ -280,7 +282,7 @@ function start(pane) {
       const s = library.remove(String(id));
       if (!s) return;
       changed();
-      say(`Moved “${s.name}” to the Trash.`, true);
+      say(`Moved “${s.name}” to the ${Platform.say('Trash')}.`, true);
       clearTimeout(undoTimer);
       undoTimer = setTimeout(() => { library.finish(); push(); }, UNDO);
     } catch (err) { say(`That couldn’t be removed: ${err.message}`); }
@@ -328,7 +330,7 @@ function start(pane) {
     });
     if (change.on) allowApps();
   });
-  // An app's icon, as macOS draws it. Kept, since the list is drawn often.
+  // An app's icon, as the system draws it. Kept, since the list is drawn often.
   const icons = new Map();
   pane.ipc.handle('cue:icon', async (_e, id) => {
     const file = st?.apps.find((x) => x.id === id)?.path;
@@ -341,14 +343,15 @@ function start(pane) {
   // Only ever from something you clicked. Once you've said no, it's a switch in System Settings.
   async function allowMic(ask = false) {
     if (!st || st.micAccess === 'granted') return;
-    if (st.micAccess === 'denied') { if (ask) shell.openExternal(PRIVACY + PANES.mic); return; }
+    if (st.micAccess === 'denied') { if (ask) shell.openExternal(SETTINGS.mic); return; }
+    if (Platform.isWin) return; // it doesn't ask: it's a switch in Settings, on to start with
     if (!(await systemPreferences.askForMediaAccess('microphone').catch(() => false)) || gone) { tell({ op: 'refresh' }); return; }
     tell({ op: 'refresh' });
     setTimeout(() => { if (st && st.micAccess !== 'granted') restart(); }, 1200); // it still remembers the old answer
   }
   function allowApps(ask = false) {
     if (!st || st.appAccess === 'granted') return;
-    if (st.appAccess === 'denied') { if (ask) shell.openExternal(PRIVACY + PANES.apps); return; }
+    if (st.appAccess === 'denied') { if (ask) shell.openExternal(SETTINGS.apps); return; }
     tell({ op: 'askApps' });
   }
   pane.ipc.on('cue:allow', (_e, what) => (what === 'mic' ? allowMic(true) : allowApps(true)));
@@ -365,6 +368,7 @@ function start(pane) {
 
   // ---------- the cable ----------
   pane.ipc.on('cue:cable', async (_e, what) => {
+    if (Platform.isWin) { shell.openExternal(what === 'sound' ? SETTINGS.sound : VB_CABLE); return; }
     if (work || !['install', 'remove'].includes(what)) return;
     work = what;
     trouble = '';
@@ -407,7 +411,7 @@ function start(pane) {
     },
     changed: () => { if (S().enabled) { ensure(); configure(); } else { close(); letGo(); } push(); },
     menu: () => [{ label: board ? 'Close Board' : 'Open Board…', enabled: S().enabled, click: toggle }, ...(playing.length ? [{ label: 'Stop Sounds', click: () => tell({ op: 'stopAll' }) }] : [])],
-    note: () => (Cable.installed() ? 'Pane Cable stays on your Mac. To take it out too, remove it on Cue’s page first.' : ''),
+    note: () => (!Platform.isWin && Cable.installed() ? 'Pane Cable stays on your Mac. To take it out too, remove it on Cue’s page first.' : ''),
     stop: async () => { gone = true; keep(); clearTimeout(undoTimer); close(); letGo(); await library.finish(); icons.clear(); },
     quit: () => { gone = true; keep(); letGo(); board = null; },
   };

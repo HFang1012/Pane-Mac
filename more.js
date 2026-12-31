@@ -51,6 +51,7 @@ const ABOUT = {
   cue: {
     text: 'A soundboard that opens at your pointer. Click a pad and it plays in your headphones and into your call, on Discord, Zoom or anything else that has a microphone setting. A small mixer sits under the pads for your voice, your sounds, and any app you want your friends to hear too. It comes with its own virtual audio cable, so there’s nothing else to install.',
     needs: 'Microphone, to mix your voice in. System Audio Recording, for the apps you share. Your password once, to add the cable.',
+    win: 'A soundboard that opens at your pointer. Click a pad and it plays in your headphones and into your call, on Discord, Zoom or anything else that has a microphone setting. A small mixer sits under the pads for your voice, your sounds, and any app you want your friends to hear too. To reach a call it needs a virtual audio cable like VB-CABLE, which is free, and its page shows you how to add one.',
   },
 };
 // (`win`: what it says on Windows, where a line differs in more than its words. Windows asks for none of `needs`.)

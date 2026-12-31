@@ -621,8 +621,9 @@ function playCue() {
   later(5400, () => { if (held) press(o.ids, false); else o.go(0); });
   later(5650, () => { out(box); box = null; });
   later(6300, () => {
-    say(2, total, 'In any app, ⌃⌥ and a number plays one without the board.');
-    setKeys([{ id: 'c', sym: '⌃', label: '' }, { id: 'a', sym: '⌥', label: '' }, { id: 'n', sym: '1', label: 'Horn' }]);
+    const [c, a] = Platform.isWin ? ['⌥', '⇧'] : ['⌃', '⌥']; // Alt+Shift there: Ctrl+Alt types letters on many keyboards
+    say(2, total, `In any app, ${Platform.isWin ? 'Alt+Shift' : '⌃⌥'} and a number plays one without the board.`);
+    setKeys([{ id: 'c', sym: c, label: '' }, { id: 'a', sym: a, label: '' }, { id: 'n', sym: '1', label: 'Horn' }]);
   });
   later(7300, () => { press(['c', 'a', 'n'], true); sound(0); });
   later(7550, () => press(['c', 'a', 'n'], false));

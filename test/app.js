@@ -7,8 +7,8 @@
 //   … test/app.js zips                         only a JFIF picture, and ZIPs with the zip bomb check
 //   … test/app.js jot                          only typing Jot's times
 //   … test/app.js hide                         only Hide: its wheel, drawing and page (test/hide.js looks at what shares see)
-//   … test/app.js cue                          only Cue's board and page, on a sound engine that makes no sound (Mac).
-//                                              PANE_CUE_NEW=1: as on a Mac that has never had it
+//   … test/app.js cue                          only Cue's board and page, on a sound engine that makes no sound.
+//                                              PANE_CUE_NEW=1: as on a computer that has never had it
 //   … test/app.js ways:jot,spin,wheels          only those, to run several at once (`wheels`: a wheel that stays, dots, the pages)
 // On Windows (GitHub's; .github/workflows/windows.yml) it's all real: windows show, and files are really saved.
 const electron = require('electron');
@@ -36,6 +36,13 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('preload-error', (_x, p, e) => bad(`${path.basename(p)}: ${e.message}`));
 });
 
+// Cue's sound engine opens the microphone and the call's cable, or on GitHub's PCs finds neither: test/cue-engine.js
+// answers for it. (test/win-helpers.js and test/cue.js try the real ones.)
+{
+  const cp = require('child_process'), { spawn } = cp;
+  cp.spawn = (c, ...rest) => (path.basename(String(c)).replace(/\.exe$/i, '') === 'pane-cue' ? spawn(process.execPath, [path.join(__dirname, 'cue-engine.js')], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }) : spawn(c, ...rest));
+}
+
 if (!WIN) {
   // Someone may be using this Mac, maybe with their own Pane open.
   // So nothing makes a sound, hides or moves the real pointer, clicks, or tells their music player anything: the helpers
@@ -43,11 +50,9 @@ if (!WIN) {
   app.commandLine.appendSwitch('mute-audio');
   const cp = require('child_process'), { spawn, execFile } = cp, base = (c) => path.basename(String(c));
   const never = (c, args) => ['pane-pointer', 'pane-pulse', 'afplay', 'osascript'].includes(base(c)) || (base(c) === 'pane-grab' && args?.[0] === 'carry');
-  // Cue's sound engine opens the microphone and the call's cable: test/cue-engine.js answers for it.
-  const cue = (c) => base(c) === 'pane-cue';
   // Hide's would cover parts of their screen: what it's told lands in a file instead.
   const hide = (c) => base(c) === 'pane-hide';
-  cp.spawn = (c, args, ...rest) => (cue(c) ? spawn(process.execPath, [path.join(__dirname, 'cue-engine.js')], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }) : hide(c) ? spawn('/bin/sh', ['-c', `echo '{"ev":"ready"}'; exec cat >> '${path.join(dir, 'hide-told')}'`], ...rest) : never(c, args) ? spawn('/bin/sh', ['-c', 'cat > /dev/null'], ...rest) : spawn(c, args, ...rest));
+  cp.spawn = (c, args, ...rest) => (hide(c) ? spawn('/bin/sh', ['-c', `echo '{"ev":"ready"}'; exec cat >> '${path.join(dir, 'hide-told')}'`], ...rest) : never(c, args) ? spawn('/bin/sh', ['-c', 'cat > /dev/null'], ...rest) : spawn(c, args, ...rest));
   cp.execFile = (c, args, ...rest) => (never(c, args) ? execFile('/usr/bin/false', [], ...rest) : execFile(c, args, ...rest));
   for (const f of ['show', 'showInactive', 'focus', 'moveTop', 'maximize', 'restore', 'setFullScreen', 'setSimpleFullScreen']) BrowserWindow.prototype[f] = () => {};
   app.focus = () => {};
@@ -484,7 +489,7 @@ async function cueBoard(T, at, set) {
     must(Math.abs(T.settings().cue.call - 0.8) < 0.001, `call is ${T.settings().cue.call}`);
     const b = await js(w, `(() => { const b = ${f}.getBoundingClientRect(); return { x: Math.round(b.x + 15), y: Math.round(b.y + 14) }; })()`);
     await press(w, b); await wait(500); must(T.settings().cue.call > 1.7, `a press near the top gave ${T.settings().cue.call}`);
-    if (process.env.PANE_CUE_NEW) { // the first press asks; the engine starts again to see the answer
+    if (process.env.PANE_CUE_NEW && tag === 'mac') { // the first press asks; the engine starts again to see the answer
       await shot(w, 'cue-new', 200);
       await press(w, await middle(w, "strips.get('mic').box.querySelector('.cut')")); must(asked.join() === 'microphone', `asked for ${asked}`);
       await until(async () => (await view(w)).mic.access === 'granted', 'the microphone', 4000); await wait(200);

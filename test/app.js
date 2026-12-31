@@ -429,11 +429,11 @@ async function squeeze(T, at) {
     const t0 = Date.now();
     await js(w, 'K.tl.play()'); await going('it to play');
     const slips = [], leads = new Set(), began = Date.now() - t0, seen = new Set(), offs = [], diffs = [], held = [];
-    let was = -1, round = false;
+    let was = -1, round = false; // round again, or stopped at the end: which depends on whether the end or its last frame comes first
     for (let t = Date.now(); Date.now() - t < (long < 12 ? long * 1600 + 1500 : 23000);) {
       const p = await js(w, "({ ...K.compare.playing(), held: K.compare.held(), t: $('video').currentTime })");
       held.push(p.held);
-      if (p.t < was - 0.5) round = true; was = p.t;
+      if (p.t < was - 0.5) round = true; was = p.t; if (await js(w, "$('video').ended")) round = true;
       if (p.piece != null) { seen.add(p.piece); offs.push(Math.abs(p.off)); leads.add(p.lead); diffs.push(await apart()); if (!process.env.PANE_TEST_CLIP) slips.push(await slip()); }
       await wait(90);
     }

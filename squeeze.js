@@ -363,19 +363,22 @@ function compareView(kind) {
   // Where a moment of the video is in the piece a player has. What Windows makes begins a frame or so in, and a video
   // that does opens there: `lead` is that much.
   const inPiece = (x, t) => Math.max(0, t - x.piece.start) + x.lead;
+  const ahead = () => 2 / fps();
+  const seatAt = (x, t) => Math.min(inPiece(x, t + ahead()), Math.max(0, (x.duration || 0) - 0.01));
   // Puts a piece in the player that isn't showing, stopped at that moment.
   async function seat(piece, t) {
     const x = players.find((p) => p !== cur), mine = (seating = { piece });
     spare = null;
     x.pause(); x.playbackRate = 1;
     if (x.piece?.id !== piece.id) { x.piece = piece; const up = on(x, 'loadeddata'); x.src = piece.url; await up; x.lead = x.currentTime < 0.5 ? x.currentTime : 0; }
-    const to = Math.min(inPiece(x, t), Math.max(0, (x.duration || 0) - 0.01));
+    x.at = null;
+    const to = seatAt(x, t);
     if (Math.abs(x.currentTime - to) > 0.001) { const s = on(x, 'seeked'); x.currentTime = to; await s; }
     if (seating !== mine) return;
     seating = null;
     spare = x;
   }
-  function swap() { cur?.pause(); cur = spare; spare = null; if (!v.paused) cur.play().catch(() => {}); }
+  function swap() { cur?.pause(); cur = spare; spare = null; drift = 0; if (!v.paused) cur.play().catch(() => {}); }
   function hold() {
     holding = true;
     lived = false;
@@ -396,7 +399,7 @@ function compareView(kind) {
     const t = v.currentTime, l = cutUp(), i = indexAt(l, t), exact = pieces.get(l[i].id);
     if (holding) {
       if (!exact) { pump(); return; }
-      const ready = [spare, cur].find((x) => x?.piece?.id === exact.id && !x.seeking && Math.abs(x.currentTime - inPiece(x, t)) < 0.02);
+      const ready = [spare, cur].find((x) => x?.piece?.id === exact.id && !x.seeking && Math.abs(x.currentTime - seatAt(x, t)) < 0.02);
       if (!ready) { if (!seating) seat(exact, t); return; }
       if (ready === spare) swap();
       letGo();
@@ -417,23 +420,43 @@ function compareView(kind) {
       else if (!got) pump();
     }
     keepUp(t);
-    draw(wasC, v); draw(nowC, cur);
+  }
+  // The copy runs two frames ahead, and its last few frames are kept with their times. So whenever the video shows a
+  // frame, the very same one is there to go beside it. (The players' clocks aren't enough: a frame can come up late.)
+  const recent = Array.from({ length: 8 }, () => ({ t: -1, canvas: document.createElement('canvas') }));
+  let last = 0, gap = 0, drift = 0; // the last frame of the video; how far off its pair was; how far off the copy runs
+  function frames(x, each) { const go = (_now, m) => { if (!c.isConnected) return; each(m.mediaTime); x.requestVideoFrameCallback(go); }; x.requestVideoFrameCallback(go); }
+  for (const x of players) frames(x, (at) => {
+    if (!x.piece || x !== cur) return;
+    x.at = x.piece.start + at - x.lead;
+    const spot = recent.shift(); // the oldest
+    spot.t = x.at; draw(spot.canvas, x); recent.push(spot);
+  });
+  frames(v, (at) => {
+    last = at;
+    if (v.paused || holding || !wants() || !covers(cur?.piece, at)) return;
+    const pair = recent.reduce((a, b) => (Math.abs(b.t - at) <= Math.abs(a.t - at) ? b : a));
+    if (pair.t < 0) return;
+    gap = pair.t - at;
+    draw(wasC, v); draw(nowC, pair.canvas);
     place();
     c.classList.add('on', 'live', 'playing'); c.classList.remove('stale');
-  }
-  // In step with the video: a little faster or slower when it's a hair off, a jump when it's far.
+  });
+  // A little faster or slower when it's off its two frames ahead, a jump when it's far.
   function keepUp(t) {
-    const x = cur, off = x.currentTime - inPiece(x, t);
+    const x = cur, far = x.currentTime - inPiece(x, t + ahead());
     if (x.seeking) return;
-    if (Math.abs(off) > 0.2 && !x.ended) { x.currentTime = inPiece(x, t) + 0.03; return; }
-    const rate = v.playbackRate * (Math.abs(off) < 0.006 ? 1 : clamp(1 - off * 1.5, 0.85, 1.15));
+    if (Math.abs(far) > 0.25 && !x.ended) { x.currentTime = seatAt(x, t); drift = 0; return; }
+    drift += ((x.at != null && x.at >= x.piece.start && Math.abs(x.at - last) < 0.5 ? x.at - last - ahead() : far) - drift) * 0.15;
+    const rate = v.playbackRate * (Math.abs(drift) < 0.4 / fps() ? 1 : clamp(1 - drift * 1.5, 0.8, 1.2));
     if (Math.abs(x.playbackRate - rate) > 0.01 || (rate === v.playbackRate && x.playbackRate !== rate)) x.playbackRate = rate;
     if (x.paused && !x.ended) x.play().catch(() => {});
   }
   // No more dots than the screen shows.
   function draw(canvas, from) {
-    if (!from.videoWidth) return;
-    const w = Math.min(from.videoWidth, Math.ceil((parseFloat(v.style.width) || 1) * devicePixelRatio * zoom)), h = Math.max(1, Math.round((w * from.videoHeight) / from.videoWidth));
+    const fw = from.videoWidth || from.width, fh = from.videoHeight || from.height;
+    if (!fw || !fh) return;
+    const w = Math.min(fw, Math.ceil((parseFloat(v.style.width) || 1) * devicePixelRatio * zoom)), h = Math.max(1, Math.round((w * fh) / fw));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     canvas.getContext('2d', { alpha: false }).drawImage(from, 0, 0, w, h);
   }
@@ -478,7 +501,7 @@ function compareView(kind) {
     play: () => { if (!wants()) v.play().catch(() => {}); else if (broken === opsKey()) { sorry(); v.play().catch(() => {}); } else hold(); },
     stop: () => { if (!holding) return false; letGo(); refresh(); return true; }, // pressed again before it began
     piecing: (m) => { if (m.id === job?.id) tellMaking(m.v); },
-    playing: () => (cur && !cur.paused && !v.paused ? { off: cur.currentTime - inPiece(cur, v.currentTime), lead: cur.lead, piece: cur.piece.start, made: pieces.size } : null),
+    playing: () => (cur && !cur.paused && !v.paused ? { off: gap, lead: cur.lead, piece: cur.piece.start, made: pieces.size } : null),
     // What it's doing, for the tests to say when it's stuck.
     doing: () => ({ holding, mode, paused: v.paused, t: v.currentTime, ready: v.readyState, seeking: v.seeking, end: v.duration, making: !!job, broken: !!broken, seating: !!seating, at: [cur, spare].map((x) => players.indexOf(x)), pieces: [...pieces.values()].map((p) => [p.start, p.end, p.size]),
       players: players.map((x) => ({ piece: x.piece?.start, lead: x.lead, t: x.currentTime, length: x.duration, ready: x.readyState, paused: x.paused, seeking: x.seeking, error: x.error?.message })) }),

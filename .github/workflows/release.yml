@@ -73,7 +73,8 @@ jobs:
 
       # Small updates: a patch from each of the last few releases to this one (about a megabyte instead of
       # the whole 100 MB+ disk image; see app-patch.js). Pane on any other version downloads Pane.dmg.
-      # A patch that can't be made or doesn't rebuild this app exactly is just left out.
+      # A patch that can't be made or doesn't rebuild this app exactly is just left out. (The steps are joined with
+      # && because bash ignores `set -e` inside ( ) || …, and would go on without the old version.)
       - name: Make patches from earlier versions
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,13 +83,12 @@ jobs:
           for old in $(gh release list --limit 20 --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' \
                         | grep -E '^v[0-9]+(\.[0-9]+)*$' | grep -vx "$TAG" | head -5); do
             (
-              set -e
-              work=$(mktemp -d)
+              work=$(mktemp -d) || exit 1
               trap 'hdiutil detach "$work/mnt" -force >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
-              gh release download "$old" --pattern Pane.dmg --dir "$work"
-              mkdir "$work/mnt"
-              hdiutil attach "$work/Pane.dmg" -nobrowse -readonly -noautoopen -mountpoint "$work/mnt" >/dev/null
-              ditto "$work/mnt/Pane.app" "$work/Pane.app"
+              gh release download "$old" --pattern Pane.dmg --dir "$work" &&
+              mkdir "$work/mnt" &&
+              hdiutil attach "$work/Pane.dmg" -nobrowse -readonly -noautoopen -mountpoint "$work/mnt" >/dev/null &&
+              ditto "$work/mnt/Pane.app" "$work/Pane.app" &&
               node scripts/make-patch.js "$work/Pane.app" build/Pane.app "build/patches/Pane-${old#v}-to-${TAG#v}.patch"
             ) || echo "::warning::No patch from $old"
           done
@@ -145,11 +145,10 @@ jobs:
           for old in $(gh release list --limit 20 --exclude-drafts --exclude-pre-releases --json tagName -q '.[].tagName' \
                         | tr -d '\r' | grep -E '^v[0-9]+(\.[0-9]+)*$' | grep -vx "$TAG" | head -5); do
             (
-              set -e
-              work=$(mktemp -d)
+              work=$(mktemp -d) || exit 1
               trap 'rm -rf "$work"' EXIT
-              gh release download "$old" --pattern Pane-Setup.exe --dir "$work"
-              "$work/Pane-Setup.exe" --extract "$(cygpath -w "$work/Pane")"
+              gh release download "$old" --pattern Pane-Setup.exe --dir "$work" &&
+              "$work/Pane-Setup.exe" --extract "$(cygpath -w "$work/Pane")" &&
               node scripts/make-patch.js "$work/Pane" build/Pane "out/Pane-win-${old#v}-to-${TAG#v}.patch"
             ) || echo "::warning::No Windows patch from $old"
           done

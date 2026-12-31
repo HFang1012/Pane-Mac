@@ -96,6 +96,11 @@ async function check(name, fn) {
     must(fs.existsSync(path.join(home, 'new.txt')), 'it’s the old one'); return `${Math.round(fs.statSync(file).size / 1024)} KB`;
   });
   server.close();
+  await check('no patch from a version that never came out', () => {
+    const file = path.join(root, 'build', 'none.patch');
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'make-patch.js'), path.join(root, 'build', 'nothing'), built, file], { encoding: 'utf8', timeout: 60000 });
+    must(r.status === 1 && !fs.existsSync(file), `it made one: ${r.stdout}`); must(/no Pane in/.test(r.stderr), r.stderr);
+  });
   await check('closes when asked', async () => { spawnSync(exe, ['--quit'], { env, timeout: 15000 }); await until(() => !panes().length, `Pane to close; still ${panes()}`, 10000); });
   // "Uninstall Pane" hands over to a copy of itself and ends, so its folder can go.
   const gone = async () => { await until(() => !fs.existsSync(home), 'its folder to go', 40000); await wait(500); };

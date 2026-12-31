@@ -19,6 +19,10 @@ const version = (app) => (WIN ? execFileSync('powershell', ['-NoProfile', '-Comm
   : execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleShortVersionString', path.join(app, 'Contents', 'Info.plist')])).toString().trim();
 
 const from = version(oldApp), to = version(newApp);
+if (!from || !to) { // Windows answers with nothing, not an error, when there's no Pane there
+  console.error(`There's no Pane in ${from ? newApp : oldApp}, so no patch.`);
+  process.exit(1);
+}
 const { size } = make(oldApp, newApp, out, { from, to });
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-patch-check-'));

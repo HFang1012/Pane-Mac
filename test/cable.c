@@ -49,6 +49,9 @@ static AudioServerPlugInIOCycleInfo at(double in, double out) { AudioServerPlugI
 static void put(double t, UInt32 n, float *b) { AudioServerPlugInIOCycleInfo c = at(0, t); OK(!(*d)->DoIOOperation(d, 2, 4, 1, kAudioServerPlugInIOOperationWriteMix, n, &c, b, NULL), "writing at %f", t); }
 static void hear(double t, UInt32 n, float *b) { AudioServerPlugInIOCycleInfo c = at(t, 0); for (UInt32 i = 0; i < n * 2; i++) b[i] = 9; OK(!(*d)->DoIOOperation(d, 2, 3, 2, kAudioServerPlugInIOOperationReadInput, n, &c, b, NULL), "reading at %f", t); }
 static float wave(long f, int ch) { return (float)((f * 2 + ch) % 100003) / 100003.f + 0.001f; } // every frame its own number
+// What came out stays put in memory, so a frame that's wrong is wrong each time it's looked at. On GitHub's macOS 26,
+// this program's own sums have come out different once under Rosetta, with the right frame in hand: `again` counts those.
+static __attribute__((noinline)) int differs(const volatile float *g, long f) { return g[0] != wave(f, 0) || g[1] != wave(f, 1); }
 
 int main(int argc, char **argv) {
     CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)argv[1], strlen(argv[1]), true);
@@ -123,13 +126,14 @@ int main(int argc, char **argv) {
     // Nobody has played yet: silence.
     hear(0, N, g); int quiet = 1; for (int i = 0; i < N * 2; i++) quiet &= g[i] == 0; OK(quiet, "an empty cable is silent");
     // Ten minutes through it, in the odd sizes apps use, reader a little behind the writer. Every frame has to come out as it went in.
-    srand(4); long w = 0, r = 0, bad = 0, at = -1; float got[2] = {0};
+    srand(4); long w = 0, r = 0, bad = 0, again = 0, at = -1; float got[2] = {0};
     while (r < 48000L * 600) {
         UInt32 n = 32 + rand() % 2000; for (UInt32 i = 0; i < n; i++) { b[i * 2] = wave(w + i, 0); b[i * 2 + 1] = wave(w + i, 1); }
         put(w, n, b); w += n;
-        while (w - r > 1500) { UInt32 m = 32 + rand() % 1400; hear(r, m, g); for (UInt32 i = 0; i < m; i++) if (g[i * 2] != wave(r + i, 0) || g[i * 2 + 1] != wave(r + i, 1)) { if (!bad++) { at = r + i; got[0] = g[i * 2]; got[1] = g[i * 2 + 1]; } } r += m; }
+        while (w - r > 1500) { UInt32 m = 32 + rand() % 1400; hear(r, m, g); for (UInt32 i = 0; i < m; i++) if (differs(g + i * 2, r + i)) { if (!differs(g + i * 2, r + i)) { again++; continue; } if (!bad++) { at = r + i; got[0] = g[i * 2]; got[1] = g[i * 2 + 1]; } } r += m; }
     }
     OK(!bad, "%ld frames came out wrong, the first at %ld: %.9g %.9g, not %.9g %.9g", bad, at, got[0], got[1], wave(at, 0), wave(at, 1));
+    if (again) printf("note  %ld frames only looked wrong the first time\n", again);
     // The one who's playing stops: what's left, then silence, and never the last lap again.
     long after = 0, tail = 0; for (long t = r; t < w + LONG * 3L; t += N) { hear(t, N, g); for (int i = 0; i < N; i++) if (t + i < w) tail += g[i * 2] != wave(t + i, 0); else after += g[i * 2] != 0 || g[i * 2 + 1] != 0; }
     OK(!tail && !after, "after the end: %ld wrong, %ld not silent", tail, after);

@@ -12,7 +12,7 @@
 //        {"ev":"key",code,mods,symbols,name}   {"ev":"button",button,symbols,name}   {"ev":"mods",symbols}
 //        {"ev":"picked",x,y}   {"ev":"cancelled"}
 //
-//   T, a key that does something:  {"kind":"key","code":<virtual key>,"mods":<1 ⌃ | 2 ⌥ | 4 ⇧ | 8 ⌘>}  or  {"kind":"mouse","button":2…}
+//   T, a key that does something:  {"kind":"key","code":<virtual key>,"mods":<1 ⌃ | 2 ⌥ | 4 ⇧ | 8 ⌘ | 16 fn>}  or  {"kind":"mouse","button":2…}
 //   P, a profile:  {"id","on","trigger":T|null,"mode":"toggle"|"hold","every":ms,"jitter":0…0.5,"press":ms,"delay":ms,
 //                   "where":"pointer"|"spots","spots":[{x,y}],"wiggle":px,"stop":{"kind":"never"|"count"|"time","n"},
 //                   "action":{"kind":"click","button":"left"|"right"|"middle","times":1…3}
@@ -51,17 +51,27 @@ static NSString *str(id v, NSString *fallback) { return [v isKindOfClass:NSStrin
 static NSDictionary *dict(id v) { return [v isKindOfClass:NSDictionary.class] ? v : nil; }
 
 // ---------- modifiers ----------
-enum { CTRL = 1, OPT = 2, SHIFT = 4, CMD = 8 };
+enum { CTRL = 1, OPT = 2, SHIFT = 4, CMD = 8, FN = 16 };
+static BOOL fnDown = NO; // an event's fn flag alone won't do: every arrow and F-key has it too
+// A MacBook only has these with fn held, so with them fn isn't part of what was pressed: F6 is F6.
+static BOOL needsFn(int code) {
+  static const int keys[] = { 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90, 115, 119, 116, 121, 117, 76 };
+  for (int i = 0; i < 26; i++) if (keys[i] == code) return YES;
+  return NO;
+}
 static int modsOf(CGEventFlags f) {
   return (f & kCGEventFlagMaskControl ? CTRL : 0) | (f & kCGEventFlagMaskAlternate ? OPT : 0) |
-         (f & kCGEventFlagMaskShift ? SHIFT : 0) | (f & kCGEventFlagMaskCommand ? CMD : 0);
+         (f & kCGEventFlagMaskShift ? SHIFT : 0) | (f & kCGEventFlagMaskCommand ? CMD : 0) |
+         (fnDown && (f & kCGEventFlagMaskSecondaryFn) ? FN : 0);
 }
 static CGEventFlags flagsOf(int m) {
   return (m & CTRL ? kCGEventFlagMaskControl : 0) | (m & OPT ? kCGEventFlagMaskAlternate : 0) |
-         (m & SHIFT ? kCGEventFlagMaskShift : 0) | (m & CMD ? kCGEventFlagMaskCommand : 0);
+         (m & SHIFT ? kCGEventFlagMaskShift : 0) | (m & CMD ? kCGEventFlagMaskCommand : 0) |
+         (m & FN ? kCGEventFlagMaskSecondaryFn : 0);
 }
 static NSArray *modSymbols(int m) {
   NSMutableArray *a = [NSMutableArray new]; // macOS writes them in this order
+  if (m & FN) [a addObject:@"fn"];
   if (m & CTRL) [a addObject:@"⌃"];
   if (m & OPT) [a addObject:@"⌥"];
   if (m & SHIFT) [a addObject:@"⇧"];
@@ -70,6 +80,7 @@ static NSArray *modSymbols(int m) {
 }
 static NSArray *modNames(int m) {
   NSMutableArray *a = [NSMutableArray new];
+  if (m & FN) [a addObject:@"fn"];
   if (m & CTRL) [a addObject:@"Control"];
   if (m & OPT) [a addObject:@"Option"];
   if (m & SHIFT) [a addObject:@"Shift"];
@@ -157,11 +168,11 @@ static void postKey(int code, BOOL down, int mods) {
   postEvent(e);
 }
 // The modifier keys themselves, pressed around a key, for apps (games mostly) that look at the keys rather than the flags.
-static const int MOD_KEYS[][2] = { { CTRL, 59 }, { OPT, 58 }, { SHIFT, 56 }, { CMD, 55 } };
+static const int MOD_KEYS[][2] = { { FN, 63 }, { CTRL, 59 }, { OPT, 58 }, { SHIFT, 56 }, { CMD, 55 } };
 static void postMods(int mods, BOOL down) {
   int held = down ? 0 : mods;
-  for (int i = 0; i < 4; i++) {
-    int k = down ? i : 3 - i;
+  for (int i = 0; i < 5; i++) {
+    int k = down ? i : 4 - i;
     if (!(mods & MOD_KEYS[k][0])) continue;
     held = down ? held | MOD_KEYS[k][0] : held & ~MOD_KEYS[k][0];
     CGEventRef e = CGEventCreateKeyboardEvent(source, (CGKeyCode)MOD_KEYS[k][1], down);
@@ -206,6 +217,8 @@ static NSDictionary *master;
 
 static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
 
+// 0 to 1, from the system's own randomness: worked out anew for every beat, never a sequence that could come round again.
+static double roll(void) { return arc4random() / 4294967296.0; }
 @implementation Runner
 - (void)stopFor:(int)reason {
   int none = 0;
@@ -240,7 +253,7 @@ static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
   CGPoint at = CGPointMake(num(s[@"x"], 0), num(s[@"y"], 0));
   double w = num(self.p[@"wiggle"], 0);
   if (w > 0) { // anywhere in a circle that wide, evenly
-    double a = drand48() * 2 * M_PI, r = w * sqrt(drand48());
+    double a = roll() * 2 * M_PI, r = w * sqrt(roll());
     at.x += r * cos(a); at.y += r * sin(a);
   }
   return at;
@@ -322,7 +335,7 @@ static NSString *const WHY[] = { @"stopped", @"done", @"esc", @"key" };
       [self act:i];
       long done = atomic_fetch_add(&count, 1) + 1;
       if ([until isEqual:@"count"] && done >= n) { [self stopFor:1]; break; }
-      double gap = every * (1 + jitter * (drand48() * 2 - 1));
+      double gap = every * (1 + jitter * (roll() * 2 - 1));
       next += (uint64_t)(MAX(1, gap) * 1e6);
       uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
       if (next < now) next = now; // a slow app held us up: carry on from here, never in a burst to catch up
@@ -410,6 +423,7 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
   switch (type) {
     case kCGEventKeyDown: {
       int code = (int)CGEventGetIntegerValueField(e, kCGKeyboardEventKeycode), mods = modsOf(CGEventGetFlags(e));
+      if (needsFn(code)) mods &= ~FN;
       BOOL repeat = CGEventGetIntegerValueField(e, kCGKeyboardEventAutorepeat) != 0;
       if (listening) {
         if (repeat) return NULL;
@@ -438,6 +452,7 @@ static CGEventRef onEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef e,
       return NULL;
     }
     case kCGEventFlagsChanged:
+      if (CGEventGetIntegerValueField(e, kCGKeyboardEventKeycode) == 63) fnDown = (CGEventGetFlags(e) & kCGEventFlagMaskSecondaryFn) != 0;
       // While a key is being chosen, the modifiers held so far show on Pulse's page, and go nowhere else (so holding
       // ⌥ on the way to ⌥F6 doesn't open Scrawl's wheel).
       if (listening) { emit(@{ @"ev": @"mods", @"symbols": modSymbols(modsOf(CGEventGetFlags(e))) }); return NULL; }
@@ -541,7 +556,6 @@ static void leave(void) {
 int main(int argc, const char **argv) {
   @autoreleasepool {
     if (argc > 1 && !strcmp(argv[1], "trusted")) { emit(@{ @"trusted": @(AXIsProcessTrusted()) }); return 0; }
-    srand48(time(NULL) ^ getpid());
     nameKeys();
     runners = [NSMutableDictionary new];
     profiles = @{};

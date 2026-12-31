@@ -215,6 +215,14 @@ async function restChecks() {
     must(r.n === 200 && r.why === 'done' && near(took, 1000, 250), `${JSON.stringify(r)} in ${took} ms`); await p.close(); return `200 beats at 5 ms took ${took} ms`;
   });
 
+  await check('pulse: Fn, and a shaken rhythm', async () => {
+    const p = open('pane-pulse'); await p.next((j) => j.ev === 'ready');
+    p.say({ op: 'config', on: true, esc: true, master: null, profiles: [{ id: 'f', on: true, trigger: { kind: 'key', code: 0x7C, mods: 16 }, mode: 'toggle', every: 10, jitter: 0.5, where: 'pointer', stop: { kind: 'count', n: 60 }, action: { kind: 'scroll', dir: 'down', amount: 1 } }] });
+    const e = p.next((j) => j.ev === 'end', 12000);
+    ps(`Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr x);'; $z = [UIntPtr]::Zero; Start-Sleep -Milliseconds 300; [W.U]::keybd_event(0xFF, 0x63, 1, $z); [W.U]::keybd_event(0x7C, 0x64, 0, $z); [W.U]::keybd_event(0x7C, 0x64, 2, $z); [W.U]::keybd_event(0xFF, 0x63, 3, $z)`);
+    const r = await e; must(r.n === 60 && r.why === 'done', JSON.stringify(r)); await p.close();
+  });
+
   // Which Ctrl+Win+letter shortcuts Windows leaves free: what Platform.TAKEN lists.
   await check('free shortcuts', async () => ps(`Add-Type -Name K -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint m, uint k);'; $t=''; foreach ($c in 65..90) { if (-not [P.K]::RegisterHotKey([IntPtr]::Zero, $c, 10, $c)) { $t += [char]$c } }; "taken: $t"`).trim());
 }

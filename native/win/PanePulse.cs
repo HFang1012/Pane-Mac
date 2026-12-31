@@ -21,8 +21,9 @@ namespace PaneApp {
     public long Count, Reported; public volatile bool Halted; public volatile string Why;
     readonly ManualResetEvent wake = new ManualResetEvent(false);
     readonly Sleeper nap = new Sleeper();
-    [ThreadStatic] static Random dice;
-    static double Roll() { if (dice == null) dice = new Random(Guid.NewGuid().GetHashCode()); return dice.NextDouble(); }
+    // 0 to 1, from the system's own randomness: worked out anew for every beat, never a sequence that could come round again.
+    static readonly System.Security.Cryptography.RNGCryptoServiceProvider dice = new System.Security.Cryptography.RNGCryptoServiceProvider();
+    static double Roll() { var b = new byte[4]; dice.GetBytes(b); return BitConverter.ToUInt32(b, 0) / 4294967296.0; }
     static readonly double TICK = 1000.0 / Stopwatch.Frequency;
     static double Now { get { return Stopwatch.GetTimestamp() * TICK; } }
 
@@ -133,7 +134,7 @@ namespace PaneApp {
     static bool on, escStops = true, picking, leftTaken, rightTaken;
     static IDictionary<string, object> master;
     static string listening; // null, trigger or action
-    static int held; // modifiers down now: 1 Ctrl, 2 Alt, 4 Shift, 8 Windows
+    static int held; // modifiers down now: 1 Ctrl, 2 Alt, 4 Shift, 8 Windows, 16 Fn
     static readonly HashSet<int> down = new HashSet<int>(), keysTaken = new HashSet<int>(), buttonsTaken = new HashSet<int>();
 
     [DllImport("user32.dll")] static extern uint MapVirtualKeyExW(uint code, uint type, IntPtr layout);
@@ -147,8 +148,8 @@ namespace PaneApp {
       { 0x6A, new[] { "Numpad *", "Num *" } }, { 0x6B, new[] { "Numpad +", "Num +" } }, { 0x6D, new[] { "Numpad -", "Num -" } }, { 0x6E, new[] { "Numpad .", "Num ." } }, { 0x6F, new[] { "Numpad /", "Num /" } }, { 0x90, new[] { "Num Lock", "Num" } }, { 0x91, new[] { "Scroll Lock", "ScrLk" } },
       { 0xAD, new[] { "Mute", "Mute" } }, { 0xAE, new[] { "Volume Down", "Vol −" } }, { 0xAF, new[] { "Volume Up", "Vol +" } }, { 0xB0, new[] { "Next Track", "Next" } }, { 0xB1, new[] { "Previous Track", "Prev" } }, { 0xB3, new[] { "Play or Pause", "Play" } },
     };
-    static readonly string[] MODS = { "Ctrl", "Alt", "Shift", "Win" }, MODNAMES = { "Ctrl", "Alt", "Shift", "Windows key" };
-    static List<object> Mods(int m, string[] names) { var l = new List<object>(); for (int i = 0; i < 4; i++) if ((m & (1 << i)) != 0) l.Add(names[i]); return l; }
+    static readonly string[] MODS = { "Ctrl", "Alt", "Shift", "Win", "Fn" }, MODNAMES = { "Ctrl", "Alt", "Shift", "Windows key", "Fn" };
+    static List<object> Mods(int m, string[] names) { var l = new List<object>(); for (int i = 0; i < 5; i++) if ((m & (1 << i)) != 0) l.Add(names[i]); return l; }
     static Obj Describe(int vk, int mods) {
       string name, sym; string[] s;
       if (SPECIAL.TryGetValue(vk, out s)) { name = s[0]; sym = s[1]; }
@@ -213,6 +214,9 @@ namespace PaneApp {
       bool take = false, mask = false;
       lock (gate) {
         int vk = (int)k.vk, mod = ModOf(vk);
+        // Most keyboards keep Fn to themselves. The ones that send it send this scan code, with no key of its own.
+        if (vk == 0xFF && (k.scan & 0xFF) == 0x63 && (k.flags & 1) != 0) mod = 16;
+        else if ((held & 16) != 0 && Win.GetAsyncKeyState(0xFF) >= 0) held &= ~16; // let go where Pane couldn't see
         bool up = (k.flags & 0x80) != 0, repeat = !up && !down.Add(vk);
         if (up) down.Remove(vk);
         if (mod != 0) {
@@ -222,7 +226,7 @@ namespace PaneApp {
         } else if (up) { if (keysTaken.Remove(vk)) { Released(true, vk); take = true; } }
         else if (listening != null) {
           take = true;
-          if (!repeat) { keysTaken.Add(vk); IO.Line(vk == 0x1B && held == 0 ? new Obj("ev", "cancelled") : Describe(vk, held)); listening = null; }
+          if (!repeat) { keysTaken.Add(vk); IO.Line(vk == 0x1B && held == 0 ? new Obj("ev", "cancelled") : Describe(vk, listening == "action" ? held & 15 : held)); listening = null; }
         } else if (picking) { if (vk == 0x1B) { picking = false; keysTaken.Add(vk); IO.Line(new Obj("ev", "cancelled")); take = true; } }
         else if (Pressed(true, vk, held, repeat)) { keysTaken.Add(vk); take = true; mask = !repeat && (held & 10) != 0; }
         else if (vk == 0x1B && escStops && runners.Count > 0) { StopAll("esc"); keysTaken.Add(vk); take = true; }

@@ -1353,7 +1353,7 @@
   .rise { animation: rise 600ms var(--smooth) both; animation-delay: var(--d, 0ms); }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
-  /* ---------- Pane for Windows: a pretend PC, its keyboard and the eleven tools ---------- */
+  /* ---------- Pane for Windows: a pretend PC, its keyboard and the twelve tools ---------- */
   [data-theme="windows"] {
     --paper: #E1E6F4; --paper-deep: #CFD7EC; --card: #FAFBFE; --card-lip: #D8DEEF; --well: #EDF0F9; --edge: #C1CAE2;
     --ink: #23263A; --ink-2: #5B617C;
@@ -1395,7 +1395,7 @@
   @keyframes pchint { 50% { transform: translateY(-4px); } }
   .pcmenu { position: absolute; z-index: 7; right: 10px; bottom: 48px; width: 196px; padding: 10px; border-radius: 20px; background: #FBF8F3; box-shadow: 0 5px 0 #E4DBCE, 0 16px 34px rgba(20, 16, 40, 0.34); display: grid; gap: 1px; opacity: 0; translate: 0 10px; scale: 0.94; transform-origin: 78% 100%; visibility: hidden; transition: opacity 140ms ease, translate 180ms var(--smooth), scale 180ms var(--smooth), visibility 0s 180ms; }
   .pcmenu.on { opacity: 1; translate: 0 0; scale: 1; visibility: visible; transition: opacity 120ms ease, translate 420ms var(--bouncy), scale 420ms var(--bouncy); }
-  .pcmenu button { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 4px 0 6px; border-radius: 10px; font-size: 13px; font-weight: 800; color: #2B2733; }
+  .pcmenu button { display: flex; align-items: center; gap: 9px; height: 25px; padding: 0 4px 0 6px; border-radius: 10px; font-size: 13px; font-weight: 800; color: #2B2733; }
   .pcmenu button:hover { background: #F2EDE5; }
   .pcmenu button svg { width: 22px; height: 18px; flex: none; overflow: visible; }
   .pcmenu button u { position: relative; margin-left: auto; width: 32px; height: 19px; border-radius: 10px; background: #DFD7CB; text-decoration: none; transition: background 180ms ease; }
@@ -1426,6 +1426,9 @@
   .pccard .pills { display: flex; gap: 5px; margin-top: 9px; }
   .pccard .pills i { padding: 3px 9px 4px; border-radius: 10px; background: var(--well); font-style: normal; font-size: 11px; }
   .pccard .pills i.on { background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); }
+  .pccard.pccue { padding: 9px; } .pccue p { margin: 0 0 7px; padding: 6px 10px 7px; border-radius: 10px; background: #2A211D; color: #EBDDC5; font-size: 11px; }
+  .pccue div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .pccue b { padding: 13px 2px 6px 7px; border-radius: 9px; background: var(--well); font-size: 10px; font-weight: 800; transition: background 140ms ease, translate 140ms ease; } .pccue b.on { background: var(--accent); translate: 0 2px; }
   .pccard.off { text-align: center; padding: 14px 22px 15px; font-size: 15px; } .pccard.off svg { height: 30px; width: auto; display: block; margin: 0 auto 6px; }
   .pcspin .disc { width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 26%, #1E2B27 27% 40%, #2F423C 41% 44%, #1E2B27 45% 60%, #2F423C 61% 64%, #1E2B27 65%); animation: pcturn 2.4s linear infinite; }
   .pcspin .disc::after { content: ""; display: block; width: 5px; height: 5px; margin: 7px 0 0 27px; border-radius: 3px; background: #FFFFFF; opacity: 0.7; }
@@ -1692,7 +1695,7 @@
         <span class="spark" style="--a:0deg"></span><span class="spark" style="--a:60deg"></span><span class="spark" style="--a:120deg"></span><span class="spark" style="--a:180deg"></span><span class="spark" style="--a:240deg"></span><span class="spark" style="--a:300deg"></span>
       </button>
     </span></span></p>
-    <p class="lede rise" style="--d:200ms"><span class="on-mac">Twelve</span><span class="on-win">Eleven</span> small tools that sit on top of your screen, each a shortcut away. Change any shortcut to keys you like.</p>
+    <p class="lede rise" style="--d:200ms">Twelve small tools that sit on top of your screen, each a shortcut away. Change any shortcut to keys you like.</p>
 
     <div class="osw rise" data-os-keep role="group" aria-label="Your computer" style="--d:260ms"><span class="thumb"></span><button type="button" data-to="mac"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9zm0 0h6M9 9v6m6-6V6.5A2.5 2.5 0 1 1 17.5 9H15zm0 0v6m0 0H9m6 0v2.5a2.5 2.5 0 1 0 2.5-2.5H15zm-6 0v2.5A2.5 2.5 0 1 1 6.5 15H9z"/></svg>Mac</button><button type="button" data-to="win"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="7.2" height="7.2" rx="1.8"/><rect x="12.8" y="4" width="7.2" height="7.2" rx="1.8"/><rect x="4" y="12.8" width="7.2" height="7.2" rx="1.8"/><rect x="12.8" y="12.8" width="7.2" height="7.2" rx="1.8"/></svg>Windows</button></div>
 
@@ -1985,7 +1988,7 @@
           <div class="macts" aria-live="polite"></div>
         </div>
       </div>
-      <p class="switch-note" style="margin-top:22px">Six tools come with Pane. Plugin, Pointer, Grab, Hide<span class="on-mac">, Pulse and Cue</span><span class="on-win"> and Pulse</span> are extras you download from More, the last thing in Pane’s tool menu. Take out any tool you don’t use, the first six included: it stops running and gives its keys back, and your settings are kept in case you want it again. Or just turn one off for now. Try it on the board: nothing on this page changes your Mac.</p>
+      <p class="switch-note" style="margin-top:22px">Six tools come with Pane. Plugin, Pointer, Grab, Hide, Pulse and Cue are extras you download from More, the last thing in Pane’s tool menu. Take out any tool you don’t use, the first six included: it stops running and gives its keys back, and your settings are kept in case you want it again. Or just turn one off for now. Try it on the board: nothing on this page changes your Mac.</p>
     </article>
     <article class="tool" data-theme="plugin">
       <div class="tool-head">
@@ -2122,7 +2125,7 @@
       </div>
       <p class="switch-note" style="margin-top:16px">Make a profile for each job. One clicks (left, right or middle, once, twice or three times), one presses a key, one scrolls, one types a line of text, as fast or as slow as you like, at the pointer or at spots you pick. Give each a key of its own, a plain one like Q or F6 is fine, and choose whether it starts and stops or runs only while you hold it. Add a little randomness, new on every click, stop after a number or a time, and a label at the top of the screen counts as it goes. Esc stops everything, and the Pulse key turns the whole tool off and gives your keys back.</p>
     </article>
-    <article class="tool on-mac" data-theme="cue">
+    <article class="tool" data-theme="cue">
       <div class="tool-head">
         <svg viewBox="0 0 60 44" aria-hidden="true"><rect x="15" y="4" width="30" height="39" rx="8.5" fill="#9C4F32"/><rect x="15" y="1" width="30" height="39" rx="8.5" fill="#CB7350"/><circle cx="30" cy="12.4" r="4.6" fill="#C6B08C"/><circle class="tweet" cx="30" cy="11" r="4.6" fill="#EBDDC5"/><circle cx="30" cy="28.6" r="9" fill="#15100D"/><circle class="woof" cx="30" cy="27" r="9" fill="#2A211D"/></svg>
         <h3>Cue <span class="badge">Extra</span></h3>
@@ -2143,14 +2146,14 @@
         <div class="cue-toy"></div>
         <p class="toy-cap" aria-live="polite"><span>Press one. It makes a noise</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Drop in your sounds and they become pads on a board that opens wherever you’re pointing. Press a pad and it plays in your headphones and into your call, whether that’s Discord, Zoom or anything else that lets you choose a microphone. A small mixer sets how loud your sounds, your voice and any app you share are, and what you hear stays separate from what they hear. Pane brings its own audio cable, so there’s nothing else to go and find, and your microphone is only on while a call is listening.</p>
+      <p class="switch-note" style="margin-top:16px">Drop in your sounds and they become pads on a board that opens wherever you’re pointing. Press a pad and it plays in your headphones and into your call, whether that’s Discord, Zoom or anything else that lets you choose a microphone. A small mixer sets how loud your sounds, your voice and any app you share are, and what you hear stays separate from what they hear. <span class="on-mac">Pane brings its own audio cable, so there’s nothing else to go and find</span><span class="on-win">On a PC it plays through VB-CABLE, a free audio cable that Cue shows you how to add</span>, and your microphone is only on while a call is listening.</p>
     </article>
     <p class="switch-note">Open any tool with a shortcut, a double-tap or a held key, whichever you like. Every one can be changed, in Pane and right here: click a key under any demo and hold new ones. Switch tools from the button in the corner of Pane’s window.</p>
   </section>
 
   <section class="pcsec" id="windows" aria-labelledby="windows-title" data-os-keep>
     <h2 id="windows-title">Pane for Windows</h2>
-    <p class="sub">Eleven tools, on your PC’s keys.</p>
+    <p class="sub">Twelve tools, on your PC’s keys.</p>
     <div class="tool pcbox" id="pcbox" data-theme="windows">
       <div class="pcdemo">
         <div class="pcstage">
@@ -2179,7 +2182,7 @@
         <p class="step pcsay" aria-live="polite"></p>
         <div class="pckeys" aria-hidden="true"></div>
       </div>
-      <div class="pcchips" role="group" aria-label="The eleven tools and their keys on Windows"></div>
+      <div class="pcchips" role="group" aria-label="The twelve tools and their keys on Windows"></div>
     </div>
 
     <ul class="pcfacts">
@@ -2193,7 +2196,7 @@
       <a class="pcbtn get-win" href="#download-steps-win" data-goatcounter-click="download-exe-section" data-goatcounter-title="Download Pane-Setup.exe (Windows section)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/></svg>Download for Windows</a>
       <a class="download" id="pccmd" href="#one-command-win">Or use one command</a>
     </div>
-    <p class="pcnote"><b>What’s different on a PC?</b> Away blurs a still picture of your screen, Hide’s blur keeps the colors it had when you drew it, and Plugin turns an app’s sound down but not above 100%. Cue, the soundboard, is only on Macs, because the audio cable it needs is a Mac one. While an app that’s running as administrator is in front, Windows keeps its keys to itself, so Pane’s shortcuts wait until you switch away.</p>
+    <p class="pcnote"><b>What’s different on a PC?</b> Away blurs a still picture of your screen, Hide’s blur keeps the colors it had when you drew it, and Plugin turns an app’s sound down but not above 100%. Cue plays into calls through VB-CABLE, a free audio cable you add yourself, because Windows only takes one that Microsoft has signed. While an app that’s running as administrator is in front, Windows keeps its keys to itself, so Pane’s shortcuts wait until you switch away.</p>
   </section>
 
   <section class="install" aria-labelledby="install-title">
@@ -4108,7 +4111,7 @@
     };
     return (name) => { try { MAKE[name](ready()); } catch { /* no sound on this browser: the pads still work */ } };
   })();
-  const CUE_BINDS = { cue: bind('Cue keys', 'ControlLeft MetaLeft KeyC', 'ControlLeft MetaLeft KeyC', { rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘C.' : null) }) };
+  const CUE_BINDS = { cue: bind('Cue keys', 'ControlLeft MetaLeft KeyC', 'ControlLeft MetaLeft KeyX', { rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘C.' : null) }) };
   function cueKit(d) {
     const { stage } = d, $c = (s) => stage.querySelector(s);
     const board = $c('.cu-board'), pads = $c('.cu-pads'), lcd = $c('.cu-lcd'), call = $c('.cu-call'), music = $c('[data-m="music"]');
@@ -5522,6 +5525,7 @@
       ['grab', 'Grab', 'ControlLeft MetaLeft KeyG', 'tap', 'Ctrl+Win+G', 'Press Ctrl+Win+G for your latest files.'],
       ['hide', 'Hide', 'ControlLeft MetaLeft KeyH', 'tap', 'Ctrl+Win+H', 'Press Ctrl+Win+H to blur something for whoever’s watching.'],
       ['pulse', 'Pulse', 'F6', 'tap', 'F6', 'Press F6 to click on repeat, and again to stop.'],
+      ['cue', 'Cue', 'ControlLeft MetaLeft KeyX', 'tap', 'Ctrl+Win+X', 'Press Ctrl+Win+X for your sounds. The call hears them too.'],
     ].map(([id, name, codes, how, keys, text]) => ({ id, name, codes: codes.split(' '), how, keys, text, on: true }));
 
     const letters = (s, u = 1) => [...s].map((c) => [/[A-Z]/.test(c) ? `Key${c}` : '', c, u]);
@@ -5645,6 +5649,17 @@
         later(500, () => { tag = put('<div class="pctag" data-theme="pulse">Clicking <b>0</b></div>', W / 2 - 46, 12); });
         for (let k = 0; k < 30; k++) later(620 + k * 100, () => { n++; if (tag) tag.lastChild.textContent = n; if (k % 2 === 0) { const r = put('<div class="pcrip" data-theme="pulse"></div>', c.x + 3, c.y + 3, 'rip'); setTimeout(() => r.remove(), reduce ? 90 : 640); } if (!reduce) cur.querySelector('.arrow').animate([{ scale: 0.86 }, { scale: 1 }], { duration: 90 }); });
       },
+      cue({ W, H }) {
+        const c = { x: W * 0.6, y: H * 0.24 }; let b;
+        move(c.x, c.y, 500);
+        later(650, () => { b = card('cue', 'pccue', 186, `<p>Press 1 to 9</p><div>${['Horn', 'Ta-da', 'Drums', 'Bruh', 'Boom', 'Womp'].map((n) => `<b>${n}</b>`).join('')}</div>`, c.x, c.y); });
+        const hit = (ms, n) => {
+          later(ms, () => { const p = b.querySelectorAll('b')[n]; move(b.offsetLeft + p.offsetLeft + p.offsetWidth * 0.55, b.offsetTop + p.offsetTop + p.offsetHeight * 0.55, 420); });
+          later(ms + 480, () => { const p = b.querySelectorAll('b')[n]; p.classList.add('on'); b.querySelector('p').textContent = `▶ ${p.textContent}`; drop(fx.querySelector('.pctag')); put(`<div class="pctag" data-theme="cue">The call hears ${p.textContent}</div>`, 14, 12); });
+          later(ms + 1150, () => { b.querySelectorAll('b')[n].classList.remove('on'); });
+        };
+        hit(1250, 1); hit(2600, 4);
+      },
     };
 
     function press(t) {
@@ -5735,9 +5750,8 @@
       list('grab', 'Grab', 'Your latest files, on your pointer.', 'Press ⌃⌘G', 'Accessibility, and the folders it looks in', 'Pick from a wheel of your latest files, and carry them on your pointer to wherever they’re going.', true),
       list('hide', 'Hide', 'Blur things for whoever’s watching.', 'Press ⌃⌘H', 'Accessibility, and Screen Recording so you can see through it', 'Draw a shape over anything private. Whoever’s watching your whole screen sees a blur there, and you still see what’s under it.', true),
       list('pulse', 'Pulse', 'Clicks and keys, on repeat.', 'Press F6, or each profile’s own key', 'Accessibility', 'Profiles that click, press a key, scroll or type for you, each on a key of its own, as fast or as slow as you like.', true),
-      { ...list('cue', 'Cue', 'A soundboard for your calls.', 'Press ⌃⌘C', 'Microphone, and System Audio Recording to share an app', 'Click a pad and it plays in your headphones and into your call. A small mixer looks after your sounds, your voice and any app you share.', true), macOnly: true },
+      list('cue', 'Cue', 'A soundboard for your calls.', 'Press ⌃⌘C', 'Microphone, and System Audio Recording to share an app', 'Click a pad and it plays in your headphones and into your call. A small mixer looks after your sounds, your voice and any app you share.', true),
     ];
-    const has = (t) => !(t.macOnly && OS.win); // Cue isn't on Windows
     const glyph = (id) => document.querySelector(`.tool[data-theme="${id}"] .tool-head svg`).outerHTML;
     const groups = { out: board.querySelector('[data-group="out"]'), in: board.querySelector('[data-group="in"]') };
     let picked = TOOLS.find((t) => t.extra);
@@ -5760,9 +5774,8 @@
     function render() {
       const was = new Map(TOOLS.filter((t) => t.el.isConnected).map((t) => [t, t.el.getBoundingClientRect()]));
       const had = document.activeElement;
-      if (!has(picked)) picked = TOOLS.find((t) => t.extra);
       for (const g of ['out', 'in']) {
-        const want = TOOLS.filter((t) => has(t) && (t.state === 'in') === (g === 'in')).map((t) => t.el);
+        const want = TOOLS.filter((t) => (t.state === 'in') === (g === 'in')).map((t) => t.el);
         if (want.length !== groups[g].children.length || want.some((b, i) => groups[g].children[i] !== b)) groups[g].replaceChildren(...want);
       }
       if (had !== document.activeElement && board.contains(had)) had.focus({ preventScroll: true });

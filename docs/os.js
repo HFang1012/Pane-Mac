@@ -13,6 +13,7 @@ window.OS = (() => {
   const WORDS = [
     [/⌃⌘P\b/g, 'Ctrl+Win+U'], // Windows keeps P and M with those keys for itself
     [/⌃⌘M\b/g, 'Ctrl+Win+I'],
+    [/⌃⌘C\b/g, 'Ctrl+Win+X'], // and C
     [/⌃⌘(?=[A-Z]\b)/g, 'Ctrl+Win+'],
     [/⌃, ⌥, ⇧ or ⌘/g, 'Ctrl, Win, Alt or Shift'],
     [/hold ⌥ to copy/g, 'hold Ctrl to copy'],

@@ -482,7 +482,7 @@ namespace PaneApp {
       bool fh = Json.B(o, "flipH"), fv = Json.B(o, "flipV");
       double ow = turn % 180 == 0 ? cw : ch, oh = turn % 180 == 0 ? ch : cw;
 
-      if (format == "gif") { await Gif(file, i, W, H, cx, cy, cw, ch, turn, fh, fv, s, e, Json.N(o, "gifFps"), Json.N(o, "gifWidth", 1920), output); return; }
+      if (format == "gif") { await Gif(input, file, i, W, H, cx, cy, cw, ch, turn, fh, fv, s, e, Json.N(o, "gifFps"), Json.N(o, "gifWidth", 1920), output); return; }
 
       bool drawn = cropped || turn != 0 || fh || fv || squeezed;
       if (!drawn && (vol >= 0.999 || mute || !i.Audio)) {
@@ -590,10 +590,10 @@ namespace PaneApp {
       bool side = i.Turn == 90 || i.Turn == 270;
       var comp = await Whole(file);
       double end = Math.Max(0, comp.Duration.TotalSeconds - 0.5 / i.Fps);
-      Pictures.Save(await Picture(await comp.GetThumbnailAsync(TimeSpan.FromSeconds(Math.Min(at, end)), side ? i.H : i.W, side ? i.W : i.H, VideoFramePrecision.NearestFrame)), output, "png", 1);
+      Pictures.Save(await Picture(await comp.GetThumbnailAsync(TimeSpan.FromSeconds(Math.Min(at + Movie.Late(input), end)), side ? i.H : i.W, side ? i.W : i.H, VideoFramePrecision.NearestFrame)), output, "png", 1);
     }
 
-    static async Task Gif(StorageFile file, Info i, double W, double H, double cx, double cy, double cw, double ch, int turn, bool fh, bool fv, double s, double e, double fps, double maxW, string output) {
+    static async Task Gif(string input, StorageFile file, Info i, double W, double H, double cx, double cy, double cw, double ch, int turn, bool fh, bool fv, double s, double e, double fps, double maxW, string output) {
       fps = Math.Max(4, Math.Min(50, fps > 0 ? fps : i.Fps));
       double total = e - s;
       int count = Math.Max(1, (int)Math.Round(total * fps));
@@ -605,13 +605,13 @@ namespace PaneApp {
       int w = Math.Max(1, Math.Min(tw - x, (int)Math.Round(cw * k))), h = Math.Max(1, Math.Min(th - y, (int)Math.Round(ch * k)));
       int gw = turn % 180 == 0 ? w : h, gh = turn % 180 == 0 ? h : w;
       var comp = await Whole(file);
-      double end = Math.Max(0, comp.Duration.TotalSeconds - 0.5 / i.Fps);
+      double end = Math.Max(0, comp.Duration.TotalSeconds - 0.5 / i.Fps), late = Movie.Late(input);
       var m = Matrix.Identity; m.Rotate(turn); m.Scale(fh ? -1 : 1, fv ? -1 : 1);
       using (var gif = new GifWriter(output, gw, gh, 0, false)) {
         var px = new byte[gw * gh * 4];
         for (int at = 0; at < count; at += 12) {
           var times = new List<TimeSpan>();
-          for (int j = at; j < Math.Min(count, at + 12); j++) times.Add(TimeSpan.FromSeconds(Math.Min(end, s + j / fps)));
+          for (int j = at; j < Math.Min(count, at + 12); j++) times.Add(TimeSpan.FromSeconds(Math.Min(end, s + late + j / fps)));
           var shots = await comp.GetThumbnailsAsync(times, tw, th, VideoFramePrecision.NearestFrame);
           for (int j = 0; j < shots.Count; j++) {
             BitmapSource b = null;

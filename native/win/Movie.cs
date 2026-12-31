@@ -131,15 +131,8 @@ namespace PaneApp {
         reader.SetStreamSelection(ALL, false); reader.SetStreamSelection(VIDEO, true);
         reader.SetCurrentMediaType(VIDEO, IntPtr.Zero, Type(Video, Rgb, out t));
         int stride, fw, fh; Layout(reader, out stride, out fw, out fh);
-        // Windows 10 counts an edit list the wrong way, and says each picture comes later than it does.
-        long late = 0; double first = FirstPicture(input);
-        if (first >= 0) {
-          uint w0, f0; long t0; IMFSample one = null;
-          for (int go = 0; go < 40 && one == null; go++) { int h0 = reader.ReadSample(VIDEO, 0, out w0, out f0, out t0, out one); if (h0 < 0 || (f0 & 3) != 0) break; if (one != null) late = t0 - (long)(first * SECOND); }
-          Drop(one);
-          if (late < SECOND / 200 || late > SECOND) late = 0;
-        }
-        if (from > 0.001 || first >= 0) { var at = new PROPLONG { vt = 20, v = (long)(from * SECOND) + late }; reader.SetCurrentPosition(ref None, ref at); }
+        bool edits; long late = Late(reader, input, out edits);
+        if (from > 0.001 || edits) { var at = new PROPLONG { vt = 20, v = (long)(from * SECOND) + late }; reader.SetCurrentPosition(ref None, ref at); }
 
         MFCreateAttributes(out a, 3); a.SetUINT32(ref Hardware, hardware ? 1 : 0); a.SetGUID(ref Container, ref Mpeg4);
         MFCreateSinkWriterFromURL(output, IntPtr.Zero, a, out writer);
@@ -208,6 +201,36 @@ namespace PaneApp {
         if (sound != null) Play(writer, audio, sound, heard, long.MaxValue / 2);
         writer.DoFinalize();
       } finally { Drop(writer); Drop(reader); }
+    }
+    // Windows 10 counts an edit list (iPhones and Macs write them) the wrong way, and says each picture comes later than
+    // it does. By how much; reading has to start again after this when there are `edits`.
+    static long Late(IMFSourceReader reader, string input, out bool edits) {
+      double first = FirstPicture(input);
+      edits = first >= 0;
+      long late = 0;
+      if (edits) {
+        uint which, flags; long time; IMFSample one = null;
+        for (int go = 0; go < 40 && one == null; go++) {
+          if (reader.ReadSample(VIDEO, 0, out which, out flags, out time, out one) < 0 || (flags & 3) != 0) break;
+          if (one != null) late = time - (long)(first * SECOND);
+        }
+        Drop(one);
+      }
+      return late < SECOND / 200 || late > SECOND ? 0 : late;
+    }
+    // The same in seconds, for the parts of Windows that hand out single frames.
+    public static double Late(string input) {
+      if (FirstPicture(input) < 0) return 0;
+      IMFSourceReader reader = null;
+      try {
+        IMFAttributes a, t; bool edits;
+        MFStartup(0x00020070, 0);
+        MFCreateAttributes(out a, 2); a.SetUINT32(ref Processing, 1);
+        MFCreateSourceReaderFromURL(input, a, out reader);
+        reader.SetStreamSelection(ALL, false); reader.SetStreamSelection(VIDEO, true);
+        reader.SetCurrentMediaType(VIDEO, IntPtr.Zero, Type(Video, Rgb, out t));
+        return Late(reader, input, out edits) / (double)SECOND;
+      } catch (Exception) { return 0; } finally { Drop(reader); }
     }
     // When the first picture of an MP4 or MOV with an edit list comes, in seconds; -1 for a file without one.
     static double FirstPicture(string path) {

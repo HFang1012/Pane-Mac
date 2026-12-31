@@ -183,13 +183,15 @@ async function filesChecks() {
     // The clip's white square is at 119 in its first frame and one further along in each after it.
     const square = (f, s) => { run('pane-files', 'frame', f, String(s), at('sq.png')); return +ps(`Add-Type -AssemblyName System.Drawing; $b=New-Object Drawing.Bitmap '${at('sq.png')}'; $n=0; $s=0; for ($x=0; $x -lt $b.Width; $x++) { if ($b.GetPixel($x, [int]($b.Height/2)).G -gt 200) { $n++; $s+=$x } }; [Math]::Round($s/[Math]::Max(1,$n),1); $b.Dispose()`); };
     await check('files each frame at its own time', async () => {
-      const go = (o) => { const r = spawnSync(bin('pane-files'), ['media', JSON.stringify(o)], { encoding: 'utf8', env: { ...process.env, PANE_TRACE: '1' } }); const l = r.stderr.trim().split(' '); return `${l.slice(0, 4)}…${l.slice(-2)}`; };
-      const got = [`frames ${[0, 0.51, 1.51].map((t) => square(clip, t))}`];
-      for (const [name, start, ops] of [['whole', 0, { codec: 'h264', videoBits: 900000 }], ['later', 1, { codec: 'h264', videoBits: 900000 }], ['copied', 1, {}]]) {
-        const f = at('sq.mp4');
-        got.push(`${name}: in ${go({ input: clip, output: f, format: 'mp4', start, end: start + 0.6666666, mute: true, ...ops })}, out ${go({ input: f, output: at('sq2.mp4'), format: 'mp4', start: 0, end: 5, mute: true, codec: 'h264', videoBits: 900000 })}`);
+      const trace = (o) => { const r = spawnSync(bin('pane-files'), ['media', JSON.stringify({ format: 'mp4', codec: 'h264', videoBits: 900000, mute: true, ...o })], { encoding: 'utf8', env: { ...process.env, PANE_TRACE: '1' } }); return r.stderr.trim().split(/\s+/).map((x) => x.split(':').map(Number)); };
+      const singles = [0, 0.51, 1.51].map((t) => square(clip, t)), f = at('sq.mp4');
+      must([119.5, 134.5, 164.5].every((x, i) => near(singles[i], x, 1)), `single frames ${singles}`);
+      for (const start of [0, 1]) {
+        const put = trace({ input: clip, output: f, start, end: start + 0.6666666 }), got = trace({ input: f, output: at('sq2.mp4'), start: 0, end: 5 });
+        must(put.length === 20 && put.every(([n, x]) => near(x, 119 + start * 30 + n, 0.6)), `from ${start}: ${put.join(' ')}`);
+        must(got.length >= 19 && near(got[0][1], put[0][1], 0.6), `made from ${start}: ${got.join(' ')}`);
       }
-      console.log(got.join('\n'));
+      return `${singles}`;
     });
     for (const codec of ['h264', 'hevc', 'av1']) await check(`files compress ${codec}`, async () => {
       const out = at(`z-${codec}.mp4`);

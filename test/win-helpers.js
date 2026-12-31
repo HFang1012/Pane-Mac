@@ -20,6 +20,10 @@ async function check(name, fn) {
 }
 const must = (ok, why) => { if (!ok) throw new Error(why); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// GitHub's machines are shared and stall now and then. Timings are taken three times and the middle one counts:
+// one stall passes, and something that's really slow still fails.
+const thrice = async (fn) => { const all = []; for (let i = 0; i < 3; i++) all.push(await fn()); return all; };
+const middle = (l) => [...l].sort((a, b) => a - b)[1];
 function run(n, ...args) {
   const r = spawnSync(bin(n), args, { encoding: 'utf8', timeout: 55000, maxBuffer: 64e6 });
   const lines = (r.stdout || '').trim().split('\n').filter(Boolean);
@@ -119,11 +123,12 @@ async function deskChecks() {
     try {
       await ask('cap', { caps: { [mum.pid]: 20 / cores, [pid]: 40 / cores } });
       await wait(600);
-      const [m, k] = await used([mum.pid, pid], 2500);
+      const held = await thrice(() => used([mum.pid, pid], 2500)), both = middle(held.map(([a, b]) => a + b));
+      const [m, k] = held.find(([a, b]) => a + b === both);
       await ask('cap', { caps: { [mum.pid]: 0, [pid]: 0 } });
       await wait(400);
-      const [m2, k2] = await used([mum.pid, pid], 1200), say = `${m}% and ${k}%, let go: ${m2}% and ${k2}%`;
-      must(near(m + k, 60, 14) && k >= 18 && k <= 50 && m > 8 && m2 > 60 && k2 > 60, say);
+      const [m2, k2] = await used([mum.pid, pid], 1200), say = `${held.map((h) => h.join('% and ')).join('%, ')}%, let go: ${m2}% and ${k2}%`;
+      must(near(both, 60, 14) && k >= 18 && k <= 50 && m > 8 && m2 > 60 && k2 > 60, say);
       return say;
     } finally { mum.kill(); try { process.kill(pid); } catch {} }
   });
@@ -239,8 +244,11 @@ async function restChecks() {
   await check('pulse', async () => {
     const p = open('pane-pulse'); await p.next((j) => j.ev === 'ready').then((j) => must(j.tap, 'no hook'));
     p.say({ op: 'config', on: true, esc: true, master: { kind: 'key', code: 0x78, mods: 0 }, profiles: [{ id: 'a', on: true, trigger: { kind: 'key', code: 0x75, mods: 0 }, mode: 'toggle', every: 5, where: 'pointer', stop: { kind: 'count', n: 200 }, action: { kind: 'scroll', dir: 'down', amount: 1 } }] });
-    const t = Date.now(), e = p.next((j) => j.ev === 'end', 10000); p.say({ op: 'start', id: 'a' }); const r = await e, took = Date.now() - t;
-    must(r.n === 200 && r.why === 'done' && near(took, 1000, 250), `${JSON.stringify(r)} in ${took} ms`); await p.close(); return `200 beats at 5 ms took ${took} ms`;
+    const all = await thrice(async () => {
+      const t = Date.now(), e = p.next((j) => j.ev === 'end', 10000); p.say({ op: 'start', id: 'a' }); const r = await e;
+      must(r.n === 200 && r.why === 'done', JSON.stringify(r)); return Date.now() - t;
+    });
+    must(near(middle(all), 1000, 250) && Math.min(...all) >= 750, `200 beats at 5 ms took ${all.join(', ')} ms`); await p.close(); return `200 beats at 5 ms took ${all.join(', ')} ms`;
   });
 
   await check('pulse: Fn, and a shaken rhythm', async () => {

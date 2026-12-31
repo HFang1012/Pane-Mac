@@ -411,7 +411,7 @@ async function squeeze(T, at) {
     return `${off.toFixed(2)} apart`;
   });
   // The whole clip, playing: both in step, on through its pieces and round again, and still there when a setting changes.
-  const going = (what) => until(() => js(w, 'K.compare.playing()'), what, 20000);
+  const going = (what) => until(() => js(w, 'K.compare.playing()'), what, 20000).catch(async (err) => { throw new Error(`${err.message}: ${await js(w, 'JSON.stringify(K.compare.doing())')}`); });
   const apart = () => js(w, `(() => { const px = [...document.querySelectorAll('.cmp canvas')].map((i) => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 64, 48); return x.getImageData(0, 0, 64, 48).data; }); let d = 0; for (let i = 0; i < px[0].length; i++) d += Math.abs(px[0][i] - px[1][i]); return d / px[0].length; })()`);
   const pick = (m) => js(w, `document.querySelector('.cmpbar [data-v=${m}]').click()`);
   await step('compress: the whole video, compared as it plays', async () => {

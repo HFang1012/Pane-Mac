@@ -476,6 +476,9 @@ function compareView(kind) {
     stop: () => { if (!holding) return false; letGo(); refresh(); return true; }, // pressed again before it began
     piecing: (m) => { if (m.id === job?.id) tellMaking(m.v); },
     playing: () => (cur && !cur.paused && !v.paused ? { off: cur.currentTime - (v.currentTime - cur.piece.start), piece: cur.piece.start, made: pieces.size } : null),
+    // What it's doing, for the tests to say when it's stuck.
+    doing: () => ({ holding, mode, paused: v.paused, t: v.currentTime, ready: v.readyState, seeking: v.seeking, end: v.duration, making: !!job, broken: !!broken, seating: !!seating, at: [cur, spare].map((x) => players.indexOf(x)), pieces: [...pieces.values()].map((p) => [p.start, p.end, p.size]),
+      players: players.map((x) => ({ piece: x.piece?.start, t: x.currentTime, length: x.duration, ready: x.readyState, paused: x.paused, seeking: x.seeking, error: x.error?.message })) }),
     bye() {
       for (const x of players) { x.pause(); x.removeAttribute('src'); x.load(); }
       for (const p of pieces.values()) URL.revokeObjectURL(p.url);

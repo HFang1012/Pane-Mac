@@ -23,6 +23,8 @@
   const SQ = { ink: '#28291B', green: '#6CC04A', greenLip: '#4B9A2D', orchid: '#D58BDB', orchidLip: '#AE5FB6' };
   // Pulse: a crimson pointer clicking on its own, amber sparks off its tip.
   const PU = { ink: '#2B2422', inkLip: '#140F0E', red: '#E2405F', redLip: '#B5253F', amber: '#F4C04E', amberLip: '#D39B1E' };
+  // Cue: a loudspeaker. A clay cabinet with a bone tweeter and a dark cone.
+  const CU = { ink: '#2A211D', inkLip: '#130E0B', clay: '#CB7350', clayLip: '#9C4F32', bone: '#EBDDC5', boneLip: '#C6B08C' };
   const MO = { ink: '#25303A', inkLip: '#10171D', orange: '#FF8F3A', orangeLip: '#D96C17', steel: '#DCE7EF', steelLip: '#8FAABD' };
 
   // Chunky glyphs: a flat shape over a darker copy of itself, nudged down (the "lip").
@@ -127,6 +129,15 @@
       return lip(sparks, PU.amber, PU.amberLip, 1.4) + lip(arrow, PU.red, PU.redLip, 2.6);
     },
   };
+  // Cue: a loudspeaker, its small driver over its big one.
+  GLYPHS.cue = {
+    viewBox: '0 0 60 44',
+    body: () => {
+      const box = '<rect x="15" y="1" width="30" height="39" rx="8.5" stroke="none"/>';
+      const small = '<circle class="tweet" cx="30" cy="11" r="4.6" stroke="none"/>', big = '<circle class="woof" cx="30" cy="27" r="9" stroke="none"/>';
+      return lip(box, CU.clay, CU.clayLip, 3) + lip(small, CU.bone, CU.boneLip, 1.4) + lip(big, CU.ink, CU.inkLip, 1.6);
+    },
+  };
   // More: a toolbox, shut, with its latch.
   GLYPHS.more = {
     viewBox: '0 0 60 44',
@@ -159,7 +170,9 @@
     { id: 'mouse', name: 'Pointer', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: shortcut(isWin ? 'I' : 'M') },
     { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: shortcut('G') },
     { id: 'pulse', name: 'Pulse', blurb: 'Clicks and keys, on repeat.', theme: 'pulse', bg: '#F3E4D4', source: 'tools/pulse/', keys: { symbols: ['F6'], name: 'F6' } },
-  ];
+    // Windows would need an audio cable signed by Microsoft, so this one is only for a Mac.
+    { id: 'cue', name: 'Cue', blurb: 'A soundboard for your calls.', theme: 'cue', bg: '#E8E2DB', source: 'tools/cue/', keys: shortcut('C'), macOnly: true },
+  ].filter((t) => !(isWin && t.macOnly));
   // The last thing in the tool menu: where tools are added and taken out.
   const MORE = { id: 'more', name: 'More', blurb: 'Add or remove tools.', theme: 'more', bg: '#E7E5E0' };
   const find = (id) => TOOLS.find((t) => t.id === id) || null;
@@ -224,7 +237,7 @@
 
   const DEFAULT_MESSAGE = 'I’m away from my computer right now.';
 
-  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL, GRAB_COLORS: GR, POINTER_COLORS: SQ, PULSE_COLORS: PU };
+  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL, GRAB_COLORS: GR, POINTER_COLORS: SQ, PULSE_COLORS: PU, CUE_COLORS: CU };
   if (typeof window !== 'undefined') window.Tools = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

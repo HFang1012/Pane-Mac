@@ -628,9 +628,9 @@ function asCombo(k) {
   const keys = k?.keys?.length ? k.keys : [{ codes: k.codes, symbol: k.symbol, name: k.name, ...(k.side ? { side: k.side } : {}) }];
   return combo(keys.map((key) => (key.codes.length > 1 && MOD_CODES.has(key.codes[0]) ? keyInfo(key.codes[0]) : key)));
 }
-const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key', grabKey: 'Grab key', mouseKey: 'Pointer key', pluginKey: 'Plugin key', pulseKey: 'Pulse key' };
+const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key', grabKey: 'Grab key', mouseKey: 'Pointer key', pluginKey: 'Plugin key', pulseKey: 'Pulse key', cueKey: 'Cue key' };
 // Every held key Pane listens for, by name. Spin's, Jot's, Tweak's and Away's live inside their own settings.
-const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug', grabKey: 'grab', mouseKey: 'mouse', pluginKey: 'plugin', pulseKey: 'pulse' };
+const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug', grabKey: 'grab', mouseKey: 'mouse', pluginKey: 'plugin', pulseKey: 'pulse', cueKey: 'cue' };
 const toolOf = (which) => OWN_KEY[which] || 'scrawl';
 const keyOf = (which) => (OWN_KEY[which] ? settings[OWN_KEY[which]].key : settings[which]);
 function setKey(which, info) {
@@ -2934,6 +2934,7 @@ function paneFor(id, clean) {
       window: () => (settingsWin && !settingsWin.isDestroyed() ? settingsWin : null),
       canDebug: () => hasTool('debug') && settings.debug.enabled,
       openDebug,
+      openPage: () => openPage(id), // its page in the settings window
       quitting: () => quitting,
       // Turns the tool itself on or off, the way its page's button does (Pulse's own key does this).
       setOn: (on) => { if (hasTool(id)) { setToolOn(id, !!on); settingsWin?.webContents.send('tools:changed', toolList()); } },

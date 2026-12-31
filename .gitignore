@@ -17,6 +17,8 @@ native/pane-files
 native/pane-pointer
 native/pane-grab
 native/pane-pulse
+native/pane-cue
+native/PaneCable.driver/
 
 # The Windows ones (from native/win/)
 native/*.exe

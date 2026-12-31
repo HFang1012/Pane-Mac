@@ -589,7 +589,47 @@ function playPulse() {
   later(8800, () => play());
 }
 
-const PLAYERS = { mouse: playMouse, grab: playGrab, pulse: playPulse, plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
+// ---------- Cue: a pad plays, and the friend in the call hears it; then the same from any app with ⌃⌥ and its number ----------
+const CUE_PADS = ['Horn', 'Ta-da', 'Drums', 'Bruh', 'Level up', 'Boom'];
+function playCue() {
+  const { W, H } = resetStage();
+  const c = S.cue || Tools.find('cue'), o = openKeys({ ...c, mode: c.mode || 'shortcut' }, 'Cue key'), held = o.how === 'hold';
+  setKeys(o.keys);
+  const total = 3, face = (sm) => `<i><svg viewBox="0 0 24 24" fill="none" stroke="#2A211D" stroke-width="2" stroke-linecap="round"><path d="M8 9.5v1M16 9.5v1"/><path d="${sm ? 'M7 14q5 6 10 0' : 'M8.5 15.5h7'}"/></svg></i>`;
+  const x = Math.round(W * 0.12), y = Math.round(Math.max(8, H * 0.5 - 62));
+  const call = add(`<div class="cu-dcall">${face(false)}<span>A friend</span></div>`, W * 0.88 - 118, H * 0.5 - 58);
+  let box = null;
+  const spot = (i) => { const p = box.querySelectorAll('.cu-dpad')[i]; return { x: x + p.offsetLeft + p.offsetWidth * 0.55, y: y + p.offsetTop + p.offsetHeight * 0.6 }; };
+  // The sound runs from the board to the call, and the friend cheers up.
+  const sound = (i) => {
+    const p = box?.querySelectorAll('.cu-dpad')[i], from = box ? spot(i) : { x: x + 80, y: H * 0.5 }, to = { x: call.offsetLeft + 52, y: call.offsetTop + 54 };
+    if (p) { p.classList.add('on', 'down'); later(120, () => p.classList.remove('down')); later(1700, () => p.classList.remove('on')); box.querySelector('.lcd').textContent = `▶ ${CUE_PADS[i]}`; }
+    for (let n = 0; n < 5; n++) later(120 + n * 110, () => {
+      const d = add('<span class="cu-dnote"></span>', from.x, from.y), dx = to.x - from.x, dy = to.y - from.y;
+      d.animate([{ transform: 'scale(0.4)', opacity: 0 }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 22}px)`, opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(0.5)`, opacity: 0.4 }], { duration: 620, easing: 'ease-in-out' }).onfinish = () => d.remove();
+    });
+    later(620, () => { call.querySelector('i').outerHTML = face(true); call.classList.add('hears'); });
+    later(2300, () => { call.querySelector('i').outerHTML = face(false); call.classList.remove('hears'); });
+  };
+  placeCursor(W * 0.5, H * 0.86);
+  say(0, total, `${o.verb} for a board of your sounds.`);
+  later(200, () => moveCursor(x + 82, y + 60, 750));
+  if (held) later(1200, () => press(o.ids, true)); else o.go(1200);
+  later(1350, () => { box = add(`<div class="cu-dboard"><span class="lcd">Press 1 to 9</span><div>${CUE_PADS.map((n) => `<b class="cu-dpad"><span>${n}</span></b>`).join('')}</div></div>`, x, y); });
+  later(2300, () => { const p = spot(1); moveCursor(p.x, p.y, 450); });
+  later(2850, () => { say(1, total, 'Click a pad. You hear it, and so does the call.'); sound(1); });
+  later(5400, () => { if (held) press(o.ids, false); else o.go(0); });
+  later(5650, () => { out(box); box = null; });
+  later(6300, () => {
+    say(2, total, 'In any app, ⌃⌥ and a number plays one without the board.');
+    setKeys([{ id: 'c', sym: '⌃', label: '' }, { id: 'a', sym: '⌥', label: '' }, { id: 'n', sym: '1', label: 'Horn' }]);
+  });
+  later(7300, () => { press(['c', 'a', 'n'], true); sound(0); });
+  later(7550, () => press(['c', 'a', 'n'], false));
+  later(10400, () => play());
+}
+
+const PLAYERS = { cue: playCue, mouse: playMouse, grab: playGrab, pulse: playPulse, plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
 function play() {
   stopDemo();
   layer.innerHTML = '';

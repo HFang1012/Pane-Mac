@@ -44,6 +44,10 @@ const ABOUT = {
     text: 'An auto clicker with as many profiles as you need. Each one clicks, presses a key, scrolls or types, at a rate you set: at the pointer or at spots you pick, a little random if you like, stopping after a count or a time. Press a profile’s key to start and stop it, or hold the key to run it. Esc stops everything, and the Pulse key turns the whole tool on and off.',
     needs: 'Accessibility, to click and press keys for you, and to hear its own keys.',
   },
+  cue: {
+    text: 'A soundboard that opens at your pointer. Click a pad and it plays in your headphones and into your call, on Discord, Zoom or anything else that has a microphone setting. A small mixer sits under the pads for your voice, your sounds, and any app you want your friends to hear too. It comes with its own virtual audio cable, so there’s nothing else to install.',
+    needs: 'Microphone, to mix your voice in. System Audio Recording, for the apps you share. Your password once, to add the cable.',
+  },
 };
 // (`win`: what it says on Windows, where a line differs in more than its words. Windows asks for none of `needs`.)
 const board = document.getElementById('board');

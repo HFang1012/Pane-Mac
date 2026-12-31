@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pane</title>
 <meta name="author" content="hucklberi">
-<meta name="description" content="Pane: ten small tools that sit on top of your screen, for Mac and Windows">
+<meta name="description" content="Pane: small tools that sit on top of your screen, for Mac and Windows">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta property="og:title" content="Pane">
@@ -852,6 +852,63 @@
   .pulse-toy svg { display: block; width: 160px; height: 132px; overflow: visible; }
   .pulse-toy .n { font-size: 15px; font-weight: 800; fill: #F4C04E; text-anchor: middle; font-variant-numeric: tabular-nums; }
 
+  /* ---------- Cue: a small studio. Putty paper, clay, bone pads, ink rubber ---------- */
+  [data-theme="cue"] {
+    --paper: #E8E2DB; --paper-deep: #D9D0C6; --card: #FBF9F6; --card-lip: #DDD4CA; --well: #F1ECE6; --edge: #CEC3B7;
+    --ink: #2A211D; --ink-2: #6F635B;
+    --accent: #CB7350; --accent-lip: #9C4F32; --accent-soft: #F6DFD4; --accent-ink: #94442A; --bone: #EBDDC5; --bone-lip: #C6B08C;
+    --stage-bg: linear-gradient(135deg, #DCCBBE, #E8E2DB 55%, #EFE3CC); --win: #FFFFFF; --bar: #F1ECE6; --line: #DDD4CA; --dark: #372C27;
+  }
+  .tool[data-theme="cue"] { border-radius: 28px; }
+  [data-theme="cue"] .tool-head svg { overflow: visible; }
+  [data-theme="cue"] .tool-head svg circle { transform-box: fill-box; transform-origin: center; }
+  [data-theme="cue"]:hover .tool-head svg .woof { animation: cu-thump 380ms ease-out 2; }
+  [data-theme="cue"]:hover .tool-head svg .tweet { animation: cu-thump 190ms ease-out 4; }
+  @keyframes cu-thump { 30% { transform: scale(1.13); } }
+  /* Its demo: a call with friends in it, and the board that opens at the pointer. */
+  .stage .cu-call { position: absolute; right: 5%; top: 50%; width: 35%; padding: 10px 12px 12px; border-radius: 18px; background: var(--dark); color: #FFF; box-shadow: 0 12px 24px -8px rgba(42, 33, 29, 0.5); translate: 0 -50%; }
+  .cu-call > p { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 12.5px; font-weight: 800; }
+  .cu-call > p span { opacity: 0.65; }
+  .cu-people { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cu-who { display: grid; justify-items: center; gap: 5px; padding: 10px 4px 7px; border-radius: 13px; background: rgba(255, 255, 255, 0.07); font-size: 12px; font-weight: 800; }
+  .cu-who i { display: block; width: 44px; height: 44px; border-radius: 50%; background: var(--skin); }
+  .cu-who svg { display: block; width: 44px; height: 44px; overflow: visible; }
+  .cu-who .glad { opacity: 0; } .cu-who.hears .glad { opacity: 1; } .cu-who.hears .calm { opacity: 0; }
+  .cu-who.hears i { animation: cu-ring 620ms ease-out 3; }
+  @keyframes cu-ring { from { box-shadow: 0 0 0 0 rgba(203, 115, 80, 0.95); } to { box-shadow: 0 0 0 13px rgba(203, 115, 80, 0); } }
+  .cu-call.tune .cu-who svg { animation: cu-nod 560ms ease-in-out infinite alternate; }
+  .cu-call.tune .cu-who:nth-child(even) svg { animation-delay: -280ms; }
+  @keyframes cu-nod { from { transform: rotate(-7deg); } to { transform: translateY(2px) rotate(7deg); } }
+  .cu-also { height: 0; overflow: hidden; opacity: 0; color: var(--bone); font-size: 12px; font-weight: 800; text-align: center; transition: height 320ms var(--bouncy), opacity 200ms ease; }
+  .cu-call.tune .cu-also { height: 22px; line-height: 26px; opacity: 1; }
+  .stage .cu-board { position: absolute; z-index: 4; left: 0; top: 0; width: 226px; padding: 10px 10px 13px; border-radius: 22px; background: var(--paper); box-shadow: 0 5px 0 var(--edge), 0 16px 28px -8px rgba(42, 33, 29, 0.45); visibility: hidden; opacity: 0; scale: 0.7; transition: opacity 150ms ease, scale 170ms cubic-bezier(.5, 0, .9, .4), visibility 0s 170ms; }
+  .stage .cu-board.open { visibility: visible; opacity: 1; scale: 1; transition: opacity 120ms ease, scale 380ms var(--bouncy); }
+  .cu-lcd { position: relative; height: 26px; margin-bottom: 9px; padding: 0 11px; border-radius: 9px; background: var(--ink); color: var(--bone); font-size: 12px; font-weight: 800; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cu-pads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px 6px; }
+  .cu-pads button { position: relative; height: 34px; border-radius: 10px; overflow: hidden; background: var(--card); box-shadow: 0 4px 0 var(--card-lip); color: var(--ink); font-size: 12px; font-weight: 800; transition: transform 170ms var(--bouncy), box-shadow 170ms var(--bouncy), background 160ms ease; }
+  .cu-pads button::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: 0.55; transform: scaleX(0); transform-origin: 0 50%; }
+  .cu-pads button.on { background: var(--accent-soft); box-shadow: 0 4px 0 var(--accent); }
+  .cu-pads button.on::before { animation: cu-fill var(--long, 1500ms) linear both; }
+  @keyframes cu-fill { to { transform: scaleX(1); } }
+  .cu-pads button.down, .stage.live .cu-pads button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--card-lip); }
+  .stage.live .cu-pads button:hover:not(.on) { background: var(--accent-soft); }
+  .cu-pads span { position: relative; }
+  .cu-mix { display: flex; gap: 6px; margin-top: 13px; }
+  .cu-mix button { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 9px; background: var(--card); box-shadow: 0 3px 0 var(--card-lip); color: var(--ink-2); font-size: 11.5px; font-weight: 800; transition: transform 170ms var(--bouncy), background 160ms ease, box-shadow 160ms ease, color 160ms ease; }
+  .cu-mix button[aria-pressed="true"] { background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); color: var(--ink); }
+  .cu-mix button.down, .stage.live .cu-mix button:active { transform: translateY(2px); }
+  .cu-dot { position: absolute; z-index: 5; left: 0; top: 0; width: 11px; height: 11px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); pointer-events: none; }
+  @media (max-width: 600px) { .stage[data-cue] { aspect-ratio: 0.8; } .stage .cu-call { left: 5%; right: 5%; top: auto; bottom: 4%; width: auto; translate: none; } .cu-people { grid-template-columns: repeat(4, 1fr); } .cu-who i, .cu-who svg { width: 34px; height: 34px; } }
+  @media (prefers-reduced-motion: reduce) { .cu-who.hears i, .cu-call.tune .cu-who svg, .cu-pads button.on::before, [data-theme="cue"]:hover .tool-head svg circle { animation: none; } .stage .cu-board, .cu-also { transition: none; } }
+  /* The toy: a speaker with three pads. They really play, so nothing starts until you press one. */
+  .cue-toy { position: relative; width: 180px; height: 204px; }
+  .cue-toy svg { display: block; width: 180px; height: 204px; overflow: visible; }
+  .cue-toy .cone { transform-box: fill-box; transform-origin: center; }
+  .cue-toy button { position: absolute; top: 140px; width: 46px; height: 42px; border-radius: 12px; background: var(--bone); box-shadow: 0 5px 0 var(--bone-lip); transition: transform 170ms var(--bouncy), box-shadow 170ms var(--bouncy), background 140ms ease; }
+  .cue-toy button:hover { background: #F5EAD6; }
+  .cue-toy button:active, .cue-toy button.down { transform: translateY(4px); box-shadow: 0 1px 0 var(--bone-lip); background: #FFF6E6; }
+  .cue-toy button svg { width: 24px; height: 24px; margin: auto; }
+
   /* ---------- Debug's demo: a pretend Mac with a busy app and a full disk. Fix it, watch the score climb. ---------- */
   .ddemo { margin-top: 18px; background: var(--card); border-radius: 26px; box-shadow: 0 7px 0 var(--card-lip); padding: 16px 16px 18px; }
   .dstage { position: relative; min-height: 530px; border-radius: 20px; overflow: hidden; isolation: isolate; box-shadow: 0 5px 0 var(--card-lip); background: var(--stage-bg); }
@@ -1590,7 +1647,7 @@
         <span class="spark" style="--a:0deg"></span><span class="spark" style="--a:60deg"></span><span class="spark" style="--a:120deg"></span><span class="spark" style="--a:180deg"></span><span class="spark" style="--a:240deg"></span><span class="spark" style="--a:300deg"></span>
       </button>
     </span></span></p>
-    <p class="lede rise" style="--d:200ms">Ten small tools that sit on top of your screen, each a shortcut away. Change any shortcut to keys you like.</p>
+    <p class="lede rise" style="--d:200ms"><span class="on-mac">Eleven</span><span class="on-win">Ten</span> small tools that sit on top of your screen, each a shortcut away. Change any shortcut to keys you like.</p>
 
     <div class="osw rise" data-os-keep role="group" aria-label="Your computer" style="--d:260ms"><span class="thumb"></span><button type="button" data-to="mac"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9zm0 0h6M9 9v6m6-6V6.5A2.5 2.5 0 1 1 17.5 9H15zm0 0v6m0 0H9m6 0v2.5a2.5 2.5 0 1 0 2.5-2.5H15zm-6 0v2.5A2.5 2.5 0 1 1 6.5 15H9z"/></svg>Mac</button><button type="button" data-to="win"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="7.2" height="7.2" rx="1.8"/><rect x="12.8" y="4" width="7.2" height="7.2" rx="1.8"/><rect x="4" y="12.8" width="7.2" height="7.2" rx="1.8"/><rect x="12.8" y="12.8" width="7.2" height="7.2" rx="1.8"/></svg>Windows</button></div>
 
@@ -1883,7 +1940,7 @@
           <div class="macts" aria-live="polite"></div>
         </div>
       </div>
-      <p class="switch-note" style="margin-top:22px">Six tools come with Pane. Plugin, Pointer, Grab and Pulse are extras you download from More, the last thing in Pane’s tool menu. Take out any tool you don’t use, the first six included: it stops running and gives its keys back, and your settings are kept in case you want it again. Or just turn one off for now. Try it on the board: nothing on this page changes your Mac.</p>
+      <p class="switch-note" style="margin-top:22px">Six tools come with Pane. Plugin, Pointer, Grab<span class="on-mac">, Pulse and Cue</span><span class="on-win"> and Pulse</span> are extras you download from More, the last thing in Pane’s tool menu. Take out any tool you don’t use, the first six included: it stops running and gives its keys back, and your settings are kept in case you want it again. Or just turn one off for now. Try it on the board: nothing on this page changes your Mac.</p>
     </article>
     <article class="tool" data-theme="plugin">
       <div class="tool-head">
@@ -1995,12 +2052,35 @@
       </div>
       <p class="switch-note" style="margin-top:16px">Make a profile for each job. One clicks (left, right or middle, once, twice or three times), one presses a key, one scrolls, one types a line of text, as fast or as slow as you like, at the pointer or at spots you pick. Give each a key of its own, a plain one like Q or F6 is fine, and choose whether it starts and stops or runs only while you hold it. Add a little randomness, new on every click, stop after a number or a time, and a label at the top of the screen counts as it goes. Esc stops everything, and the Pulse key turns the whole tool off and gives your keys back.</p>
     </article>
+    <article class="tool on-mac" data-theme="cue">
+      <div class="tool-head">
+        <svg viewBox="0 0 60 44" aria-hidden="true"><rect x="15" y="4" width="30" height="39" rx="8.5" fill="#9C4F32"/><rect x="15" y="1" width="30" height="39" rx="8.5" fill="#CB7350"/><circle cx="30" cy="12.4" r="4.6" fill="#C6B08C"/><circle class="tweet" cx="30" cy="11" r="4.6" fill="#EBDDC5"/><circle cx="30" cy="28.6" r="9" fill="#15100D"/><circle class="woof" cx="30" cy="27" r="9" fill="#2A211D"/></svg>
+        <h3>Cue <span class="badge">Extra</span></h3>
+        <p>A soundboard for your calls.</p>
+      </div>
+      <div class="demo" data-demo="cue">
+        <div class="stage" data-cue aria-hidden="true">
+          <div class="bg"></div>
+          <div class="cu-call"><p>Game night <span>12:04</span></p><div class="cu-people"><div class="cu-who" style="--skin:#EBDDC5"><i><svg viewBox="0 0 44 44" fill="none" stroke="#2A211D" stroke-width="3" stroke-linecap="round"><path d="M15.5 18v1.5M28.5 18v1.5"/><path class="calm" d="M17 28.5h10"/><path class="glad" d="M14 26q8 9 16 0"/><path d="M4 22a18 18 0 0 1 36 0" stroke="#CB7350" stroke-width="4"/><path d="M4 21v7M40 21v7" stroke="#CB7350" stroke-width="7"/></svg></i>You</div><div class="cu-who" style="--skin:#F2B8CF"><i><svg viewBox="0 0 44 44" fill="none" stroke="#2A211D" stroke-width="3" stroke-linecap="round"><path d="M15.5 18v1.5M28.5 18v1.5"/><path class="calm" d="M17 28.5h10"/><path class="glad" d="M14 26q8 9 16 0"/></svg></i>Ada</div><div class="cu-who" style="--skin:#A9D7DC"><i><svg viewBox="0 0 44 44" fill="none" stroke="#2A211D" stroke-width="3" stroke-linecap="round"><path d="M15.5 18v1.5M28.5 18v1.5"/><path class="calm" d="M17 28.5h10"/><path class="glad" d="M14 26q8 9 16 0"/></svg></i>Lin</div><div class="cu-who" style="--skin:#F0CF7E"><i><svg viewBox="0 0 44 44" fill="none" stroke="#2A211D" stroke-width="3" stroke-linecap="round"><path d="M15.5 18v1.5M28.5 18v1.5"/><path class="calm" d="M17 28.5h10"/><path class="glad" d="M14 26q8 9 16 0"/></svg></i>Sam</div></div><div class="cu-also">They hear your music too</div></div>
+          <div class="cu-board"><div class="cu-lcd"></div><div class="cu-pads"></div><div class="cu-mix"><button type="button" tabindex="-1" data-m="sounds" aria-pressed="true">Sounds</button><button type="button" tabindex="-1" data-m="mic" aria-pressed="true">Voice</button><button type="button" tabindex="-1" data-m="music" aria-pressed="false">Music</button></div></div>
+          <div class="cursor"><svg class="arrow" width="20" height="28" viewBox="0 0 20 28"><path d="M3 3.1C3 2.2 4 1.8 4.6 2.4L17 14.1C17.6 14.7 17.2 15.7 16.4 15.7H11.6L14.2 21.8C14.4 22.4 14.2 23 13.6 23.2L11.9 23.9C11.3 24.1 10.7 23.9 10.5 23.3L7.9 17.2L4.6 20.4C4 21 3 20.6 3 19.7Z" fill="#0E0F12" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg></div>
+        </div>
+        <div class="keys"></div>
+        <p class="step" aria-live="polite"></p>
+        <div class="demo-foot"><div class="dots"></div><button class="replay" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>Replay</button></div>
+      </div>
+      <div class="toy l toy-cue" style="top: 110px">
+        <div class="cue-toy"></div>
+        <p class="toy-cap" aria-live="polite"><span>Press one. It makes a noise</span></p>
+      </div>
+      <p class="switch-note" style="margin-top:16px">Drop in your sounds and they become pads on a board that opens wherever you’re pointing. Press a pad and it plays in your headphones and into your call, whether that’s Discord, Zoom or anything else that lets you choose a microphone. A small mixer sets how loud your sounds, your voice and any app you share are, and what you hear stays separate from what they hear. Pane brings its own audio cable, so there’s nothing else to go and find, and your microphone is only on while a call is listening.</p>
+    </article>
     <p class="switch-note">Open any tool with a shortcut, a double-tap or a held key, whichever you like. Every one can be changed, in Pane and right here: click a key under any demo and hold new ones. Switch tools from the button in the corner of Pane’s window.</p>
   </section>
 
   <section class="pcsec" id="windows" aria-labelledby="windows-title" data-os-keep>
     <h2 id="windows-title">Pane for Windows</h2>
-    <p class="sub">The same ten tools, on your PC’s keys.</p>
+    <p class="sub">Ten tools, on your PC’s keys.</p>
     <div class="tool pcbox" id="pcbox" data-theme="windows">
       <div class="pcdemo">
         <div class="pcstage">
@@ -2043,7 +2123,7 @@
       <a class="pcbtn get-win" href="#download-steps-win" data-goatcounter-click="download-exe-section" data-goatcounter-title="Download Pane-Setup.exe (Windows section)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/></svg>Download for Windows</a>
       <a class="download" id="pccmd" href="#one-command-win">Or use one command</a>
     </div>
-    <p class="pcnote"><b>What’s different on a PC?</b> Away blurs a still picture of your screen, and Plugin turns an app’s sound down but not above 100%. While an app that’s running as administrator is in front, Windows keeps its keys to itself, so Pane’s shortcuts wait until you switch away.</p>
+    <p class="pcnote"><b>What’s different on a PC?</b> Away blurs a still picture of your screen, and Plugin turns an app’s sound down but not above 100%. Cue, the soundboard, is only on Macs, because the audio cable it needs is a Mac one. While an app that’s running as administrator is in front, Windows keeps its keys to itself, so Pane’s shortcuts wait until you switch away.</p>
   </section>
 
   <section class="install" aria-labelledby="install-title">
@@ -2115,10 +2195,11 @@
 
     <div class="route on-mac">
       <h3>Then: allow Accessibility</h3>
-      <p>Scrawl, Spin, Debug and Plugin need this to notice their shortcuts, Jot and Tweak to notice a double-tap, Plugin to pick an app with a click, Tweak to see which file is under your pointer, Grab to carry files on it, and Pulse to click and press keys for you. Away and Pointer work without it.</p>
+      <p>Scrawl, Spin, Debug and Plugin need this to notice their shortcuts, Jot and Tweak to notice a double-tap, Plugin to pick an app with a click, Tweak to see which file is under your pointer, Grab to carry files on it, and Pulse to click and press keys for you. Away, Pointer and Cue work without it.</p>
       <ol class="steps">
         <li><span>Go to <span class="path"><span>System Settings</span>›<span>Privacy &amp; Security</span>›<span>Accessibility</span></span> and turn on <em>Pane</em>.</span></li>
         <li><span>Already on but Scrawl doesn’t react? Remove Pane with the <em>–</em> button and add it again. macOS treats each new version as a new app.</span></li>
+        <li><span>Using Cue? Its page asks for two more when you set it up: the microphone, so a call hears your voice with your sounds, and System Audio Recording, only if you share an app’s sound. Adding its audio cable takes your Mac’s password once, like any audio driver.</span></li>
       </ol>
     </div>
 
@@ -3797,6 +3878,144 @@
     };
   }
 
+  // ---------- Cue ----------
+  // Nine sounds made on the spot, so there's nothing to download. They only play when you press one yourself.
+  const CUE_SOUNDS = [['Horn', 1000], ['Ta-da', 1100], ['Drums', 1300], ['Bruh', 700], ['Level up', 700], ['Boom', 1200], ['Crickets', 1300], ['Clapping', 1700], ['Womp', 1700]];
+  const cuePlay = (() => {
+    let ac = null, out = null, noise = null;
+    const ready = () => {
+      if (!ac) {
+        ac = new AudioContext(); out = ac.createGain(); out.gain.value = 0.22;
+        out.connect(ac.createDynamicsCompressor()).connect(ac.destination);
+        noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+        const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+      }
+      if (ac.state === 'suspended') ac.resume();
+      return ac.currentTime + 0.02;
+    };
+    const shape = (node, t, len, vol, soft) => {
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.012);
+      if (!soft) g.gain.setValueAtTime(vol, t + Math.max(0.013, len - 0.05));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      node.connect(g).connect(out);
+    };
+    const tone = (type, from, to, t, len, vol, soft = false) => {
+      const o = ac.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(from, t); if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t + len);
+      shape(o, t, len, vol, soft); o.start(t); o.stop(t + len + 0.02);
+    };
+    const hiss = (hz, t, len, vol, q = 0.8) => {
+      const b = ac.createBufferSource(), f = ac.createBiquadFilter();
+      b.buffer = noise; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q;
+      b.connect(f); shape(f, t, len, vol, true); b.start(t, Math.random() * 0.4, len + 0.02);
+    };
+    const MAKE = {
+      Horn(t) { for (const [at, len] of [[0, 0.13], [0.17, 0.13], [0.34, 0.6]]) for (const hz of [349, 440, 447]) tone('sawtooth', hz, hz * 0.985, t + at, len, 0.22); },
+      'Ta-da'(t) { for (const hz of [392, 494]) tone('triangle', hz, hz, t, 0.14, 0.4); for (const hz of [523, 659, 784]) tone('triangle', hz, hz, t + 0.18, 0.85, 0.42, true); },
+      Drums(t) { for (let i = 0; i < 20; i++) hiss(900, t + i * 0.045, 0.07, 0.35 + i * 0.03); tone('sine', 150, 60, t + 0.95, 0.25, 0.9, true); hiss(6500, t + 0.95, 0.35, 0.7); },
+      Bruh(t) { tone('sawtooth', 128, 74, t, 0.6, 0.35, true); tone('sine', 128, 74, t, 0.6, 0.6, true); },
+      'Level up'(t) { [523, 659, 784, 1047].forEach((hz, i) => tone('square', hz, hz, t + i * 0.09, i === 3 ? 0.35 : 0.09, 0.16, i === 3)); },
+      Boom(t) { tone('sine', 130, 32, t, 1.1, 1, true); hiss(180, t, 0.4, 0.9); },
+      Crickets(t) { for (const at of [0, 0.42, 0.84]) for (let i = 0; i < 4; i++) tone('sine', 4300, 4300, t + at + i * 0.055, 0.035, 0.22); },
+      Clapping(t) { for (let i = 0; i < 70; i++) hiss(900 + Math.random() * 1500, t + Math.random() * 1.5, 0.03 + Math.random() * 0.03, 0.55, 1.4); },
+      Womp(t) { [311, 294, 277].forEach((hz, i) => tone('sawtooth', hz, hz * 0.97, t + i * 0.3, 0.26, 0.24)); tone('sawtooth', 262, 208, t + 0.9, 0.75, 0.26); },
+    };
+    return (name) => { try { MAKE[name](ready()); } catch { /* no sound on this browser: the pads still work */ } };
+  })();
+  const CUE_BINDS = { cue: bind('Cue keys', 'ControlLeft MetaLeft KeyC', 'ControlLeft MetaLeft KeyC', { rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘C.' : null) }) };
+  function cueKit(d) {
+    const { stage } = d, $c = (s) => stage.querySelector(s);
+    const board = $c('.cu-board'), pads = $c('.cu-pads'), lcd = $c('.cu-lcd'), call = $c('.cu-call'), music = $c('[data-m="music"]');
+    if (!pads.children.length) pads.innerHTML = CUE_SOUNDS.map(([n, ms], i) => `<button type="button" tabindex="-1" data-i="${i}" style="--long:${ms}ms"><span>${n}</span></button>`).join('');
+    const k = { is: false, at: { x: 0, y: 0 } }, timers = new Map();
+    let calm = 0;
+    const idle = () => { lcd.textContent = 'Press 1 to 9'; };
+    const within = (el) => { let x = 0, y = 0; for (let e = el; e && e !== stage; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 }; };
+    const quiet = (b) => { clearTimeout(timers.get(b)); timers.delete(b); b.classList.remove('on'); if (!timers.size) idle(); };
+    const people = () => { const r = within($c('.cu-people')); return $c('.cu-call').offsetWidth < d.size().W * 0.6 ? { x: r.x, y: r.y - call.offsetHeight / 2 } : r; };
+    // Dots run from the pad to the call.
+    const send = (from) => {
+      if (reduce) return;
+      const to = people(), dx = to.x - from.x, dy = to.y - from.y;
+      for (let n = 0; n < 5; n++) {
+        const dot = document.createElement('span'); dot.className = 'cu-dot'; stage.append(dot);
+        dot.animate([{ transform: `translate(${from.x}px, ${from.y}px) scale(0.3)`, opacity: 0 }, { transform: `translate(${from.x + dx / 2}px, ${from.y + dy / 2 - 30}px)`, opacity: 1 }, { transform: `translate(${to.x}px, ${to.y}px) scale(0.5)`, opacity: 0 }], { duration: 640, delay: n * 100, easing: 'ease-in-out', fill: 'backwards' }).onfinish = () => dot.remove();
+      }
+    };
+    // The board opens around the pointer, and stays clear of the edges and (where there's room) of the call.
+    k.open = (x, y) => {
+      const { W, H } = d.size(), w = board.offsetWidth, h = board.offsetHeight, side = call.offsetWidth < W * 0.6;
+      k.at = { x: Math.round(Math.max(8, Math.min(x - w * 0.4, (side ? call.offsetLeft : W) - w - 10))), y: Math.round(Math.max(8, Math.min(y - h * 0.4, H - h - 12))) };
+      board.style.left = `${k.at.x}px`; board.style.top = `${k.at.y}px`;
+      idle(); board.classList.add('open'); k.is = true;
+    };
+    k.close = () => { board.classList.remove('open'); k.is = false; };
+    k.spot = (el) => { const p = within(el); return { x: p.x + 4, y: p.y + 5 }; };
+    k.pad = (i) => pads.children[i];
+    k.music = music;
+    k.play = (i, loud = false) => {
+      const b = k.pad(i), [name, ms] = CUE_SOUNDS[i];
+      if (timers.has(b)) quiet(b);
+      void b.offsetWidth; b.classList.add('on', 'down'); setTimeout(() => b.classList.remove('down'), 130);
+      lcd.textContent = `▶ ${name}`;
+      timers.set(b, setTimeout(() => quiet(b), ms));
+      if (loud) cuePlay(name);
+      send(within(b));
+      const run = d.run;
+      setTimeout(() => { if (d.run === run) stage.querySelectorAll('.cu-who').forEach((w) => w.classList.add('hears')); }, reduce ? 0 : 520);
+      clearTimeout(calm); calm = setTimeout(() => stage.querySelectorAll('.cu-who').forEach((w) => w.classList.remove('hears')), ms + 900);
+    };
+    k.share = (on = music.getAttribute('aria-pressed') !== 'true') => { music.setAttribute('aria-pressed', String(on)); call.classList.toggle('tune', on); if (on) send(within(music)); return on; };
+    k.reset = () => { k.close(); clearTimeout(calm); [...timers.keys()].forEach(quiet); idle(); k.share(false); stage.querySelectorAll('.cu-dot').forEach((x) => x.remove()); stage.querySelectorAll('.cu-who').forEach((w) => w.classList.remove('hears')); };
+    return k;
+  }
+  function cueScript(d) {
+    const { W, H } = d.size(), k = cueKit(d), total = 4;
+    k.reset(); d.keys(['cue']);
+    const at = { x: W * 0.3, y: H * (W < 480 ? 0.2 : 0.46) }, go = (el, ms) => { const p = k.spot(el); d.move(p.x, p.y, ms); };
+    const tap = () => { d.press(['cue'], true); d.later(220, () => d.press(['cue'], false)); };
+    d.start(W * 0.5, H * 0.9);
+    d.say(0, total, `Press ${d.combo('cue')} and your sounds open at your pointer.`);
+    d.later(200, () => d.move(at.x, at.y, 750));
+    d.later(1200, tap);
+    d.later(1320, () => k.open(at.x, at.y));
+    d.later(2300, () => go(k.pad(1), 480));
+    d.later(2900, () => { d.say(1, total, 'Click a pad. You hear it, and so does everyone in the call.'); k.play(1); });
+    d.later(5100, () => go(k.pad(5), 480));
+    d.later(5650, () => k.play(5));
+    d.later(7600, () => { d.say(2, total, 'Turn on an app, and they hear that too.'); go(k.music, 520); });
+    d.later(8300, () => { k.music.classList.add('down'); k.share(true); });
+    d.later(8430, () => k.music.classList.remove('down'));
+    d.later(11200, () => { d.say(3, total, `Press ${d.combo('cue')} again to put it away.`); d.move(W * 0.5, H * 0.9, 800); });
+    d.later(12300, tap);
+    d.later(12420, () => k.close());
+    d.later(14600, () => d.play());
+  }
+  // Your turn, with the sound on: every pad here plays.
+  function cueTry(d) {
+    const { stage, ptr } = d, k = cueKit(d);
+    k.reset(); d.keys(['cue']);
+    const guide = () => d.tell(k.is ? (touchOnly ? 'Tap a pad. This one makes noise.' : 'Click a pad, or press 1 to 9. These make noise.')
+      : touchOnly ? 'Tap the screen for the board.' : `Press ${d.combo('cue')}, or click the screen, for the board.`);
+    const open = () => { const { W, H } = d.size(); k.open(ptr.in ? ptr.x : W * 0.3, ptr.in ? ptr.y : H * 0.4); guide(); };
+    const close = () => { k.close(); guide(); };
+    stage.querySelector('.cu-board').addEventListener('click', (e) => {
+      const pad = e.target.closest('[data-i]'), m = e.target.closest('[data-m]');
+      if (pad) k.play(+pad.dataset.i, true);
+      else if (m === k.music) d.note(k.share() ? 'Now they hear your music as well.' : 'Your music is just yours again.');
+      else if (m) d.note(m.dataset.m === 'mic' ? 'Your voice goes to the call along with everything else.' : 'Each one has its own volume on the real board.', 2200);
+    }, { signal: d.signal });
+    return {
+      refresh: guide,
+      edge(id, down) { if (id === 'cue' && down) { if (k.is) close(); else open(); } },
+      key(e) { const n = /^Digit([1-9])$/.exec(e.code); if (!n || !k.is || e.ctrlKey || e.metaKey || e.altKey) return false; if (!e.repeat) k.play(n[1] - 1, true); return true; },
+      down(e) { if (e.button !== 0) return; if (!k.is) open(); else if (!e.target.closest('.cu-board')) close(); },
+      escape() { if (k.is) close(); },
+      end() { k.reset(); },
+    };
+  }
+
   const DEFS = {
     scrawl: { binds: SCRAWL_BINDS, ids: ['wheel', 'draw', 'esc'], watch: scrawlScript, try: scrawlTry },
     away: { binds: AWAY_BINDS, ids: ['away'], watch: awayScript, try: awayTry },
@@ -3805,6 +4024,7 @@
     mouse: { binds: POINTER_BINDS, ids: ['mouse'], watch: pointerScript, try: pointerTry },
     grab: { binds: GRAB_BINDS, ids: ['grab'], watch: grabScript, try: grabTry },
     pulse: { binds: PULSE_BINDS, ids: ['pulse'], watch: pulseScript, try: pulseTry },
+    cue: { binds: CUE_BINDS, ids: ['cue'], watch: cueScript, try: cueTry },
   };
   document.querySelectorAll('.demo').forEach((root) => {
     const demo = makeDemo(root, DEFS[root.dataset.demo]);
@@ -5319,7 +5539,9 @@
       list('mouse', 'Pointer', 'Change your pointer and mouse.', 'Press ⌃⌘M', 'Nothing', 'A picture for a pointer, with a different one for each job. It changes your mouse’s speed and scrolling too.', true),
       list('grab', 'Grab', 'Your latest files, on your pointer.', 'Press ⌃⌘G', 'Accessibility, and the folders it looks in', 'Pick from a wheel of your latest files, and carry them on your pointer to wherever they’re going.', true),
       list('pulse', 'Pulse', 'Clicks and keys, on repeat.', 'Press F6, or each profile’s own key', 'Accessibility', 'Profiles that click, press a key, scroll or type for you, each on a key of its own, as fast or as slow as you like.', true),
+      { ...list('cue', 'Cue', 'A soundboard for your calls.', 'Press ⌃⌘C', 'Microphone, and System Audio Recording to share an app', 'Click a pad and it plays in your headphones and into your call. A small mixer looks after your sounds, your voice and any app you share.', true), macOnly: true },
     ];
+    const has = (t) => !(t.macOnly && OS.win); // Cue isn't on Windows
     const glyph = (id) => document.querySelector(`.tool[data-theme="${id}"] .tool-head svg`).outerHTML;
     const groups = { out: board.querySelector('[data-group="out"]'), in: board.querySelector('[data-group="in"]') };
     let picked = TOOLS.find((t) => t.extra);
@@ -5342,8 +5564,9 @@
     function render() {
       const was = new Map(TOOLS.filter((t) => t.el.isConnected).map((t) => [t, t.el.getBoundingClientRect()]));
       const had = document.activeElement;
+      if (!has(picked)) picked = TOOLS.find((t) => t.extra);
       for (const g of ['out', 'in']) {
-        const want = TOOLS.filter((t) => (t.state === 'in') === (g === 'in')).map((t) => t.el);
+        const want = TOOLS.filter((t) => has(t) && (t.state === 'in') === (g === 'in')).map((t) => t.el);
         if (want.length !== groups[g].children.length || want.some((b, i) => groups[g].children[i] !== b)) groups[g].replaceChildren(...want);
       }
       if (had !== document.activeElement && board.contains(had)) had.focus({ preventScroll: true });
@@ -5488,6 +5711,25 @@
         if (performance.now() - t0 >= 3000) halt(true);
       }, 1000 / 12);
     });
+  })();
+
+  // Cue's speaker. Its pads really play, and the cones jump with them.
+  (function () {
+    const toy = document.querySelector('.toy-cue'); if (!toy) return;
+    const box = toy.querySelector('.cue-toy'), cap = toy.querySelector('.toy-cap');
+    const PADS = [['Horn', '<path d="M4 10v4h3l8 4V6l-8 4z"/><path d="M18.5 9.5a4 4 0 0 1 0 5"/>'], ['Drums', '<ellipse cx="12" cy="9" rx="8" ry="3.4"/><path d="M4 9v7c0 1.9 3.6 3.4 8 3.4s8-1.5 8-3.4V9"/>'], ['Level up', '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>']];
+    box.innerHTML = `<svg viewBox="0 0 180 204" aria-hidden="true"><rect y="8" width="180" height="196" rx="30" fill="#9C4F32"/><rect width="180" height="196" rx="30" fill="#CB7350"/>
+      <circle cx="90" cy="74" r="52" fill="#9C4F32"/><circle cx="90" cy="70" r="52" fill="#2A211D"/><g class="cone"><circle cx="90" cy="70" r="37" fill="#4A3A32"/><circle cx="90" cy="70" r="16" fill="#EBDDC5"/><path d="M80 64a12 12 0 0 1 9 -5.5" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" fill="none"/></g>
+      <g fill="#9C4F32"><circle cx="20" cy="20" r="4"/><circle cx="160" cy="20" r="4"/></g></svg>`
+      + PADS.map(([n, d], i) => `<button type="button" style="left:${14 + i * 53}px" aria-label="Play ${n}"><svg viewBox="0 0 24 24" fill="none" stroke="#2A211D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg></button>`).join('');
+    const cone = box.querySelector('.cone');
+    let back = 0;
+    box.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {
+      const [name] = PADS[i], ms = CUE_SOUNDS.find(([n]) => n === name)[1];
+      cuePlay(name); sayTo(cap, `▶ ${name}`);
+      if (!reduce) cone.animate([{ transform: 'none' }, { transform: 'scale(1.14)' }, { transform: 'scale(0.97)' }, { transform: 'none' }], { duration: 170, iterations: Math.round(ms / 170) });
+      clearTimeout(back); back = setTimeout(() => sayTo(cap, 'Now imagine it in a call'), ms + 300);
+    }));
   })();
 
 </script>

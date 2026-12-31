@@ -1026,6 +1026,26 @@
   .gr-zone { position: absolute; right: 7%; top: 30%; width: 34%; height: 38%; display: grid; place-items: center; border-radius: 12px; border: 2px dashed var(--edge); background: var(--card); color: var(--ink-2); font-size: 11px; font-weight: 800; transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
   .gr-zone.over { background: var(--accent-soft); border-color: var(--accent-lip); color: var(--accent-ink); }
   .gr-zone.got { border-style: solid; }
+  /* Cue's demo: the board, and a call with a friend who hears it. */
+  [data-theme="cue"] .stage { --stage-bg: linear-gradient(135deg, #D9D0C6, #E9E1D8 55%, #F0DACB); --win: #FFFFFF; --bar: #EFE9E1; --line: #DDD3C7; --dark: #2A211D; }
+  .cu-dboard { position: absolute; width: 164px; padding: 8px; border-radius: 16px; background: var(--paper); box-shadow: 0 4px 0 var(--edge), 0 12px 22px -8px rgba(42, 33, 29, 0.4); animation: dl-pop 420ms var(--bouncy); }
+  .cu-dboard > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px 5px; padding-bottom: 3px; }
+  .cu-dboard .lcd { display: block; height: 16px; margin-bottom: 7px; padding: 0 7px; border-radius: 6px; background: var(--ink); color: var(--peach); font-size: 9px; font-weight: 800; line-height: 16px; overflow: hidden; white-space: nowrap; }
+  .cu-dpad { position: relative; height: 27px; border-radius: 7px; overflow: hidden; background: var(--card); box-shadow: 0 3px 0 var(--card-lip); font-size: 9.5px; font-weight: 800; line-height: 27px; text-align: center; transition: transform 160ms var(--bouncy), box-shadow 160ms var(--bouncy), background 160ms ease; }
+  .cu-dpad::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: 0.6; transform: scaleX(0); transform-origin: 0 50%; }
+  .cu-dpad.on { background: var(--accent-soft); }
+  .cu-dpad.on::before { animation: cu-dfill 1700ms linear both; }
+  @keyframes cu-dfill { to { transform: scaleX(1); } }
+  .cu-dpad.down { transform: translateY(2px); box-shadow: 0 1px 0 var(--card-lip); }
+  .cu-dpad span { position: relative; }
+  .cu-dcall { position: absolute; width: 118px; height: 112px; padding-top: 12px; border-radius: 14px; background: var(--dark); color: #FFF; display: grid; justify-items: center; align-content: start; gap: 6px; font-size: 10.5px; font-weight: 700; box-shadow: 0 12px 22px -8px rgba(42, 33, 29, 0.5); }
+  .cu-dcall::before { content: "In a call"; opacity: 0.65; font-size: 9.5px; }
+  .cu-dcall i { width: 40px; height: 40px; border-radius: 50%; background: var(--peach); display: grid; place-items: center; }
+  .cu-dcall i svg { width: 24px; height: 24px; }
+  .cu-dcall .smile { transition: d 200ms ease; }
+  .cu-dcall.hears i { animation: cu-dring 560ms ease-out 3; }
+  @keyframes cu-dring { from { box-shadow: 0 0 0 0 rgba(203, 115, 80, 0.95); } to { box-shadow: 0 0 0 13px rgba(203, 115, 80, 0); } }
+  .cu-dnote { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); pointer-events: none; }
   /* Pulse's demo: a window with a button that counts its clicks, and the badge at the top while it runs. */
   [data-theme="pulse"] .stage { --stage-bg: linear-gradient(135deg, #EFD3C4, #F3E4D4 55%, #F6E7BE); --win: #FFFFFF; --bar: #F6ECE2; --line: #E8D2BD; --dark: #3A2E2A; }
   .pu-dwin { position: absolute; width: 40%; height: 62%; border-radius: 12px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip), 0 12px 24px -8px rgba(43, 36, 34, 0.35); display: grid; place-items: center; align-content: center; gap: 8px; }

@@ -6,6 +6,8 @@
 //   … test/app.js grab                         only Grab's wheel: its kinds and a file's details
 //   … test/app.js zips                         only a JFIF picture, and ZIPs with the zip bomb check
 //   … test/app.js jot                          only typing Jot's times
+//   … test/app.js cue                          only Cue's board and page, on a sound engine that makes no sound (Mac).
+//                                              PANE_CUE_NEW=1: as on a Mac that has never had it
 //   … test/app.js ways:jot,spin,wheels          only those, to run several at once (`wheels`: a wheel that stays, dots, the pages)
 // On Windows (GitHub's; .github/workflows/windows.yml) it's all real: windows show, and files are really saved.
 const electron = require('electron');
@@ -15,14 +17,14 @@ const os = require('os');
 const path = require('path');
 
 const WIN = process.platform === 'win32', tag = WIN ? 'win' : process.env.PANE_AS === 'win32' ? 'as-win' : 'mac';
-const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|zips|grab|jot|fail)/.test(a)) || '').split(':');
+const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|zips|grab|jot|cue|fail)/.test(a)) || '').split(':');
 const out = path.join(__dirname, 'out', part && part !== "looks" ? `${tag}-${part}${some ? `-${some.replace(/\W/g, "-")}` : ""}` : tag), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-app-'));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 Object.assign(process.env, { SCRAWL_TEST: '1', PANE_USER_DATA: path.join(dir, 'data'), PANE_NO_COUNT: '1' });
 fs.mkdirSync(process.env.PANE_USER_DATA);
 
-const wrong = [], said = new Set();
+const wrong = [], said = new Set(), asked = [];
 const bad = (s) => { if (!said.has(s)) { said.add(s); wrong.push(s); console.log(`FAIL  ${s}`); } };
 process.on('uncaughtException', (e) => { bad(`main: ${e.stack}`); if (!app.isReady()) process.exit(1); });
 process.on('unhandledRejection', (e) => bad(`main, a promise: ${e?.stack || e}`));
@@ -40,13 +42,20 @@ if (!WIN) {
   app.commandLine.appendSwitch('mute-audio');
   const cp = require('child_process'), { spawn, execFile } = cp, base = (c) => path.basename(String(c));
   const never = (c, args) => ['pane-pointer', 'pane-pulse', 'afplay', 'osascript'].includes(base(c)) || (base(c) === 'pane-grab' && args?.[0] === 'carry');
-  cp.spawn = (c, args, ...rest) => (never(c, args) ? spawn('/bin/sh', ['-c', 'cat > /dev/null'], ...rest) : spawn(c, args, ...rest));
+  // Cue's sound engine opens the microphone and the call's cable: test/cue-engine.js answers for it.
+  const cue = (c) => base(c) === 'pane-cue';
+  cp.spawn = (c, args, ...rest) => (cue(c) ? spawn(process.execPath, [path.join(__dirname, 'cue-engine.js')], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }) : never(c, args) ? spawn('/bin/sh', ['-c', 'cat > /dev/null'], ...rest) : spawn(c, args, ...rest));
   cp.execFile = (c, args, ...rest) => (never(c, args) ? execFile('/usr/bin/false', [], ...rest) : execFile(c, args, ...rest));
   for (const f of ['show', 'showInactive', 'focus', 'moveTop', 'maximize', 'restore', 'setFullScreen', 'setSimpleFullScreen']) BrowserWindow.prototype[f] = () => {};
   app.focus = () => {};
   app.dock.hide();
   globalShortcut.register = () => true;
   systemPreferences.isTrustedAccessibilityClient = () => true;
+  // Nothing asks this Mac's owner for permission, opens System Settings or a website, or goes in their Trash.
+  asked.length = 0;
+  systemPreferences.askForMediaAccess = async (what) => { asked.push(what); process.env.PANE_CUE_MIC = 'granted'; return true; };
+  electron.shell.openExternal = async (url) => { asked.push(url); };
+  electron.shell.trashItem = async (f) => { fs.mkdirSync(path.join(dir, 'trash'), { recursive: true }); fs.renameSync(f, path.join(dir, 'trash', `${Date.now()} ${path.basename(f)}`)); };
   const { uIOhook } = require('uiohook-napi');
   uIOhook.start = () => {};
   class Tray { setToolTip() {} on() {} getBounds() { return { x: 0, y: 0, width: 0, height: 0 }; } destroy() {} }
@@ -223,6 +232,7 @@ async function look() {
   if (part === 'grab') { await grabWheel(T, at, set); return; }
   if (part === 'zips') { await picturesAndZips(T, at); return; }
   if (part === 'squeeze') { await squeeze(T, at); return; }
+  if (part === 'cue') { await cueBoard(T, at, set); return; }
   if (part !== 'looks') await ways(T, set);
   if (part === 'ways') return;
   for (const id of await js(set, '[...document.querySelectorAll("[data-tool]")].map((x) => x.dataset.tool)').then((l) => [...new Set(['more', ...T.tools.list().map((t) => t.id), ...l])])) {
@@ -248,6 +258,7 @@ async function look() {
   await squeeze(T, at);
   await grabWheel(T, at, set);
   await jotTimes(T);
+  await cueBoard(T, at, set);
   const W = global.__scrawlTest.winUI;
   if (W) {
     await step('tray menu', async () => { W.test.openPop(); const p = await until(() => W.test.pop()?.open && W.test.pop(), 'the menu'); await shot(p.win, 'tray', 700); W.test.closePop(); });
@@ -311,6 +322,112 @@ async function jotTimes(T) {
     const d = new Date(n.due), t = new Date(Date.now() + 86400000);
     must(d.getDate() === t.getDate() && d.getHours() === 23 && d.getMinutes() === 59, d.toString());
     return d.toString().slice(0, 21);
+  });
+}
+
+// Cue's board and page, on sounds of its own and the stand-in engine: pads, keys, the display, the mixer, Undo.
+async function cueBoard(T, at, set) {
+  const ipc = electron.ipcMain, js = (w, code) => w.webContents.executeJavaScript(code, true);
+  if (!T.tools.live.has('cue')) return;
+  const find = () => BrowserWindow.getAllWindows().find((w) => /cue.*board\.html/.test(w.webContents.getURL()));
+  const open = async () => {
+    ipc.emit('cue:try', { sender: set.webContents });
+    const w = await until(find, 'the board');
+    await until(() => js(w, "typeof V !== 'undefined' && !!V?.up && strips.size > 2"), 'what it shows');
+    await wait(600);
+    return w;
+  };
+  const view = (w) => js(w, 'V');
+  const middle = (w, code) => js(w, `(() => { const b = (${code}).getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()`);
+  const press = async (w, p) => { for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) w.webContents.sendInputEvent({ type, ...p, button: 'left', clickCount: 1 }); await wait(160); };
+  const type = async (w, keyCode) => { for (const t of ['keyDown', 'keyUp']) w.webContents.sendInputEvent({ type: t, keyCode }); await wait(160); };
+  const fits = (w) => js(w, "(() => { const c = document.getElementById('card').getBoundingClientRect(); return [...document.querySelectorAll('#card > *:not(#toast):not(#drop)')].every((x) => { const b = x.getBoundingClientRect(); return b.left >= c.left && b.right <= c.right + 0.5 && b.bottom <= c.bottom; }); })()");
+  const names = ['Airhorn', 'Sad trombone', 'Drum roll, please', 'Bruh', 'A very long name that needs more than the two lines it gets on a pad, by far', 'Applause', 'Crickets', 'Level up', 'Vine boom', 'Dial-up modem', 'Rimshot'];
+  fs.mkdirSync(at('sounds'), { recursive: true });
+  // Half a second of nothing, as a WAV.
+  const wav = Buffer.alloc(44 + 8000); wav.write('RIFF', 0); wav.writeUInt32LE(8036, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
+  for (const n of names) fs.writeFileSync(path.join(at('sounds'), `${n}.wav`), wav);
+  let w;
+  await step('cue: the board, empty', async () => { w = await open(); await shot(w, 'cue-empty', 300); must(await fits(w), 'it doesn’t fit'); });
+  await step('cue: adding sounds', async () => {
+    ipc.emit('cue:add', { sender: w.webContents }, [...names.map((n) => path.join(at('sounds'), `${n}.wav`)), at('note.txt')]);
+    await until(async () => (await view(w)).sounds.length === names.length, 'them');
+    must((await js(w, "document.querySelector('#toast span').textContent")).startsWith('Added 11 sounds. 1 file'), await js(w, "document.querySelector('#toast span').textContent"));
+    await shot(w, 'cue-added', 500);
+    await js(w, "document.getElementById('toast').classList.remove('show')");
+    await shot(w, 'cue-board', 600);
+    must(await fits(w), 'it doesn’t fit');
+  });
+  await step('cue: pads and keys play', async () => {
+    await press(w, await middle(w, "document.querySelectorAll('.pad')[1]"));
+    must((await view(w)).playing.length === 1, 'the pad didn’t play');
+    await type(w, '5'); await type(w, '5'); await wait(500);
+    const v = await view(w);
+    must(v.playing.length === 3 && v.playing[2].id === v.sounds[4].id, `${v.playing.length} playing`);
+    must((await js(w, "document.querySelectorAll('.pad.playing').length")) === 2, 'the pads aren’t lit');
+    await shot(w, 'cue-playing', 350);
+    await press(w, await middle(w, "document.getElementById('more')")); await shot(w, 'cue-others', 350);
+    await type(w, 'Escape'); must(!!find() && !(await js(w, '!!pop')), 'Esc should only close the list');
+    await press(w, await middle(w, "document.getElementById('pause')")); must((await view(w)).playing.at(-1).paused, 'it didn’t pause');
+    const at0 = await js(w, "at[V.playing.at(-1).v]"); await wait(300); must((await js(w, "at[V.playing.at(-1).v]")) === at0, 'it went on');
+    const seek = await js(w, "(() => { const b = document.getElementById('seek').getBoundingClientRect(); return { x: Math.round(b.left + b.width * 0.5), y: Math.round(b.top + 7) }; })()");
+    await press(w, seek); const p = (await view(w)).playing.at(-1); must(Math.abs(p.at / p.length - 0.5) < 0.05, `went to ${p.at} of ${p.length}`);
+    await press(w, await middle(w, "document.getElementById('stop')")); must((await view(w)).playing.every((x) => x.v !== p.v), 'it didn’t stop');
+    ipc.emit('cue:stop', { sender: w.webContents }, null); await until(async () => !(await view(w)).playing.length, 'quiet');
+  });
+  await step('cue: the mixer', async () => {
+    const f = "strips.get('call').fader";
+    await js(w, `${f}.focus()`); await type(w, 'Down'); await type(w, 'Down'); await wait(400);
+    must(Math.abs(T.settings().cue.call - 0.8) < 0.001, `call is ${T.settings().cue.call}`);
+    const b = await js(w, `(() => { const b = ${f}.getBoundingClientRect(); return { x: Math.round(b.x + 15), y: Math.round(b.y + 14) }; })()`);
+    await press(w, b); await wait(500); must(T.settings().cue.call > 1.7, `a press near the top gave ${T.settings().cue.call}`);
+    if (process.env.PANE_CUE_NEW) { // the first press asks; the engine starts again to see the answer
+      await shot(w, 'cue-new', 200);
+      await press(w, await middle(w, "strips.get('mic').box.querySelector('.cut')")); must(asked.join() === 'microphone', `asked for ${asked}`);
+      await until(async () => (await view(w)).mic.access === 'granted', 'the microphone', 4000); await wait(200);
+    }
+    await press(w, await middle(w, "strips.get('mic').box.querySelector('.cut')")); await wait(400); must(T.settings().cue.micOn === false, 'the microphone stayed on'); await shot(w, 'cue-muted', 300);
+    await press(w, await middle(w, "strips.get('mic').box.querySelector('.cut')"));
+    await press(w, await middle(w, "document.querySelector('.plus button')")); await shot(w, 'cue-apps', 450);
+    await press(w, await middle(w, "pop.box.querySelectorAll('.list .item')[1]")); await wait(400); must(T.settings().cue.appsOn.join() === 'com.spotify.client', T.settings().cue.appsOn.join());
+    await press(w, await middle(w, "pop.box.querySelectorAll('.list .item')[2]")); await wait(400); await shot(w, 'cue-apps-on', 300);
+    await press(w, await middle(w, "document.getElementById('hint')")); must(!(await js(w, '!!pop')), 'a click away left the list open');
+    await press(w, await middle(w, "strips.get('headphones').box.querySelector('.pick')")); await shot(w, 'cue-outputs', 400);
+    await press(w, await middle(w, "pop.box.querySelectorAll('.item')[2]")); await wait(400); must(T.settings().cue.output === 'speakers', `${T.settings().cue.output}`);
+    must(await fits(w), 'it doesn’t fit'); await shot(w, 'cue-mixer', 900);
+  });
+  await step('cue: rename, remove, undo', async () => {
+    await js(w, "padMenu(V.sounds[0].id, pads.get(V.sounds[0].id))"); await shot(w, 'cue-menu', 400);
+    await press(w, await middle(w, "pop.box.querySelectorAll('.item')[0]")); await js(w, "document.querySelector('.pad input').value = 'Horn'"); await type(w, 'Return');
+    must((await view(w)).sounds[0].name === 'Horn', (await view(w)).sounds[0].name);
+    ipc.emit('cue:remove', { sender: w.webContents }, (await view(w)).sounds[0].id); await until(async () => (await view(w)).sounds.length === 10, 'it to go'); await shot(w, 'cue-undo', 400);
+    await press(w, await middle(w, "document.querySelector('#toast button')")); await until(async () => (await view(w)).sounds[0].name === 'Horn', 'it to come back');
+  });
+  await step('cue: Esc closes it, and so does its shortcut', async () => {
+    await type(w, 'Escape'); await until(() => !find(), 'it to go');
+    w = await open(); pressed.get(T.settings().cue.keys.accelerator)(); await until(() => !find(), 'it to go');
+  });
+  await step('cue: its page', async () => {
+    await js(set, "showPage('cue', false)"); await shot(set, 'cue-page', 900);
+    const tall = [await js(set, 'document.scrollingElement.scrollHeight')];
+    for (const t of ['call', 'more']) { await js(set, `document.querySelector('#cuTabs [data-tab=${t}]').click()`); await shot(set, `cue-page-${t}`, 600); tall.push(await js(set, 'document.scrollingElement.scrollHeight')); must(await js(set, "(() => { const r = document.querySelector('#cuRoom > :not([hidden])'); return r.scrollHeight <= r.clientHeight + 1; })()"), `${t} doesn’t fit its card`); }
+    must(new Set(tall).size === 1, `its height changes: ${tall}`);
+    await js(set, "document.querySelector('.cu-pick[data-which=microphone]').click()"); await shot(set, 'cue-page-menu', 400);
+    await js(set, "document.querySelector('.cu-menu button:last-child').click()"); await wait(500); must(T.settings().cue.microphone === 'usb', `${T.settings().cue.microphone}`);
+    await js(set, "document.getElementById('cuTest').click()"); await shot(set, 'cue-page-test', 500); await js(set, "document.getElementById('cuTest').click()");
+    // Its keys are saved from here with everything else: that mustn't undo what the board changed.
+    await js(set, "document.querySelector('#cueMode [data-mode=double]').click()"); await until(() => T.settings().cue.mode === 'double', 'its double-tap'); must(T.settings().cue.output === 'speakers' && T.settings().cue.microphone === 'usb', 'saving its keys undid a choice'); await shot(set, 'cue-page-double', 500);
+    await js(set, "document.querySelector('#cueMode [data-mode=shortcut]').click()"); await wait(200);
+    return `${tall[0]} px`;
+  });
+  await step('cue: Show me how', async () => {
+    await js(set, "document.getElementById('cueDemo').click()");
+    for (const [ms, n] of [[2100, 1], [1700, 2], [4300, 3]]) await shot(set, `cue-demo-${n}`, ms);
+    await js(set, 'closeDemo()');
+  });
+  await step('cue: turned off, its engine goes', async () => {
+    await js(set, "document.getElementById('cuePower').click()"); await until(() => T.settings().cue.enabled === false, 'it off'); await shot(set, 'cue-page-off', 500);
+    await js(set, "document.getElementById('cuePower').click()"); await until(() => T.settings().cue.enabled !== false, 'it on');
   });
 }
 

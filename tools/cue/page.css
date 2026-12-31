@@ -1,0 +1,102 @@
+/* The Cue page of the settings window. */
+[data-theme="cue"] .tips .ic { color: var(--accent-ink); }
+[data-theme="cue"] .brand .mark svg circle { transform-box: fill-box; transform-origin: 50% 50%; }
+[data-theme="cue"] .brand:hover .mark svg circle { animation: cu-thump 460ms var(--bouncy) 2; }
+@keyframes cu-thump { 30% { transform: scale(1.16); } }
+
+.cu-head { display: flex; align-items: center; gap: 12px; }
+.cu-head .pill { margin: 0 0 4px; flex: none; }
+.cu-lamp { display: flex; align-items: center; gap: 11px; min-width: 0; margin: -3px auto -3px -6px; padding: 4px 12px 4px 6px; border-radius: 14px; text-align: left; transition: background 160ms ease; -webkit-app-region: no-drag; }
+.cu-lamp:hover { background: var(--well); }
+.cu-lamp span { min-width: 0; }
+.cu-lamp > i { flex: none; width: 13px; height: 13px; border-radius: 50%; background: var(--edge); box-shadow: 0 2px 0 rgba(42, 33, 29, 0.2); transition: background 300ms ease; }
+.cu-lamp[data-state="connected"] > i { background: #3DAA6F; }
+.cu-lamp[data-state="wrong"] > i, .cu-lamp[data-state="none"] > i { background: var(--accent); }
+.cu-lamp b { display: block; font-size: 16px; font-weight: 700; line-height: 1.25; }
+.cu-lamp small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.cu-tabs { margin-top: 14px; }
+.cu-tabs button { flex: 1; }
+
+/* One height for all three, scrolling inside: nothing you do here changes the window's size. */
+.cu-room { position: relative; height: 412px; margin-top: 10px; }
+.cu-room > div { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.cu-room > div[hidden] { display: none; }
+.cu-room > [data-tab="call"] { overflow-y: auto; scrollbar-width: none; }
+.cu-room > .come { animation: cu-come 320ms var(--smooth); }
+@keyframes cu-come { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- sounds ---------- */
+.cu-bar { display: flex; align-items: center; justify-content: space-between; min-height: 38px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.cu-bar .pill { margin: 0 0 4px; }
+.cu-list { flex: 1; min-height: 0; margin: 4px -8px 0; padding: 0 8px 8px; display: grid; align-content: start; gap: 5px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-app-region: no-drag; }
+.cu-list::-webkit-scrollbar { display: none; }
+.cu-list.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.cu-row { display: grid; grid-template-columns: 30px 1fr auto 26px; gap: 10px; align-items: center; height: 42px; padding: 0 8px 0 6px; border-radius: 14px; background: var(--well); transition: background 180ms ease, opacity 150ms ease, transform 180ms ease; }
+.cu-row.on { background: var(--accent-soft); }
+.cu-row.gone { opacity: 0; transform: translateX(14px); }
+.cu-row .key { width: 30px; height: 28px; margin-bottom: 3px; border-radius: 9px; display: grid; place-items: center; background: var(--card); box-shadow: 0 3px 0 var(--card-lip); font-size: 12px; font-weight: 800; transition: transform 200ms var(--bouncy), box-shadow 200ms var(--bouncy), background 160ms ease; }
+.cu-row .key svg { width: 11px; height: 11px; fill: currentColor; grid-area: 1 / 1; opacity: 0; transition: opacity 120ms ease; }
+.cu-row .key span { grid-area: 1 / 1; transition: opacity 120ms ease; }
+.cu-row .key:hover svg, .cu-row.on .key svg, .cu-row .key.bare svg { opacity: 1; }
+.cu-row .key:hover span, .cu-row.on .key span { opacity: 0; }
+.cu-row .key:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--card-lip); }
+.cu-row.on .key { background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); }
+.cu-row input { width: 100%; min-width: 0; height: 30px; padding: 0 8px; margin-left: -8px; border: 0; outline: none; border-radius: 9px; background: transparent; font: inherit; font-size: 13px; font-weight: 700; color: inherit; text-overflow: ellipsis; user-select: text; transition: background 150ms ease; }
+.cu-row input:hover { background: var(--card); }
+.cu-row input:focus { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }
+.cu-row small { font-size: 11.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cu-row.lost small { color: var(--accent-ink); }
+.cu-row .bin { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; color: var(--ink-2); opacity: 0.55; transition: opacity 140ms ease, background 140ms ease, color 140ms ease; }
+.cu-row .bin:hover { opacity: 1; background: var(--card); color: var(--accent-ink); }
+.cu-none { height: 100%; min-height: 250px; border-radius: 20px; background: var(--well); display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; }
+.cu-none b { font-size: 15px; font-weight: 800; }
+.cu-none p { margin: 0; max-width: 250px; font-size: 12px; font-weight: 500; line-height: 1.45; color: var(--ink-2); }
+.cu-bring { flex: none; align-self: center; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--accent-ink); }
+.cu-bring[hidden] { display: none; }
+.cu-bring:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- calls: what to do, in order, ticked off as it's done ---------- */
+.cu-steps { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 13px; counter-reset: s; }
+.cu-steps li { position: relative; padding-left: 40px; min-height: 28px; counter-increment: s; }
+.cu-steps li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 24px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: var(--well); box-shadow: 0 3px 0 var(--card-lip); transition: background 240ms ease, box-shadow 240ms ease; }
+.cu-steps li.next::before { background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); }
+.cu-steps li.done::before { content: "✓"; background: var(--peach); box-shadow: 0 3px 0 var(--peach-lip); }
+.cu-steps h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.cu-steps p { margin: 1px 0 0; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--ink-2); }
+.cu-steps .cu-bad { color: var(--accent-ink); font-weight: 600; }
+.cu-do { display: flex; align-items: center; gap: 12px; }
+.cu-do:not(:has(> :not([hidden]))) { display: none; }
+.cu-do .pill { margin: 7px 0 4px; }
+.cu-do [hidden] { display: none; }
+.cu-quiet { margin-top: 3px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.cu-quiet:hover { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- options ---------- */
+.cu-rows { gap: 12px; margin-top: 8px; }
+.cu-rows .row p { line-height: 1.35; }
+.cu-pick { display: flex; align-items: center; gap: 8px; max-width: 190px; height: 30px; padding: 0 11px; border-radius: 12px; background: var(--well); font-size: 12.5px; font-weight: 700; transition: background 150ms ease, transform 220ms var(--bouncy); -webkit-app-region: no-drag; }
+.cu-pick:hover { background: var(--paper); }
+.cu-pick:active { transform: scale(0.96); }
+.cu-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-pick::after { content: ""; flex: none; width: 5px; height: 5px; margin: -3px 1px 0; border: solid var(--ink-2); border-width: 0 1.8px 1.8px 0; rotate: 45deg; transition: rotate 260ms var(--bouncy); }
+.cu-pick[aria-expanded="true"]::after { rotate: 225deg; margin-top: 3px; }
+.cu-menu { position: absolute; z-index: 4; right: 0; width: 240px; max-height: 236px; overflow-y: auto; scrollbar-width: none; padding: 6px; border-radius: 17px; background: var(--card); box-shadow: 0 4px 0 var(--card-lip), 0 10px 26px rgba(42, 33, 29, 0.28); transform-origin: 80% 0; animation: cu-open 260ms var(--bouncy); -webkit-app-region: no-drag; }
+@keyframes cu-open { from { opacity: 0; transform: scale(0.85); } }
+.cu-menu.out { opacity: 0; transform: scale(0.94); transition: opacity 110ms ease, transform 130ms ease-in; pointer-events: none; }
+.cu-menu button { display: block; width: 100%; padding: 7px 10px; border-radius: 11px; font-size: 12.5px; font-weight: 700; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-menu button:hover, .cu-menu button:focus-visible { background: var(--well); box-shadow: none; }
+.cu-menu button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.cu-test { display: flex; align-items: center; gap: 12px; }
+.cu-test .pill { margin: 0 0 4px; }
+.cu-meter { position: relative; width: 78px; height: 8px; border-radius: 4px; background: var(--well); overflow: hidden; }
+.cu-meter i { position: absolute; inset: 0; border-radius: 4px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--level, 0)); transition: transform 90ms linear; }
+
+.cu-toast { position: absolute; left: 50%; bottom: 16px; z-index: 5; width: max-content; max-width: 400px; display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 16px; background: var(--ink); color: var(--card); font-size: 12.5px; font-weight: 700; line-height: 1.35; translate: -50% 0; opacity: 0; transform: translateY(10px) scale(0.94); transition: opacity 160ms ease, transform 320ms var(--bouncy); pointer-events: none; }
+.cu-toast.show { opacity: 1; transform: none; pointer-events: auto; }
+.cu-toast button { flex: none; font-weight: 800; color: var(--peach); }
+.cu-toast button[hidden] { display: none; }
+.cu-drop { position: absolute; inset: 10px; z-index: 6; border-radius: 22px; display: grid; place-items: center; font-size: 20px; font-weight: 800; background: color-mix(in srgb, var(--accent) 88%, transparent); opacity: 0; transform: scale(0.97); transition: opacity 140ms ease, transform 300ms var(--bouncy); pointer-events: none; }
+.dropping > .cu-drop { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="cue"] .brand:hover .mark svg circle, .cu-room > .come, .cu-menu { animation: none; }
+}

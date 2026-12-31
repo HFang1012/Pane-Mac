@@ -201,6 +201,24 @@ html[data-os="win"] ::-webkit-scrollbar-thumb:active { background-color: color-m
   --peach-lip: #D39B1E;
 }
 
+/* Cue's theme: a hardware sampler. Putty paper, espresso ink, clay rubber pads with bone. */
+[data-theme="cue"] {
+  --paper: #E8E2DB;
+  --paper-deep: #D9D0C6;
+  --card: #FBF9F6;
+  --card-lip: #DDD4CA;
+  --well: #F1ECE6;
+  --edge: #CEC3B7;
+  --ink: #2A211D;
+  --ink-2: #6F635B;
+  --accent: #CB7350;    /* clay */
+  --accent-lip: #9C4F32;
+  --accent-soft: #F6DFD4;
+  --accent-ink: #94442A;
+  --peach: #EBDDC5;     /* bone */
+  --peach-lip: #C6B08C;
+}
+
 /* More's theme: a workshop. Concrete-grey paper, gunmetal ink, tool-handle orange, and the board's enamel blue. */
 [data-theme="more"] {
   --paper: #E7E5E0;

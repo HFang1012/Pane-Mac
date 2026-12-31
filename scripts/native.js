@@ -2,7 +2,9 @@
 //   native/pane-files    Tweak's (and Plugin's), from native/pane-files.swift
 //   native/pane-pointer  Pointer's, from native/pane-pointer.m
 //   native/pane-grab     Grab's, from native/pane-grab.m
-//   native/pane-pulse     Pulse's, from native/pane-pulse.m
+//   native/pane-pulse    Pulse's, from native/pane-pulse.m
+//   native/pane-cue      Cue's sound engine, from native/cue/*.swift
+//   native/PaneCable.driver  the virtual audio cable Cue can install, from native/cable/
 //
 //   node scripts/native.js          builds the ones whose source is newer than the binary
 //   node scripts/native.js --force  always builds
@@ -25,6 +27,25 @@ const MAC = {
   'pane-pointer': { src: at('pane-pointer.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'IOKit', src, '-o', out]] },
   'pane-grab': { src: at('pane-grab.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'ImageIO', '-framework', 'UniformTypeIdentifiers', src, '-o', out]] },
   'pane-pulse': { src: at('pane-pulse.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'Carbon', src, '-o', out]] },
+  'pane-cue': {
+    src: fs.readdirSync(at('cue')).filter((f) => f.endsWith('.swift')).map((f) => at(`cue/${f}`)),
+    make: (src, out) => ['swiftc', ['-O', '-wmo', '-suppress-warnings', '-target', `${ARCH}-apple-macosx${OLDEST}`, ...src, '-o', out]],
+  },
+  // A folder, not a program: macOS's audio service loads it. For both chips, since macOS may run a driver as either.
+  'PaneCable.driver': {
+    src: [at('cable/PaneCable.c'), at('cable/Info.plist'), path.join(root, 'assets', 'icon.icns')],
+    is: 'Contents/MacOS/PaneCable',
+    make([c, plist, icon], out) {
+      const inside = (f) => path.join(out, 'Contents', f);
+      fs.rmSync(out, { recursive: true, force: true });
+      for (const d of ['MacOS', 'Resources']) fs.mkdirSync(inside(d), { recursive: true });
+      fs.copyFileSync(plist, inside('Info.plist'));
+      fs.copyFileSync(icon, inside('Resources/icon.icns'));
+      execFileSync('clang', ['-bundle', '-O2', '-w', '-fvisibility=hidden', '-arch', 'arm64', '-arch', 'x86_64', `-mmacosx-version-min=${OLDEST}`,
+        '-framework', 'CoreAudio', '-framework', 'CoreFoundation', c, '-o', inside('MacOS/PaneCable')], { stdio: 'inherit' });
+      return ['codesign', ['--force', '--sign', '-', out]];
+    },
+  },
 };
 
 // ---------- Windows ----------
@@ -65,14 +86,14 @@ const HELPERS = process.platform === 'win32' ? WIN : MAC;
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
 function buildOne(name, { force = false, quiet = false } = {}) {
-  const { src, also, make } = HELPERS[name], out = at(name + EXE);
-  const from = EXE ? [src, at('win/Common.cs'), ...(also ? [also] : [])] : [src];
-  const fresh = fs.existsSync(out) && from.every((f) => fs.statSync(out).mtimeMs >= fs.statSync(f).mtimeMs);
+  const { src, also, make, is = '' } = HELPERS[name], out = at(name + EXE), made = path.join(out, is);
+  const from = EXE ? [src, at('win/Common.cs'), ...(also ? [also] : [])] : [].concat(src);
+  const fresh = fs.existsSync(made) && from.every((f) => fs.statSync(made).mtimeMs >= fs.statSync(f).mtimeMs);
   if (fresh && !force) return out;
   // Built beside its place and moved in, so a helper that's running isn't written over.
   const tmp = EXE ? at(`${name}.new.exe`) : `${out}.new`;
   execFileSync(...make(src, tmp), { stdio: quiet ? 'ignore' : 'inherit' });
-  if (EXE) fs.rmSync(out, { force: true });
+  if (EXE || is) fs.rmSync(out, { recursive: true, force: true });
   fs.renameSync(tmp, out);
   if (!quiet) console.log(`Built ${path.relative(root, out)}`);
   return out;

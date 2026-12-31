@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en" data-theme="cue">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>Cue</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: clip; background: transparent; }
+  body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  button:focus, input:focus { outline: none; }
+  button:focus-visible { box-shadow: 0 0 0 3px var(--accent); }
+  [hidden] { display: none !important; }
+  svg.i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The case: putty plastic over its darker edge. It grows out of the pointer. */
+  #card {
+    position: absolute; left: 14px; top: 10px; width: 408px; height: 566px; padding: 12px 14px 12px; border-radius: 28px; display: flex; flex-direction: column;
+    background: var(--paper); box-shadow: 0 6px 0 var(--edge), 0 14px 22px -8px rgba(42, 33, 29, 0.35);
+    animation: up 420ms var(--bouncy) both; transform-origin: 50% 40%;
+  }
+  @keyframes up { from { opacity: 0; transform: scale(0.82); } 40% { opacity: 1; } }
+  body.leaving #card { animation: none; opacity: 0; transform: scale(0.92) translateY(6px); transition: opacity 150ms ease, transform 190ms ease-in; }
+
+  /* ---------- the top: is a call listening? ---------- */
+  header { display: flex; align-items: center; gap: 4px; height: 36px; -webkit-app-region: drag; }
+  header button { -webkit-app-region: no-drag; }
+  #call { display: flex; align-items: center; gap: 10px; min-width: 0; margin-right: auto; padding: 3px 10px 3px 4px; border-radius: 12px; text-align: left; transition: background 160ms ease; }
+  #call:hover { background: var(--paper-deep); }
+  #call .lamp { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--edge); box-shadow: 0 2px 0 rgba(42, 33, 29, 0.22); transition: background 300ms ease; }
+  #call[data-state="connected"] .lamp { background: #3DAA6F; }
+  #call[data-state="wrong"] .lamp, #call[data-state="none"] .lamp { background: var(--accent); }
+  #call b { display: block; font-size: 13px; font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #call small { display: block; font-size: 11px; font-weight: 600; line-height: 1.25; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #call span { min-width: 0; }
+  .tool { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 11px; color: var(--ink-2); transition: background 150ms ease, color 150ms ease, transform 240ms var(--bouncy); }
+  .tool:hover { background: var(--paper-deep); color: var(--ink); }
+  .tool:active { transform: scale(0.86); }
+  .tool[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
+  #pin svg { transition: rotate 320ms var(--bouncy); }
+  #pin[aria-pressed="false"] svg { rotate: 35deg; }
+
+  /* ---------- the display ---------- */
+  #lcd {
+    position: relative; flex: none; height: 54px; margin-top: 9px; padding: 0 9px; border-radius: 15px; display: grid; align-items: center; color: var(--peach);
+    background: var(--ink); box-shadow: inset 0 4px 0 #130E0B;
+  }
+  #lcd > div { grid-area: 1 / 1; transition: opacity 200ms ease, transform 320ms var(--smooth); }
+  #lcd .idle { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 1px 0 6px; font-size: 12.5px; font-weight: 700; line-height: 1.3; }
+  #lcd .now { display: grid; grid-template-columns: 30px 1fr auto 30px; gap: 10px; align-items: center; padding-top: 3px; opacity: 0; transform: translateY(8px); pointer-events: none; }
+  #lcd.on .idle { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+  #lcd.on .now { opacity: 1; transform: none; pointer-events: auto; }
+  .round { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(235, 221, 197, 0.14); transition: background 150ms ease, transform 240ms var(--bouncy); }
+  .round:hover { background: rgba(235, 221, 197, 0.26); }
+  .round:active { transform: scale(0.86); }
+  .round svg { width: 12px; height: 12px; fill: currentColor; }
+  #lcd .mid { min-width: 0; }
+  #lcd .title { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 800; }
+  #lcd .title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #more { flex: none; padding: 0 7px; border-radius: 8px; font-size: 11px; font-weight: 800; line-height: 17px; background: var(--accent); color: var(--ink); }
+  #seek { position: relative; height: 14px; margin: 1px 0 -3px; cursor: pointer; touch-action: none; }
+  #seek::before, #seek i { content: ""; position: absolute; left: 0; top: 5px; height: 4px; border-radius: 2px; }
+  #seek::before { right: 0; background: rgba(235, 221, 197, 0.2); }
+  #seek i { width: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--at, 0)); border-radius: 0; }
+  #seek { border-radius: 2px; }
+  #time { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0.75; }
+  .pillet { flex: none; height: 28px; padding: 0 12px; border-radius: 10px; font-size: 12px; font-weight: 800; background: var(--accent); color: var(--ink); box-shadow: 0 3px 0 var(--accent-lip); margin-bottom: 3px; transition: transform 200ms var(--bouncy), box-shadow 200ms var(--bouncy); }
+  .pillet:hover { transform: translateY(-1px); box-shadow: 0 4px 0 var(--accent-lip); }
+  .pillet:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--accent-lip); }
+
+  /* ---------- the pads: soft rubber, lit from under while they play ---------- */
+  #pads { position: relative; flex: 1; min-height: 0; margin: 10px -8px 0; padding: 0 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  #pads::-webkit-scrollbar { display: none; }
+  #pads.more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px 9px; padding-bottom: 9px; }
+  .pad {
+    position: relative; height: 65px; border-radius: 15px; text-align: left; background: var(--card); box-shadow: 0 5px 0 var(--card-lip); overflow: visible;
+    transition: transform 240ms var(--bouncy), box-shadow 240ms var(--bouncy), background 160ms ease; animation: padin 420ms var(--bouncy) backwards; animation-delay: calc(var(--k) * 22ms + 60ms);
+  }
+  @keyframes padin { from { opacity: 0; transform: translateY(8px) scale(0.86); } }
+  .pad:hover { background: #FFFFFF; }
+  .pad.down { transform: translateY(4px); box-shadow: 0 1px 0 var(--card-lip); transition-duration: 60ms; }
+  .pad.playing { background: var(--accent-soft); box-shadow: 0 5px 0 var(--accent); }
+  .pad.playing.down { box-shadow: 0 1px 0 var(--accent); }
+  .pad .fill { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+  .pad .fill i { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--at, 0)); opacity: 0; transition: opacity 260ms ease; }
+  .pad.playing .fill i { opacity: 0.62; }
+  .pad.gone { transform: scale(0.7); opacity: 0; transition: transform 170ms ease-in, opacity 150ms ease; }
+  .pad .hit { position: absolute; inset: 0; border-radius: inherit; }
+  .pad .top { position: absolute; left: 9px; right: 9px; top: 7px; display: flex; justify-content: space-between; align-items: center; height: 16px; pointer-events: none; font-size: 10.5px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .pad .num { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 5px; display: grid; place-items: center; background: var(--well); }
+  .pad.playing .num { background: var(--card); color: var(--ink); }
+  .pad .name { position: absolute; left: 10px; right: 8px; bottom: 7px; font-size: 12px; font-weight: 700; line-height: 1.18; pointer-events: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .pad.missing .name { color: var(--ink-2); text-decoration: line-through; }
+  .pad .dots { position: absolute; right: 5px; top: 4px; width: 24px; height: 22px; border-radius: 8px; display: grid; place-items: center; background: inherit; color: var(--ink-2); opacity: 0; transition: opacity 120ms ease, color 120ms ease; }
+  .pad:hover .dots, .pad .dots:focus-visible { opacity: 1; }
+  .pad .dots { background: var(--card); }
+  .pad:hover .len, .pad:focus-within .len { opacity: 0; }
+  .pad .dots:hover { color: var(--ink); }
+  .pad .dots svg { width: 14px; height: 4px; fill: currentColor; }
+  .pad input { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 28px; width: calc(100% - 12px); border: 0; border-radius: 9px; padding: 0 7px; font: 700 12px var(--font); color: var(--ink); background: var(--well); box-shadow: inset 0 0 0 2px var(--accent); user-select: text; }
+  .add { display: grid; place-items: center; align-content: center; gap: 3px; height: 65px; border-radius: 15px; color: var(--ink-2); font-size: 12px; font-weight: 700; background: var(--paper-deep); transition: background 160ms ease, color 160ms ease, transform 240ms var(--bouncy); }
+  .add:hover { color: var(--ink); background: var(--edge); }
+  .add:active { transform: scale(0.95); }
+  .empty { position: absolute; inset: 0 8px 9px; border-radius: 18px; display: grid; place-content: center; justify-items: center; gap: 5px; text-align: center; background: var(--paper-deep); }
+  .empty b { font-size: 15px; font-weight: 800; }
+  .empty p { margin: 0 0 9px; max-width: 250px; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--ink-2); }
+  .empty .bring { margin-top: 7px; font-size: 12px; font-weight: 700; color: var(--accent-ink); }
+  .empty .bring:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  /* ---------- the mixer ---------- */
+  #mixer { flex: none; display: flex; gap: 8px; height: 190px; margin-top: 10px; }
+  .bus { position: relative; min-width: 0; padding: 7px 0 0; border-radius: 18px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip); margin-bottom: 5px; }
+  .bus h2 { margin: 0 11px; font-size: 11px; font-weight: 800; color: var(--ink-2); white-space: nowrap; }
+  .bus.you { flex: none; width: 74px; }
+  .bus.you h2 { margin: 0; text-align: center; }
+  .bus.they { flex: 1; }
+  .strips { display: flex; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 0 5px; border-radius: 0 0 18px 18px; }
+  .strips::-webkit-scrollbar { display: none; }
+  .they .strips.more-right { mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  .strip { flex: none; width: 57px; display: grid; justify-items: center; align-content: start; padding-top: 5px; animation: padin 340ms var(--bouncy) backwards; }
+  .you .strip { width: 100%; }
+  .fader { position: relative; width: 44px; height: 104px; cursor: ns-resize; touch-action: none; border-radius: 10px; }
+  .fader:focus-visible { outline: none; box-shadow: 0 0 0 2.5px var(--accent); }
+  .fader .slot { position: absolute; left: 13px; top: 4px; bottom: 4px; width: 5px; border-radius: 3px; background: var(--edge); }
+  .fader .mark { position: absolute; left: 6px; width: 19px; top: calc(50% - 1px); height: 2px; border-radius: 1px; background: var(--edge); }
+  .fader .cap { position: absolute; left: 3px; width: 25px; height: 15px; bottom: calc(4px + (100% - 23px) * var(--v)); border-radius: 5px; background: var(--ink); box-shadow: 0 3px 0 #130E0B; transition: transform 200ms var(--bouncy); }
+  .fader .cap::after { content: ""; position: absolute; left: 5px; right: 5px; top: 6.5px; height: 2px; border-radius: 1px; background: var(--peach); }
+  .fader:hover .cap, .fader.drag .cap { transform: scale(1.08); }
+  .fader .meter { position: absolute; right: 4px; top: 4px; bottom: 4px; width: 5px; border-radius: 3px; overflow: hidden; background: var(--well); }
+  .fader .meter i { position: absolute; inset: 0; background: var(--accent); transform-origin: 50% 100%; transform: scaleY(var(--level, 0)); transition: transform 90ms linear; }
+  .strip.off .cap { background: var(--edge); box-shadow: 0 3px 0 var(--card-lip); }
+  .strip.off .cap::after { background: var(--card); }
+  .strip .name { width: 100%; margin-top: 4px; padding: 0 3px; font-size: 11px; font-weight: 800; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .strip .pick { display: block; border-radius: 6px; line-height: inherit; }
+  .strip .pick::after { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 0 2px 4px; border: solid var(--ink-2); border-width: 0 1.6px 1.6px 0; rotate: 45deg; }
+  .strip .pick:hover { background: var(--well); }
+  .strip.off .name { color: var(--ink-2); }
+  .cut { width: 34px; height: 26px; margin: 3px 0 0; border-radius: 9px; display: grid; place-items: center; background: var(--well); color: var(--ink-2); box-shadow: 0 2px 0 var(--card-lip); transition: background 160ms ease, color 160ms ease, transform 200ms var(--bouncy), box-shadow 200ms var(--bouncy); }
+  .cut:hover { color: var(--ink); background: var(--paper); }
+  .cut:active { transform: translateY(2px); box-shadow: 0 0 0 var(--card-lip); }
+  .cut.lit { background: var(--accent); color: var(--ink); box-shadow: 0 2px 0 var(--accent-lip); }
+  .cut img { width: 18px; height: 18px; transition: filter 160ms ease, opacity 160ms ease; }
+  .strip.off .cut img { filter: grayscale(1); opacity: 0.55; }
+  .strip.wait .cut.lit { background: var(--accent-soft); box-shadow: 0 2px 0 var(--accent); }
+  .strip.bad .name { color: var(--accent-ink); }
+  .strip.plus .name { margin-top: 33px; }
+  .strip.plus button { width: 44px; height: 104px; border-radius: 12px; display: grid; place-items: center; background: var(--well); color: var(--ink-2); transition: background 160ms ease, color 160ms ease, transform 220ms var(--bouncy); }
+  .strip.plus button:hover { background: var(--paper); color: var(--ink); }
+  .strip.plus button:active { transform: scale(0.94); }
+
+  /* ---------- what opens over it ---------- */
+  .pop {
+    position: absolute; z-index: 5; min-width: 150px; padding: 6px; border-radius: 17px; background: var(--card); box-shadow: 0 4px 0 var(--card-lip), 0 10px 26px rgba(42, 33, 29, 0.3);
+    transform-origin: var(--ox, 50%) var(--oy, 100%); animation: pop 280ms var(--bouncy);
+  }
+  @keyframes pop { from { opacity: 0; transform: scale(0.8); } }
+  .pop.out { opacity: 0; transform: scale(0.9); transition: opacity 110ms ease, transform 130ms ease-in; pointer-events: none; }
+  .pop h3 { margin: 4px 9px 5px; font-size: 11px; font-weight: 800; color: var(--ink-2); }
+  .pop .list { display: grid; grid-template-columns: minmax(0, 1fr); max-height: 236px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .pop .list::-webkit-scrollbar { display: none; }
+  .item { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 9px; border-radius: 11px; font-size: 12.5px; font-weight: 700; text-align: left; transition: background 120ms ease; }
+  button.item:hover, button.item:focus-visible { background: var(--well); box-shadow: none; }
+  .item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item small { display: block; font-size: 11px; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+  .item img { width: 20px; height: 20px; }
+  .item .tick { flex: none; width: 14px; color: var(--accent-ink); opacity: 0; }
+  .item[aria-checked="true"] .tick { opacity: 1; }
+  .item.danger { color: var(--accent-ink); }
+  .item + .line, .list + .line { margin-top: 5px; }
+  .line { height: 2px; margin: 5px 9px; border-radius: 1px; background: var(--well); }
+  .sw { flex: none; position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--edge); transition: background 200ms ease; }
+  .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--card); box-shadow: 0 1.5px 0 rgba(42, 33, 29, 0.2); transition: transform 380ms var(--bouncy); }
+  [aria-checked="true"] > .sw { background: var(--accent); }
+  [aria-checked="true"] > .sw::after { transform: translateX(14px); }
+  .ask { margin: 2px 3px 6px; padding: 9px 10px; border-radius: 12px; background: var(--accent-soft); font-size: 11.5px; font-weight: 600; line-height: 1.4; display: grid; gap: 7px; justify-items: start; }
+
+  #toast { position: absolute; left: 50%; bottom: 212px; z-index: 6; width: max-content; max-width: 370px; display: flex; align-items: center; gap: 12px; padding: 9px 15px; border-radius: 15px; background: var(--ink); color: var(--card); font-size: 12.5px; font-weight: 700; line-height: 1.3; translate: -50% 0; opacity: 0; transform: translateY(10px) scale(0.92); transition: opacity 160ms ease, transform 320ms var(--bouncy); pointer-events: none; }
+  #toast.show { opacity: 1; transform: none; pointer-events: auto; }
+  #toast button { flex: none; color: var(--accent); filter: brightness(1.25); font-weight: 800; }
+  #drop { position: absolute; inset: 8px; z-index: 7; border-radius: 22px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 88%, transparent); font-size: 20px; font-weight: 800; opacity: 0; transform: scale(0.96); transition: opacity 140ms ease, transform 300ms var(--bouncy); pointer-events: none; }
+  body.dropping #drop { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; } }
+</style>
+</head>
+<body>
+<main id="card">
+  <header>
+    <button id="call"><i class="lamp"></i><span><b></b><small></small></span></button>
+    <button class="tool" id="pin" aria-pressed="false" aria-label="Keep the board open"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8M9.5 4v6L6 14.5h12L14.5 10V4M12 14.5V21"/></svg></button>
+    <button class="tool" id="gear" aria-label="Cue’s settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button>
+    <button class="tool" id="shut" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+  </header>
+  <section id="lcd" aria-live="off">
+    <div class="idle"><span id="hint"></span></div>
+    <div class="now">
+      <button class="round" id="pause" aria-label="Pause"></button>
+      <div class="mid"><div class="title"><span></span><button id="more" hidden></button></div><div id="seek" role="slider" aria-label="Position" tabindex="0"><i></i></div></div>
+      <span id="time"></span>
+      <button class="round" id="stop" aria-label="Stop"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="2"/></svg></button>
+    </div>
+  </section>
+  <section id="pads" aria-label="Sounds"></section>
+  <section id="mixer" aria-label="Mixer">
+    <div class="bus you"><h2>You hear</h2><div class="strips"></div></div>
+    <div class="bus they"><h2>The call hears</h2><div class="strips"></div></div>
+  </section>
+  <div id="toast" role="status"><span></span><button hidden>Undo</button></div>
+  <div id="drop">Drop to add</div>
+</main>
+<script src="platform.js"></script>
+<script src="tools.js"></script>
+<script src="board.js"></script>
+</body>
+</html>

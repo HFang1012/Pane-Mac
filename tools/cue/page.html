@@ -1,0 +1,91 @@
+<div class="page" id="cuePage" data-tool="cue" hidden>
+  <section>
+    <div class="brand rise" style="--d:0ms">
+      <span class="mark" data-glyph="cue"></span>
+      Cue
+      <span class="version"></span>
+    </div>
+    <h1 class="rise" style="--d:60ms">Play it, and<br>the call hears it.</h1>
+    <p class="lede rise" style="--d:120ms" id="cueLede">Press the Cue keys for a board of your sounds. A pad plays in your headphones and into your call.</p>
+    <button class="demo-btn rise" style="--d:150ms" id="cueDemo"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.2v7.6L9.8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Show me how</button>
+
+    <div class="seg rise" style="--d:150ms" role="radiogroup" aria-label="Open the board with" id="cueMode">
+      <span class="seg-thumb"></span>
+      <button role="radio" data-mode="shortcut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg>Shortcut</button>
+      <button role="radio" data-mode="double"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M9 6.5 8 4M12 5.5V3M15 6.5 16 4"/></svg>Double-tap</button>
+      <button role="radio" data-mode="hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M12 3v5M9.5 5.5 12 8l2.5-2.5"/></svg>Hold</button>
+    </div>
+    <div class="keyrow rise" style="--d:160ms" data-for="cueMode">
+      <div class="keyslot" data-mode="shortcut">
+        <button class="keywell" id="cueWell" aria-describedby="cueCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel">Cue keys</span>
+      </div>
+      <div class="keyslot" data-mode="double hold" hidden>
+        <button class="keywell" data-which="cueKey" aria-describedby="cueCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel" data-way>Tap twice</span>
+      </div>
+    </div>
+    <p class="caption rise" style="--d:200ms" id="cueCaption">Click the keys to change them.</p>
+
+    <div class="power rise" style="--d:240ms">
+      <button class="power-btn" id="cuePower" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg>
+        <span class="swap" id="cuePowerText">Turn off</span>
+      </button>
+      <div class="status" id="cueStatus">
+        <span class="dot"></span><span class="swap" id="cueStatusText">Checking…</span>
+      </div>
+    </div>
+    <label class="login-line rise" style="--d:280ms"><button class="switch login small" role="switch" aria-checked="false" aria-label="Open at login"></button>Open Pane at login</label>
+    <div class="tips chunky rise" style="--d:330ms" aria-label="Good to know">
+      <span class="tips-tag">Good to know</span>
+      <ul>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M10.5 9.5l2-1.5v8"/></svg></span><span><b>1 to 9</b> play the first nine while the board is open. <b>⌃⌥1 to 9</b> play them from any app.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8M9.5 4v6L6 14.5h12L14.5 10V4M12 14.5V21"/></svg></span><span>The <b>pin</b> keeps the board open while you use other apps.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></span><span>Your microphone is only on <b>while a call is listening</b> to Cue.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card chunky rise" style="--d:90ms" aria-label="Cue settings">
+    <div class="cu-head">
+      <button class="cu-lamp" id="cuCall"><i></i><span><b></b><small></small></span></button>
+      <button class="pill" id="cuOpen">Open the board</button>
+    </div>
+    <div class="picks cu-tabs" id="cuTabs" role="radiogroup" aria-label="Show"><button role="radio" data-tab="sounds">Sounds</button><button role="radio" data-tab="call">Calls</button><button role="radio" data-tab="more">Options</button></div>
+    <div class="cu-room" id="cuRoom">
+      <div data-tab="sounds">
+        <div class="cu-bar"><span id="cuCount"></span><button class="pill ghost" id="cuAdd">Add sounds</button></div>
+        <div class="cu-list" id="cuList"></div>
+        <button class="cu-bring" id="cuBring" hidden></button>
+      </div>
+      <div data-tab="call" hidden>
+        <ol class="cu-steps">
+          <li id="cuStepCable"><h3>Add Pane Cable</h3><p id="cuCableSay"></p><div class="cu-do"><button class="pill" id="cuCable">Add it</button><button class="cu-quiet" id="cuCableOut" hidden>Remove</button></div><p class="cu-bad" id="cuCableBad" hidden></p></li>
+          <li id="cuStepMic"><h3>Allow your microphone</h3><p>So the call hears your voice along with your sounds.</p><div class="cu-do"><button class="pill" id="cuMic">Allow</button></div></li>
+          <li id="cuStepInput"><h3 id="cuInputHead"></h3><p>In Discord that’s Settings › Voice &amp; Video. Leave the output on your headphones.</p></li>
+          <li><h3>Turn off what the call cleans up</h3><p>Echo cancellation, noise suppression and automatic gain take your sounds for noise.</p></li>
+          <li><h3>Share an app’s sound, if you like</h3><p>Press + in the board’s mixer. Music, a game, anything that’s open.</p></li>
+        </ol>
+      </div>
+      <div data-tab="more" hidden>
+        <div class="rows cu-rows">
+          <div class="row"><div><h3>Play your sounds on</h3><p id="cuOutSay"></p></div><button class="cu-pick" data-which="output"></button></div>
+          <div class="row"><div><h3>Your microphone</h3><p id="cuMicSay"></p></div><button class="cu-pick" data-which="microphone"></button></div>
+          <div class="row"><div><h3>Test it</h3><p id="cuTestSay">Only you see this. Nothing is sent.</p></div><div class="cu-test"><i class="cu-meter"><i></i></i><button class="pill ghost" id="cuTest">Test</button></div></div>
+          <div class="row"><div><h3>Less noise</h3><p>Hushes the hiss and hum between your words.</p></div><button class="switch" role="switch" data-flag="noise" aria-label="Less noise"></button></div>
+          <div class="row"><div><h3>⌃⌥1 to 9 in any app</h3><p id="cuKeysSay"></p></div><button class="switch" role="switch" data-flag="anywhere" aria-label="Play from any app"></button></div>
+          <div class="row"><div><h3>Keep the board open</h3><p>It stays up while you use other apps.</p></div><button class="switch" role="switch" data-flag="pinned" aria-label="Keep the board open"></button></div>
+        </div>
+      </div>
+    </div>
+    <div class="cu-toast" id="cuToast" role="status"><span></span><button hidden>Undo</button></div>
+    <div class="cu-drop" aria-hidden="true">Drop to add</div>
+  </section>
+</div>

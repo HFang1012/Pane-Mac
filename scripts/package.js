@@ -111,7 +111,7 @@ function sign(app) {
   fs.rmSync(path.join(build, '.tmp'), { recursive: true, force: true });
 
   const Native = require('./native.js');
-  Native.build({ force: true }); // the native helpers (native/pane-files, native/pane-pointer, native/pane-grab, native/pane-pulse; on Windows native/pane-desk too)
+  Native.build({ force: true }); // the native helpers (native/pane-files, native/pane-pointer, native/pane-grab, native/pane-pulse, native/pane-cue and its cable; on Windows native/pane-desk too)
   require('./uiohook.js').build(); // the key hook, without mouse-move and scroll events
 
   const arch = process.arch === 'arm64' && !WIN ? 'arm64' : 'x64';
@@ -131,17 +131,18 @@ function sign(app) {
       // macOS only shows Wi-Fi network names to apps with Location access (Plugin's "join a network").
       NSLocationUsageDescription: 'Plugin shows the names of Wi-Fi networks nearby so you can join one. Pane never reads where you are.',
       // Plugin's per-app volume taps an app's sound to play it back louder or softer (Core Audio process taps).
-      NSAudioCaptureUsageDescription: 'Plugin plays an app’s sound back at the volume you set for it. Pane doesn’t record or keep any of it.',
+      NSAudioCaptureUsageDescription: 'Plugin plays an app’s sound back at the volume you set for it, and Cue sends the apps you pick into your call. Pane doesn’t record or keep any of it.',
+      NSMicrophoneUsageDescription: 'Cue mixes your voice with your sounds, so a call hears both. Pane doesn’t record or keep any of it.',
       NSLocationWhenInUseUsageDescription: 'Plugin shows the names of Wi-Fi networks nearby so you can join one. Pane never reads where you are.',
     },
     appVersion: version, // Finder's "Version" and the About window (CFBundleShortVersionString)
     buildVersion: version, // CFBundleVersion
     ignore: [
-      /^\/(build|scripts|docs|tools|test|\.claude|\.github)(\/|$)/, /^\/native\/(win(\/|$)|.*\.(swift|m)$)/,
+      /^\/(build|scripts|docs|tools|test|\.claude|\.github)(\/|$)/, /^\/native\/((win|cue|cable)(\/|$)|.*\.(swift|m)$)/,
       ...(WIN ? [/^\/assets\/(?!icon\.ico$)/, /\/prebuilds\/(?!win32-x64(\/|$))/] : [/^\/assets(\/|$)/, /\/prebuilds\/(linux|win32)-/]), // the icon is for the taskbar's corner
     ],
     // Native code can't run from inside app.asar: the key hook's .node files and the helpers sit beside it.
-    asar: { unpack: '{**/*.node,**/native/pane-files,**/native/pane-pointer,**/native/pane-grab,**/native/pane-pulse,**/native/*.exe}' },
+    asar: { unpack: '{**/*.node,**/native/pane-files,**/native/pane-pointer,**/native/pane-grab,**/native/pane-pulse,**/native/pane-cue,**/native/PaneCable.driver/**,**/native/*.exe}' },
     // The running app reports its version from its own package.json, so stamp the same number there.
     afterCopy: [({ buildPath }) => {
       const file = path.join(buildPath, 'package.json');

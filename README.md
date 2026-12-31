@@ -27,8 +27,9 @@ Pane is an app with six tools, and more you can add. It lives in the menu bar on
 | **Pointer** | Swap your pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes your mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` | `Ctrl+Win+I` |
 | **Grab** | Opens a wheel of your latest edited and downloaded files. Scroll, or show only pictures, videos, sounds or documents. Double-click one for its details. Click the ones you want, and they ride on your pointer until your next click drops them anywhere you could drag a file. Choose where it looks and in what order. | `⌃⌘G` | `Ctrl+Win+G` |
 | **Pulse** | An auto clicker with as many profiles as you like. Each clicks (single, double or triple, any button), presses a key, scrolls or types, at a rate from a thousand a second to once a day, at the pointer or at spots you pick in turn. Add randomness, hold each press, wait before starting, stop after a count or a time. A profile's key can be any key, a combo or a mouse side button; press it to start and stop, or hold it to run. The Pulse key turns the whole tool on and off, and Esc stops everything. | `F6` (per profile) | `F6` (per profile) |
+| **Cue** | A soundboard for calls. Drop sounds on it and each becomes a pad; click one, press 1 to 9 while the board is open, or `⌃⌥1` to `⌃⌥9` from any app, and it plays in your headphones and into your call on Discord, Zoom, or anything that lets you choose a microphone. A mixer sets what you hear and what the call hears: your sounds, your voice, and any app you share. It comes with its own virtual audio cable, and works with BlackHole if you already have it. | `⌃⌘C` | Not on Windows |
 
-Plugin, Pointer, Grab and Pulse aren't in the app to start with: choose **More** in Pane's tool menu to see how they work and download them.
+Plugin, Pointer, Grab, Pulse and Cue aren't in the app to start with: choose **More** in Pane's tool menu to see how they work and download them.
 
 Every tool opens with a shortcut, a double-tap or a held key: pick one on its page. Every key can be changed too, and shortcuts can use `fn`. (On a Mac, turn off macOS's own use of a double-tapped `fn` first if you want it for Pane. On a PC, only some keyboards tell Windows that Fn was pressed.) You can do it all in Pane's settings, and each tool can be turned off on its own. Any tool, including the first six, can also be removed. It unloads, gives its keys back, and waits under **More** until you want it again. Your settings are kept.
 
@@ -46,7 +47,9 @@ curl -fsSL https://hfang1012.github.io/Pane-Mac/install.sh | sh
 
 **Or the regular download:** get `Pane.dmg` from the [latest release](https://github.com/HFang1012/Pane-Mac/releases/latest) and drag Pane to Applications.
 
-Then turn Pane on in **System Settings → Privacy & Security → Accessibility** when it asks. Scrawl, Spin, Debug and Plugin need it to hear their shortcuts, Grab to carry files on your pointer, Jot and Tweak to notice a double-tap, and Plugin and Tweak to see what’s under your pointer. Away works without any extra permissions.
+Then turn Pane on in **System Settings → Privacy & Security → Accessibility** when it asks. Scrawl, Spin, Debug and Plugin need it to hear their shortcuts, Grab to carry files on your pointer, Jot and Tweak to notice a double-tap, and Plugin and Tweak to see what’s under your pointer. Away and Cue's board work without any extra permissions.
+
+Cue asks for more only when you set up a call on its page: **Microphone**, to mix your voice in, and **System Audio Recording**, if you share an app's sound. Its cable goes in `/Library/Audio/Plug-Ins/HAL`, so adding or removing it takes your Mac's password. Then pick **Pane Cable** as the microphone in your call.
 
 ### On Windows
 
@@ -67,6 +70,7 @@ Some things differ on a PC:
 - While an app that's running as administrator is in front, Windows keeps its keys to itself, so Pane's shortcuts wait until you switch away.
 - Away and Plugin's Focus mode blur a still picture of the screen, not the live one.
 - An app's own volume goes up to 100%.
+- Cue isn't there. It needs a virtual audio cable, and a Windows one has to be a driver signed by Microsoft.
 - Plugin's network limits work for Chrome, Edge and other apps built on Chromium.
 - Tweak saves video as H.264, and as HEVC or AV1 on PCs whose graphics card can make them. It can't write HEIC or AVIF.
 
@@ -110,10 +114,13 @@ To see Pane's Windows words and keys on a Mac, start it with `PANE_AS=win32 npm 
 | `tools/mouse/` | Pointer's pictures and page. `state.js` decides which picture shows, `overlay.*` and `player.js` draw it, `library.js` keeps the pictures (`art.js` has the built-in ones), `system.js` is the computer's mouse settings |
 | `tools/grab/` | Grab's wheel and page; `native/pane-grab.m` (`win/PaneGrab.cs`) finds the files and carries them |
 | `tools/pulse/` | Pulse's profiles page and its badge; `native/pane-pulse.m` (`win/PanePulse.cs`) does the clicking and owns its keys |
+| `tools/cue/` | Cue's board (`board.*`) and page. `library.js` keeps the sounds, `cable.js` adds and removes the cable, and `native/cue/` does everything you hear |
 | `toolbox.js` | Downloads, checks, runs and unloads those tools |
 | `settings.*`, `switcher.js`, `more.js` | The settings window, the tool switcher, and the More page |
 | `updater.js`, `update.js`, `app-patch.js` | Self-updates and small binary patches |
 | `native/pane-files.swift` | Tweak's native helper (finding files under the pointer, media edits) |
+| `native/cue/` | Cue's sound engine, in Swift |
+| `native/cable/` | Pane Cable, the virtual audio cable, in C |
 | `native/win/` | The Windows helpers in C#, and `Setup.cs`, the installer |
 | `scripts/` | Packaging, signing, icons, the DMG, and native builds |
 | `test/` | Checks for the helpers, the key hook, the installer and Pane itself. The [Windows workflow](.github/workflows/windows.yml) runs them on Windows Server 2022 and 2025, the server versions of Windows 10 and 11 |
@@ -127,6 +134,8 @@ To see Pane's Windows words and keys on a Mac, start it with `PANE_AS=win32 npm 
 - **Pointer's helper.** `native/pane-pointer` hides the Mac's pointer, says where it is, and works out which kind it would be (arrow, hand, text, resize…) from the window server's current cursor, with no permission needed. It puts the pointer back if Pane stops answering. `pane-pointer get` and `set` read and change the Mac's mouse settings. It uses private calls, so check it after a big macOS update.
 - **Pulse's clicker.** `native/pane-pulse` runs each profile on a thread of its own, sleeping to a deadline between beats, and posts the clicks, keys, scrolls and text. An event tap ahead of every app takes the keys bound to profiles (and the Pulse key), so a plain key never types while Pulse is on; everything it posts is marked so it never sets itself off. When Pane goes, every run lets go of what it's holding and stops.
 - **Grab's drag.** `native/pane-grab` starts an ordinary macOS drag and holds the button for you: an event tap turns plain pointer moves into drag moves until your next click lets go. Apps can't tell it from a drag out of Finder.
+- **Cue's engine.** `native/pane-cue` plays the pads, and mixes them with your microphone and the apps you share (taken with macOS's own process taps) into the cable. It talks to Pane in lines of JSON. The microphone, the taps and the call's half of the mixer only open while an app is recording from the cable, or while you test your microphone on Cue's page.
+- **Pane Cable.** `native/PaneCable.driver` is an audio driver with one device: whatever is played into it comes out as a microphone. It's a Core Audio server plug-in, so it runs in macOS's audio service with no kernel extension. It's stereo, at 44.1 to 96 kHz. Raise `CFBundleVersion` in `native/cable/Info.plist` when it changes, so Cue offers the new one. `node test/cue.js` runs the driver and the mixer without installing anything or making a sound.
 
 On Windows the same helpers are small C# programs in `native/win`, built by `scripts/native.js`:
 
@@ -144,7 +153,7 @@ A tool in `tools/<id>/` isn't packed into the app. Pane carries only its file li
 | `page.html`, `page.css`, `page.js` | Its page in the settings window. `page.js` calls `toolPage(id, setup)` |
 | anything else | The tool's own windows and modules, opened with `pane.page('name.html')` or `require('./name.js')` |
 
-To add one: make its folder, then give it a line in `TOOLS` (`tools.js`, with a glyph and no `builtin`), a theme in `base.css`, words in `ABOUT` (`more.js`), and a demo in `PLAYERS` (`demo.js`). `npm start` takes tools straight from `tools/`, so nothing needs pushing to try one.
+To add one: make its folder, then give it a line in `TOOLS` (`tools.js`, with a glyph and no `builtin`; `macOnly` if Windows can't have it), a theme in `base.css`, words in `ABOUT` (`more.js`), and a demo in `PLAYERS` (`demo.js`). `npm start` takes tools straight from `tools/`, so nothing needs pushing to try one.
 
 `stop()` has to leave nothing behind: windows, timers, helper processes, anything it changed in other apps.
 

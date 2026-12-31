@@ -2,6 +2,7 @@
 // here, and write it out as H.264 (or HEVC or AV1, where this PC can). Windows' own effect for this only works on PCs with the right graphics driver.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -134,7 +135,7 @@ namespace PaneApp {
         long late = 0; double first = FirstPicture(input);
         if (first >= 0) {
           uint w0, f0; long t0; IMFSample one = null;
-          for (int n = 0; n < 40 && one == null; n++) { int h0 = reader.ReadSample(VIDEO, 0, out w0, out f0, out t0, out one); if (h0 < 0 || (f0 & 3) != 0) break; if (one != null) late = t0 - (long)(first * SECOND); }
+          for (int go = 0; go < 40 && one == null; go++) { int h0 = reader.ReadSample(VIDEO, 0, out w0, out f0, out t0, out one); if (h0 < 0 || (f0 & 3) != 0) break; if (one != null) late = t0 - (long)(first * SECOND); }
           Drop(one);
           if (late < SECOND / 200 || late > SECOND) late = 0;
         }

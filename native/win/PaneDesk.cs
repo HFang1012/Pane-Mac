@@ -177,6 +177,7 @@ namespace PaneApp {
     [DllImport("kernel32.dll")] static extern uint GetPriorityClass(IntPtr p);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr sec, string name);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr p);
+    [DllImport("kernel32.dll")] static extern bool IsProcessInJob(IntPtr p, IntPtr job, out bool within);
     [StructLayout(LayoutKind.Sequential)] struct RATE { public uint Flags, Rate; }
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, ref RATE r, int n);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, byte[] b, int n);
@@ -214,11 +215,13 @@ namespace PaneApp {
 
     // A real limit, kept by Windows itself: each program goes in a job of its own that may use only so much of the
     // processor. A program can't leave its job, so "no limit" is the same job with its limit off. What the program
-    // starts isn't in its job (it would share the limit), so Pane gives each of those its own.
+    // starts isn't in its job (it would share the limit), so Pane gives each of those its own. Some programs put
+    // themselves and what they start in one job, though (Node does), and Windows then counts those in ours too:
+    // a job's limit is what everything held in it may use together.
     //
     // A job is found again by its name, and the name goes when nobody holds the job open. So the program is given
     // a hold on its own job: if this ends without tidying up, the next one can still find the job and lift the limit.
-    class Held { public IntPtr Job; public long Born; public double Pct; }
+    class Held { public IntPtr Job; public long Born; public double Pct, Now; }
     static readonly Dictionary<uint, Held> held = new Dictionary<uint, Held>();
     static bool Limit(IntPtr job, double pct) {
       var r = new RATE { Flags = pct > 0 ? 5u : 0u, Rate = pct > 0 ? (uint)Math.Max(1, Math.Min(10000, Math.Round(pct * 100))) : 0u }; // on, and never over it
@@ -247,9 +250,18 @@ namespace PaneApp {
             }
             held[pid] = h = new Held { Job = job, Born = born };
           }
-          if (Limit(h.Job, pct)) { h.Pct = pct; n++; }
+          h.Pct = pct; n++;
         } finally { Win.CloseHandle(p); }
       }
+      foreach (var h in held.Values) h.Now = h.Pct;
+      foreach (var o in held) {
+        IntPtr p = Win.OpenProcess(0x1000, false, o.Key);
+        if (p == IntPtr.Zero) continue;
+        bool within;
+        foreach (var h in held) if (h.Key != o.Key && h.Value.Pct > 0 && IsProcessInJob(p, h.Value.Job, out within) && within) h.Value.Now += o.Value.Pct;
+        Win.CloseHandle(p);
+      }
+      foreach (var h in held.Values) Limit(h.Job, h.Now);
       return n;
     }
     public static int Trim(object[] pids) {

@@ -85,7 +85,7 @@ async function deskChecks() {
   // What a held program starts isn't held with it, and a helper that dies without tidying up leaves nothing held.
   await check('desk cap, children and crashes', async () => {
     const cores = os.cpus().length;
-    const mum = spawn(process.execPath, ['-e', `setTimeout(() => { const c = require('child_process').spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }); console.log(c.pid); for (;;); }, 1200)`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const mum = spawn(process.execPath, ['-e', `setTimeout(() => { const c = require('child_process').spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore', detached: true }); console.log(c.pid); for (;;); }, 1200)`], { stdio: ['ignore', 'pipe', 'inherit'] });
     const kid = new Promise((r) => mum.stdout.once('data', (d) => r(Number(d))));
     const used = async (pid, ms) => { const sec = async () => (await ask('stats', { brief: true })).procs.find((p) => p[0] === pid)[3]; const a = await sec(), t = Date.now(); await wait(ms); return Math.round(((await sec()) - a) / (Date.now() - t) * 100000); };
     await wait(300);
@@ -104,6 +104,26 @@ async function deskChecks() {
       await wait(400);
       const freed = await used(mum.pid, 1200), say = `${jobs}; held ${m}%, its child ${k}%; the helper killed: ${stuck}%; found again and let go: ${freed}%`;
       must(near(m, 20, 9) && k > 60 && freed > 60, say);
+      return say;
+    } finally { mum.kill(); try { process.kill(pid); } catch {} }
+  });
+  // Node keeps what it starts in a job of its own, inside ours: each still gets its share, and together no more.
+  await check('desk cap, a program that keeps its children', async () => {
+    const cores = os.cpus().length;
+    const mum = spawn(process.execPath, ['-e', `setTimeout(() => { const c = require('child_process').spawn(process.execPath, ['-e', 'for (;;);'], { stdio: 'ignore' }); console.log(c.pid); for (;;); }, 900)`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const kid = new Promise((r) => mum.stdout.once('data', (d) => r(Number(d))));
+    const used = async (pids, ms) => { const sec = async () => { const { procs } = await ask('stats', { brief: true }); return pids.map((pid) => procs.find((p) => p[0] === pid)[3]); }; const a = await sec(), t = Date.now(); await wait(ms); const b = await sec(), ran = Date.now() - t; return b.map((v, i) => Math.round((v - a[i]) / ran * 100000)); };
+    await wait(200);
+    await ask('cap', { caps: { [mum.pid]: 20 / cores } });
+    const pid = await kid;
+    try {
+      await ask('cap', { caps: { [mum.pid]: 20 / cores, [pid]: 40 / cores } });
+      await wait(600);
+      const [m, k] = await used([mum.pid, pid], 2500);
+      await ask('cap', { caps: { [mum.pid]: 0, [pid]: 0 } });
+      await wait(400);
+      const [m2, k2] = await used([mum.pid, pid], 1200), say = `${m}% and ${k}%, let go: ${m2}% and ${k2}%`;
+      must(near(m + k, 60, 14) && k <= 50 && m > 8 && m2 > 60 && k2 > 60, say);
       return say;
     } finally { mum.kill(); try { process.kill(pid); } catch {} }
   });

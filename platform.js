@@ -13,20 +13,23 @@
   // ---------- keys ----------
   // [what a keycap shows, the key's name]
   const MODIFIERS = isWin
-    ? { Alt: ['Alt', 'Alt'], Ctrl: ['Ctrl', 'Ctrl'], Meta: ['Win', 'Windows key'], Shift: ['Shift', 'Shift'] }
-    : { Alt: ['⌥', 'Option'], Ctrl: ['⌃', 'Control'], Meta: ['⌘', 'Command'], Shift: ['⇧', 'Shift'] };
+    ? { Fn: ['Fn', 'Fn'], Alt: ['Alt', 'Alt'], Ctrl: ['Ctrl', 'Ctrl'], Meta: ['Win', 'Windows key'], Shift: ['Shift', 'Shift'] }
+    : { Fn: ['fn', 'fn'], Alt: ['⌥', 'Option'], Ctrl: ['⌃', 'Control'], Meta: ['⌘', 'Command'], Shift: ['⇧', 'Shift'] };
   const SYMBOLS = isWin
     ? { CapsLock: 'Caps', Space: 'Space', Tab: 'Tab', Backquote: '`', Backspace: 'Back', Enter: 'Enter' }
     : { CapsLock: '⇪', Space: '␣', Tab: '⇥', Backquote: '`', Backspace: '⌫', Enter: '↩' };
   // The modifiers a shortcut can have, in the order each system writes them. `acc` is Electron's name for it.
+  // Electron has no fn: a shortcut with it is saved with `fn: true` and heard by the key hook (main.js).
   const MOD_ORDER = isWin
     ? [
+      { prop: 'fnKey', acc: null, sym: 'Fn', name: 'Fn' },
       { prop: 'ctrlKey', acc: 'Control', sym: 'Ctrl', name: 'Ctrl' },
       { prop: 'metaKey', acc: 'Super', sym: 'Win', name: 'Windows' },
       { prop: 'altKey', acc: 'Alt', sym: 'Alt', name: 'Alt' },
       { prop: 'shiftKey', acc: 'Shift', sym: 'Shift', name: 'Shift' },
     ]
     : [
+      { prop: 'fnKey', acc: null, sym: 'fn', name: 'fn' },
       { prop: 'ctrlKey', acc: 'Control', sym: '⌃', name: 'Control' },
       { prop: 'altKey', acc: 'Alt', sym: '⌥', name: 'Option' },
       { prop: 'shiftKey', acc: 'Shift', sym: '⇧', name: 'Shift' },
@@ -43,6 +46,17 @@
   //   K cast, L captions, M magnifier, N narrator, O on-screen keyboard, Q quick assist, S speech, T toolbars,
   //   V sound output.
   const TAKEN = isWin ? ['C', 'D', 'E', 'F', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'S', 'T', 'V'] : ['D', 'F', 'Q'];
+  // One modifier as a key to hold or tap (the shape main.js keeps them in), for a downloaded tool to start with: 'Shift', 'ShiftRight'.
+  const HOOK_CODES = { Ctrl: 29, CtrlRight: 3613, Alt: 56, AltRight: 3640, Shift: 42, ShiftRight: 54 };
+  function heldKey(...names) {
+    const list = names.map((n) => {
+      const [symbol, name] = MODIFIERS[n.replace(/Right$/, '')], right = n.endsWith('Right');
+      return { codes: [HOOK_CODES[n]], symbol, name: `${right ? 'Right' : 'Left'} ${name}`, side: right ? 'right' : 'left' };
+    });
+    return { keys: list, codes: list.flatMap((k) => k.codes), symbol: keys(list.map((k) => k.symbol)), name: list.map((k) => k.name).join(' + '), ...(list.length === 1 ? { side: list[0].side } : {}) };
+  }
+  // Keys a Mac's keyboard may only have with fn held: F5, or Home (fn ←). fn is how you reach them, not part of them.
+  const needsFn = (code) => !isWin && /^(F\d{1,2}|Home|End|PageUp|PageDown|Delete)$/.test(code);
   // Keys written out in a line of text: ⌃⌘A, or Ctrl+Win+A.
   const keys = (symbols) => symbols.join(isWin ? '+' : '');
   // The key held for commands inside a window: ⌘ on a Mac, Ctrl on Windows. `e` is a DOM key or mouse event.
@@ -53,8 +67,8 @@
   const WORDS = [
     // "⌃⌘E" is one of Pane's own shortcuts; "⌘S" and "⇧⌘Z" are a window's.
     [/⌘↩/g, 'Ctrl+Enter'],
-    [/⌃, ⌥, ⇧ or ⌘/g, 'Ctrl, Alt, Shift or Win'],
-    [/⌘, ⌃ or ⌥/g, 'Ctrl, Win or Alt'],
+    [/fn, ⌃, ⌥, ⇧ or ⌘/g, 'Ctrl, Alt, Shift, Win or Fn'],
+    [/⌘, ⌃, ⌥ or fn/g, 'Ctrl, Win, Alt or Fn'],
     [/⌃⌘(?=[A-Z])/g, 'Ctrl+Win+'],
     [/⇧⌘(?=[A-Z\d])/g, 'Ctrl+Shift+'],
     [/[⌃⌥⇧⌘](?=[A-Z\d↩⌫↑↓←→+−])/g, (c) => `${KEYCAPS[c]}+`],
@@ -103,7 +117,7 @@
     for (const a of SAID) for (const el of root.querySelectorAll(`[${a}]`)) el.setAttribute(a, say(el.getAttribute(a)));
   }
 
-  const api = { id, isWin, isMac: !isWin, MODIFIERS, SYMBOLS, MOD_ORDER, TAKEN, shortcut, keys, cmd, say, localize };
+  const api = { id, isWin, isMac: !isWin, MODIFIERS, SYMBOLS, MOD_ORDER, TAKEN, shortcut, heldKey, needsFn, keys, cmd, say, localize };
   if (typeof window !== 'undefined') { window.Platform = api; localize(); }
   if (typeof module !== 'undefined') module.exports = api;
 })();

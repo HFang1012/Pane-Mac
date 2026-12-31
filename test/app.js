@@ -147,7 +147,7 @@ async function ways(T, set) {
   const S = () => T.settings(), way = (t) => (t === 'scrawl' ? { mode: S().wheelMode, keys: S().wheelKeys, key: S().hotkey } : { ...S()[t] });
   const mode = async (t, m) => { await js(set, `save(${t === 'scrawl' ? `{ wheelMode: '${m}' }` : `{ ${t}: { ...S.${t}, mode: '${m}' } }`}).then(() => 1)`); await wait(60); must(way(t).mode === m, `${m} wasn’t kept`); };
   const all = T.tools.list().map((t) => t.id);
-  const did = {};
+  const did = {}, acts = new Map([...T.tools.live].map(([id, t]) => [id, t.act]));
   for (const [id, t] of T.tools.live) { did[id] = 0; t.act = () => { did[id]++; }; } // counted, not done: Pointer would change this computer's pointer
   const UP = {
     scrawl: () => T.menu.open, spin: () => T.spin.open, away: () => T.peek().away, jot: () => !!T.jot.composer(), tweak: () => !!T.tweak.target(), debug: () => !!T.debug.state(),
@@ -198,6 +198,7 @@ async function ways(T, set) {
     await put(t);
     await mode(t, 'shortcut');
   }
+  for (const [id, t] of T.tools.live) if (acts.has(id)) t.act = acts.get(id); // the steps after this open them for real
   if (some && !some.includes('wheels')) return;
   await step('a wheel that stays: click picks, Esc and a click away close it', async () => {
     const open = () => pressed.get(way('scrawl').keys.accelerator)();

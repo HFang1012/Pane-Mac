@@ -10,6 +10,7 @@
 // settings say, and passes on what it reports.
 const { screen } = require('electron');
 const { spawn } = require('child_process');
+const Platform = require('pane:platform');
 
 const WIN = process.platform === 'win32';
 
@@ -37,7 +38,7 @@ function cleanKey(k, { mouse = true } = {}) {
   const symbols = Array.isArray(k.symbols) ? k.symbols.filter((s) => typeof s === 'string').slice(0, 5) : [];
   const name = typeof k.name === 'string' ? k.name.slice(0, 60) : '';
   if (!symbols.length || !name) return null;
-  if (k.kind === 'key' && Number.isInteger(k.code) && k.code >= 0 && k.code < CODES) return { kind: 'key', code: k.code, mods: Number.isInteger(k.mods) ? k.mods & 15 : 0, symbols, name };
+  if (k.kind === 'key' && Number.isInteger(k.code) && k.code >= 0 && k.code < CODES) return { kind: 'key', code: k.code, mods: Number.isInteger(k.mods) ? k.mods & 31 : 0, symbols, name };
   if (mouse && k.kind === 'mouse' && Number.isInteger(k.button) && k.button >= 2 && k.button < 32) return { kind: 'mouse', button: k.button, symbols, name };
   return null;
 }
@@ -78,7 +79,10 @@ function profile(x = {}) {
 
 const defaults = {
   enabled: true,
-  master: null, // the Pulse key: turns Pulse on and off
+  // What turns Pulse on and off: the Pulse key (any key at all, which the helper hears), or a modifier tapped twice or held.
+  mode: 'shortcut', // 'shortcut' | 'double' | 'hold'
+  master: null, // the Pulse key
+  key: Platform.heldKey('ShiftRight'),
   esc: true, // Esc stops every profile that's running
   badge: true, // a little label at the top of the screen while something runs
   profiles: [profile({ id: 'first', name: 'Clicker' })],
@@ -89,6 +93,8 @@ function clean(x) {
   out.esc = out.esc !== false;
   out.badge = out.badge !== false;
   out.master = cleanKey(out.master);
+  if (!['shortcut', 'double', 'hold'].includes(out.mode)) out.mode = defaults.mode;
+  if (!out.key?.keys?.length) out.key = defaults.key;
   const seen = new Set();
   out.profiles = (Array.isArray(out.profiles) ? out.profiles : defaults.profiles).map(profile).filter((p) => !seen.has(p.id) && seen.add(p.id)).slice(0, MOST);
   return out;
@@ -113,6 +119,7 @@ const masterFor = (m) => (m ? (m.kind === 'key' ? { kind: 'key', code: m.code, m
 function start(pane) {
   let gone = false;
   const S = () => pane.settings();
+  const master = () => (S().mode === 'shortcut' ? S().master : null);
   const byId = (id) => S().profiles.find((p) => p.id === id);
 
   // ---------- the helper ----------
@@ -120,12 +127,12 @@ function start(pane) {
   let tap = false; // it holds the keys (it has Accessibility)
   let fails = 0;
   let ask = null; // { kind: 'listen'|'pick', done(result) }: waiting on the next key, button or click
-  const wanted = () => !gone && (S().enabled || !!S().master || !!ask);
+  const wanted = () => !gone && (S().enabled || !!master() || !!ask);
   function tell(c) {
     if (!helper) return;
     try { helper.stdin.write(`${JSON.stringify(c)}\n`); } catch {}
   }
-  const configure = () => tell({ op: 'config', on: S().enabled, esc: S().esc, master: masterFor(S().master), profiles: S().profiles.map(forHelper) });
+  const configure = () => tell({ op: 'config', on: S().enabled, esc: S().esc, master: masterFor(master()), profiles: S().profiles.map(forHelper) });
   function ensure() {
     if (helper || !wanted()) return;
     const h = spawn(pane.helperPath('pane-pulse'), [], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
@@ -187,10 +194,15 @@ function start(pane) {
   const pushStatus = () => pane.window()?.webContents.send('pulse:status', status());
   const status = () => ({ trusted: trusted(), tap, helper: !!helper });
 
+  function flip() {
+    if (ask) return; // a key is being chosen
+    pane.setOn(!S().enabled);
+    flash(S().enabled ? 'on' : 'off');
+  }
   function heard(ev) {
     switch (ev.ev) {
       case 'ready': tap = !!ev.tap; if (tap) fails = 0; pushStatus(); break;
-      case 'master': pane.setOn(!S().enabled); flash(S().enabled ? 'on' : 'off'); break;
+      case 'master': flip(); break;
       case 'wait': runs.set(ev.id, { state: 'wait', n: 0, at: Date.now(), ms: ev.ms }); changedRuns(); break;
       case 'run': runs.set(ev.id, { state: 'run', n: 0, at: Date.now() }); changedRuns(); break;
       case 'count': { const r = runs.get(ev.id); if (r) { r.n = ev.n; pushLive(); badge(); } break; }
@@ -230,7 +242,7 @@ function start(pane) {
       return p && { id, name: p.name, state: r.state, n: r.n, at: r.at, ms: r.ms, rate: interval(p) };
     }).filter(Boolean);
     if (list.length && S().badge) return { kind: 'runs', list, esc: S().esc };
-    if (flashing) return { kind: 'power', on: flashing === 'on', master: S().master?.symbols || [] };
+    if (flashing) return { kind: 'power', on: flashing === 'on', master: S().mode === 'shortcut' ? S().master?.symbols || [] : [S().key.symbol] };
     return null;
   }
   function flash(which) {
@@ -305,6 +317,7 @@ function start(pane) {
   settle();
 
   return {
+    toggle: flip, // tapped twice or held: Pane hears those
     busy: () => !!ask, // choosing a key or spot: Pane's other tools wait
     changed: () => { settle(); badge(); },
     menu: () => {

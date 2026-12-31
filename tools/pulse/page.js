@@ -76,16 +76,11 @@ toolPage('pulse', ({ on }) => {
   }
 
   // ---------- the pulse line ----------
-  // The same profile always draws the same marks: its randomness comes from its id.
-  function seeded(str) {
-    let h = 2166136261;
-    for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-    return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
-  }
+  // Shaken afresh each time it's drawn, and again on every pass while it runs (nextPass), as the real clicks are.
   function beats(p) {
-    const every = interval(p), win = every <= 1000 ? 1000 : every * 4, rnd = seeded(p.id), j = p.jitter / 100;
+    const every = interval(p), win = every <= 1000 ? 1000 : every * 4, j = p.jitter / 100;
     const marks = [];
-    for (let t = 0; t < win && marks.length < 60; t += every * (1 + j * (rnd() * 2 - 1))) marks.push(t);
+    for (let t = 0; t < win && marks.length < 60; t += every * (1 + j * (Math.random() * 2 - 1))) marks.push(t);
     const span = win < 60000 ? `${+(win / 1000).toFixed(1)} ${win === 1000 ? 'second' : 'seconds'}` : `${+(win / 60000).toFixed(1)} min`;
     const dense = 1000 / every > 60;
     return {
@@ -103,7 +98,7 @@ toolPage('pulse', ({ on }) => {
     plus: '<svg width="11" height="11" viewBox="0 0 11 11"><path d="M2 5.5h7M5.5 2v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     chev: '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 3.8 5 6.3l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
-  const MODS = Platform.isWin ? 'Ctrl, Alt, Shift or Win' : '⌃ ⌥ ⇧ ⌘';
+  const MODS = Platform.isWin ? 'Ctrl, Alt, Shift, Win or Fn' : 'fn ⌃ ⌥ ⇧ ⌘';
   const caps = (symbols, pop = false) => symbols.map((s, i) => `<kbd class="${s.length > 1 ? 'word' : ''}${pop ? ' pop' : ''}" style="--d:${i * 40}ms">${esc(s)}</kbd>`).join('');
   const picks = (act, opts, label) => `<div class="picks" role="radiogroup" aria-label="${label}">${opts.map(([v, t]) => `<button role="radio" data-act="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
   const stepper = (k, label) => `<div class="pu-step" data-step="${k}" role="group" aria-label="${label}"><button data-act="step" data-dir="-1" aria-label="Less">${ICON.minus}</button><span class="val" aria-live="polite"></span><button data-act="step" data-dir="1" aria-label="More">${ICON.plus}</button></div>`;
@@ -193,10 +188,11 @@ toolPage('pulse', ({ on }) => {
     q('.pu-trig').innerHTML = p.trigger ? caps(p.trigger.symbols) : '<em>No key</em>';
 
     // The pulse line, redrawn only when its rhythm changes.
-    const dk = `${interval(p)}|${p.jitter}|${p.id}`;
+    const dk = `${interval(p)}|${p.jitter}`;
     if (el.beatKey !== dk) {
       el.beatKey = dk;
       const d = beats(p);
+      el.win = d.win;
       q('.pu-beat .ticks').innerHTML = d.html;
       q('.pu-beat .ticks').style.setProperty('--win', `${d.win}ms`);
       q('.pu-beat').classList.toggle('dense', d.dense);
@@ -261,12 +257,30 @@ toolPage('pulse', ({ on }) => {
     fillRun(el, p);
   }
 
+  // While a shaken profile runs, each pass of its line gets marks of its own, never the last ones over again.
+  function nextPass(el, id, going) {
+    if (!going) { clearTimeout(el.pass); el.pass = null; return; }
+    if (el.pass) return;
+    el.pass = setTimeout(() => {
+      el.pass = null;
+      const p = byId(id);
+      if (!p || !el.root.isConnected || !el.root.querySelector('.pu-beat.going')) return;
+      const line = el.root.querySelector('.ticks'), past = [...line.children];
+      if (!document.hidden) {
+        line.insertAdjacentHTML('beforeend', beats(p).html);
+        for (const m of past) m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished.then(() => m.remove(), () => m.remove());
+      }
+      nextPass(el, id, p.jitter > 0);
+    }, el.win);
+  }
+
   // Running, waiting or idle: its button, its summary line, and its pulse line.
   function fillRun(el, p) {
     const r = el.root, run = live.runs[p.id], btn = r.querySelector('.pu-run');
     const st = run ? run.state : 'idle';
     r.dataset.run = st;
     r.querySelector('.pu-beat').classList.toggle('going', st === 'run' && !calm);
+    nextPass(el, p.id, st === 'run' && !calm && p.jitter > 0);
     if (st === 'wait') {
       const left = Math.max(0, Math.ceil((run.at + run.ms - Date.now()) / 1000));
       btn.innerHTML = `<span class="pu-count">${left}</span>`;
@@ -366,7 +380,9 @@ toolPage('pulse', ({ on }) => {
   });
 
   // ---------- the Pulse key ----------
+  const ways = toolWays('pulse', 'Pulse', { shortcut: false }); // its shortcut is any key, chosen by masterWell
   function masterWell() {
+    if (S.pulse.mode !== 'shortcut') return;
     const w = $p('pulseMaster'), m = S.pulse.master, choosing = listen?.what === 'master';
     w.classList.toggle('listening', choosing);
     w.querySelector('.keys').innerHTML = choosing ? '<span class="prompt pop">Press a key</span>'
@@ -385,7 +401,7 @@ toolPage('pulse', ({ on }) => {
       cap.append(x);
     }
   }
-  $p('pulseMaster').addEventListener('click', (e) => { e.currentTarget.blur(); choose('master', 'master'); });
+  $p('pulseMaster').addEventListener('click', (e) => { e.currentTarget.blur(); if (listening) { stopListening(); scrawl.send('bind:cancel'); } choose('master', 'master'); });
 
   // ---------- clicks in the card ----------
   list.addEventListener('click', async (e) => {
@@ -517,7 +533,7 @@ toolPage('pulse', ({ on }) => {
 
   function updateStatusLine() {
     if (!S?.pulse) return;
-    const g = S.pulse, isOn = g.enabled !== false, m = g.master ? Platform.keys(g.master.symbols) : '';
+    const g = S.pulse, isOn = g.enabled !== false, how = g.mode !== 'shortcut' ? wayText('pulse') : g.master ? `Press ${Platform.keys(g.master.symbols)}` : '';
     $p('pulsePower').classList.toggle('off', !isOn);
     $p('pulsePower').setAttribute('aria-pressed', isOn);
     swapText($p('pulsePowerText'), isOn ? 'Turn off' : 'Turn on');
@@ -526,7 +542,7 @@ toolPage('pulse', ({ on }) => {
     const ready = profiles().filter((p) => p.on);
     const keyed = ready.filter((p) => p.trigger);
     $p('pulseStatus').classList.toggle('ready', isOn && pulse.tap);
-    swapText($p('pulseStatusText'), !isOn ? `Off. Your keys work as normal.${m ? ` ${m} turns it on.` : ''}`
+    swapText($p('pulseStatusText'), !isOn ? `Off. Your keys work as normal.${how ? ` ${how} to turn it on.` : ''}`
       : !status.trusted ? 'Waiting for Accessibility access.'
         : !pulse.tap ? 'Starting up…'
           : running ? `Clicking. ${g.esc ? 'Esc stops it.' : 'Its key stops it.'}`
@@ -543,6 +559,7 @@ toolPage('pulse', ({ on }) => {
       started = true;
       if (S.pulse.profiles.length === 1) open = S.pulse.profiles[0].id; // a first look shows what a profile can do
       refresh();
+      ways.start();
     }
     render();
     if (listen?.what !== 'master') masterWell();
@@ -557,6 +574,7 @@ toolPage('pulse', ({ on }) => {
     gone: () => {
       if (listen) scrawl.send('pulse:cancel');
       listen = null;
+      ways.gone();
       shows.disconnect();
       removeEventListener('focus', refresh);
       clearInterval(waitTick);

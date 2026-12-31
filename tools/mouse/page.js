@@ -39,10 +39,10 @@ toolPage('mouse', (tool) => {
 
   // ---------- saving ----------
   const saveMouse = (patch) => save({ mouse: { ...S.mouse, ...patch } });
-  const keys = shortcutWell({ tool: 'mouse', well: el('mouseWell'), caption: 'mouseCaption', label: local('Keys that swap your pointer with the Mac’s own') });
+  const ways = toolWays('mouse', 'Pointer');
   el('mousePower').addEventListener('click', (e) => {
     e.currentTarget.blur();
-    keys.cancel();
+    ways.cancel();
     // Turning it on means you want to see it, even if it was swapped away.
     saveMouse(S.mouse.enabled ? { enabled: false } : { enabled: true, showing: true }).then(pollStatus);
   });
@@ -50,25 +50,25 @@ toolPage('mouse', (tool) => {
 
   function updateStatus() {
     if (!S?.mouse) return;
-    const on = S.mouse.enabled !== false, sym = Platform.keys(S.mouse.keys.symbols);
+    const on = S.mouse.enabled !== false, works = wayReady('mouse');
     const power = el('mousePower');
     power.classList.toggle('off', !on);
     power.setAttribute('aria-pressed', on);
     swapText(el('mousePowerText'), on ? 'Turn off' : 'Turn on');
     page.classList.toggle('off', !on);
-    const ready = on && S.mouse.showing && !lib?.problem && !lib?.rival && status.mouseKey !== false;
+    const ready = on && S.mouse.showing && !lib?.problem && !lib?.rival && works;
     el('mouseStatus').classList.toggle('ready', ready);
     swapText(el('mouseStatusText'), !on ? local('Off. The Mac’s own pointer is showing.')
       : lib?.problem ? lib.problem
         : lib?.rival ? 'Mouse Lay is open too, so you may see two pointers. Turn one of them off.'
-          : status.mouseKey === false ? `On, but another app uses ${sym}. Pick other keys.`
-            : !S.mouse.showing ? `${local('The Mac’s own pointer is showing.')} Press ${sym} for yours.`
+          : !works ? wayProblem('mouse')
+            : !S.mouse.showing ? `${local('The Mac’s own pointer is showing.')} ${wayText('mouse')} for yours.`
               : `On. ${active()?.name || 'Your pointer'} is your pointer.`);
   }
   let started = false;
   function update() {
     if (!S?.mouse) return;
-    if (!started) { started = true; keys.render(S.mouse.keys.symbols, { pop: true }); refresh(); }
+    if (!started) { started = true; ways.start(); refresh(); }
     page.querySelectorAll('[data-flag]').forEach((b) => b.setAttribute('aria-checked', !!S.mouse[b.dataset.flag]));
     renderSteppers();
     updateStatus();
@@ -831,6 +831,6 @@ toolPage('mouse', (tool) => {
 
   return {
     update, status: updateStatus,
-    gone: () => { shows.disconnect(); watchSeg.disconnect(); watchStage.disconnect(); closeEditor(); document.body.classList.remove('medit-open'); off.abort(); keys.gone(); },
+    gone: () => { shows.disconnect(); watchSeg.disconnect(); watchStage.disconnect(); closeEditor(); document.body.classList.remove('medit-open'); off.abort(); ways.gone(); },
   };
 });

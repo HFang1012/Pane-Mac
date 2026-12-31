@@ -1,14 +1,14 @@
 // The Plugin page of the settings window, loaded when Plugin is downloaded and dropped when it's removed
-// (toolPage in switcher.js). Shares S, save(), swapText(), status and shortcutWell() with settings.js. The list
+// (toolPage in switcher.js). Shares S, save(), swapText(), status and toolWays() with settings.js. The list
 // of plugins comes from the main process (plugin:list), live while the page shows.
 toolPage('plugin', (tool) => {
   function savePlugin(patch) {
     return save({ plugin: { ...S.plugin, ...patch } });
   }
-  const pluginShortcut = shortcutWell({ tool: 'plugin', well: document.getElementById('pluginWell'), caption: 'pluginCaption', label: 'Plugin keys' });
+  const ways = toolWays('plugin', 'Plugin');
   document.getElementById('pluginPower').addEventListener('click', (e) => {
     e.currentTarget.blur();
-    pluginShortcut.cancel();
+    ways.cancel();
     savePlugin({ enabled: !S.plugin.enabled }).then(pollStatus);
   });
   document.getElementById('tryPlugin').addEventListener('click', (e) => { e.currentTarget.blur(); scrawl.send('plugin:try'); });
@@ -30,23 +30,21 @@ toolPage('plugin', (tool) => {
     power.setAttribute('aria-pressed', on);
     swapText(document.getElementById('pluginPowerText'), on ? 'Turn off' : 'Turn on');
     document.getElementById('pluginPage').classList.toggle('off', !on);
-    const ready = on && status.pluginKey !== false && status.listening;
+    const ready = on && status.listening && wayReady('plugin');
     document.getElementById('pluginStatus').classList.toggle('ready', ready);
     swapText(document.getElementById('pluginStatusText'), !on
       ? 'Off. Every plugin lets go of its app, and waits.'
-      : status.pluginKey === false && status.listening ? `${Platform.keys(S.plugin.keys.symbols)} is taken by another app. Pick other keys.`
-        : status.listening ? `On. Press ${Platform.keys(S.plugin.keys.symbols)} and click an app.`
-          : status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
+      : ready ? `On. ${wayText('plugin')} and click an app.` : wayProblem('plugin'));
   }
   let pluginStarted = false;
   function updatePlugin() {
     if (!S?.plugin) return;
     if (!pluginStarted) {
       pluginStarted = true;
-      pluginShortcut.render(S.plugin.keys.symbols, { pop: true });
+      ways.start();
       refreshPlugins();
     }
-    document.getElementById('pluginLede').textContent = `Press ${Platform.keys(S.plugin.keys.symbols)} and click any app. A plug lands on its corner. Click the plug to share out your processor, memory, network and sound, give it a network of its own, let it take over in Focus mode, or keep it running while you’re elsewhere.`;
+    document.getElementById('pluginLede').textContent = `${wayText('plugin')} and click any app. A plug lands on its corner. Click the plug to share out your processor, memory, network and sound, give it a network of its own, let it take over in Focus mode, or keep it running while you’re elsewhere.`;
     document.querySelectorAll('#pluginPage .picks').forEach((group) => {
       const v = String(S.plugin[group.dataset.key]);
       group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === v));
@@ -101,7 +99,7 @@ toolPage('plugin', (tool) => {
     for (const el of old.values()) if (!el.classList.contains('going')) el.remove();
     rows.forEach((el, i) => { if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null); });
     const n = plugList.length;
-    document.getElementById('plugCount').textContent = n ? `${n} app${n === 1 ? '' : 's'} plugged in, ${plugList.filter((p) => p.on).length} on.` : `None yet. Press ${Platform.keys(S.plugin.keys.symbols)} and click an app.`;
+    document.getElementById('plugCount').textContent = n ? `${n} app${n === 1 ? '' : 's'} plugged in, ${plugList.filter((p) => p.on).length} on.` : `None yet. ${wayText('plugin')} and click an app.`;
     if (typeof fit === 'function') fit();
   }
   async function refreshPlugins() {
@@ -140,5 +138,5 @@ toolPage('plugin', (tool) => {
   const shows = new MutationObserver(() => { if (!document.getElementById('pluginPage').hidden) refreshPlugins(); });
   shows.observe(document.getElementById('pluginPage'), { attributes: true, attributeFilter: ['hidden'] });
 
-  return { update: updatePlugin, status: updatePluginStatus, gone: () => { shows.disconnect(); pluginShortcut.gone(); } };
+  return { update: updatePlugin, status: updatePluginStatus, gone: () => { shows.disconnect(); ways.gone(); } };
 });

@@ -3,15 +3,8 @@
 function saveDebug(patch) {
   return save({ debug: { ...S.debug, ...patch } });
 }
-const DEBUG_CAPTIONS = {
-  double: 'Click the key to change it. Tap it twice, quickly.',
-  hold: 'Click the key to change it. Hold it down for a moment.',
-  shortcut: 'Click the keys to change them.',
-};
-const debugShortcut = shortcutWell({ tool: 'debug', well: document.getElementById('debugWell'), caption: 'debugCaption', label: 'Debug keys', idle: () => DEBUG_CAPTIONS.shortcut });
-modeSeg(document.getElementById('debugMode'), () => S.debug.mode, (mode) => saveDebug({ mode }).then(() => {
-  document.getElementById('debugCaption').textContent = DEBUG_CAPTIONS[S.debug.mode];
-}));
+const debugShortcut = shortcutWell({ tool: 'debug', well: document.getElementById('debugWell'), caption: 'debugCaption', label: 'Debug keys' });
+modeSeg(document.getElementById('debugMode'), () => S.debug.mode, (mode) => saveDebug({ mode }));
 document.getElementById('debugPower').addEventListener('click', (e) => {
   e.currentTarget.blur();
   debugShortcut.cancel();
@@ -31,8 +24,6 @@ document.querySelectorAll('#debugPage .picks').forEach((group) => {
   });
 });
 
-const debugTrigger = () => (S.debug.mode === 'shortcut' ? Platform.keys(S.debug.keys.symbols)
-  : S.debug.mode === 'hold' ? `and hold ${keyText(S.debug.key)}` : `${keyText(S.debug.key)} twice`);
 function updateDebugStatus() {
   if (!S?.debug) return;
   const on = S.debug.enabled !== false;
@@ -41,15 +32,12 @@ function updateDebugStatus() {
   power.setAttribute('aria-pressed', on);
   swapText(document.getElementById('debugPowerText'), on ? 'Turn off' : 'Turn on');
   document.getElementById('debugPage').classList.toggle('off', !on);
-  const shortcut = S.debug.mode === 'shortcut';
-  const ready = on && (shortcut ? status.debugKey : status.listening);
+  const ready = on && wayReady('debug');
   document.getElementById('debugStatus').classList.toggle('ready', ready);
   swapText(document.getElementById('debugStatusText'), !on
     ? 'Off.'
-    : ready ? `On. Press ${debugTrigger()} to check your ${Platform.say('Mac')}.`
-      : shortcut ? `${Platform.keys(S.debug.keys.symbols)} is taken by another app. Pick other keys.`
-        : status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
-  if (shortcut) document.querySelector('#debugPage .access')?.classList.remove('open');
+    : ready ? `On. ${wayText('debug')} to check your ${Platform.say('Mac')}.` : wayProblem('debug'));
+  if (S.debug.mode === 'shortcut') document.querySelector('#debugPage .access')?.classList.remove('open');
 }
 let debugStarted = false;
 function updateDebug() {
@@ -58,11 +46,8 @@ function updateDebug() {
     debugStarted = true;
     debugShortcut.render(S.debug.keys.symbols, { pop: true });
     document.getElementById('ddGlyph').innerHTML = Tools.glyph('debug', 13);
-    document.getElementById('debugCaption').textContent = DEBUG_CAPTIONS[S.debug.mode];
   }
-  const mode = S.debug.mode;
-  document.getElementById('debugLede').textContent = `${{ double: 'Double-tap the Debug key', hold: 'Hold the Debug key', shortcut: 'Press the Debug keys' }[mode]} and a small panel opens over whatever you’re doing. It shows what’s slowing things down or draining your battery, and fixes you can click.`;
-  document.getElementById('debugKeyLabel').textContent = mode === 'hold' ? 'Hold it' : 'Tap twice';
+  document.getElementById('debugLede').textContent = `${wayVerb('debug', 'Debug')} and a small panel opens over whatever you’re doing. It shows what’s slowing things down or draining your battery, and fixes you can click.`;
   document.querySelectorAll('#debugPage .picks').forEach((group) => {
     const v = String(S.debug[group.dataset.key]);
     group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === v));

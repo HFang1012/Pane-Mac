@@ -74,9 +74,9 @@ function resetStage() {
 // ---------- Scrawl: hold, slide, let go, draw, put down ----------
 function playScrawl() {
   const { W, H } = resetStage();
-  const wk = S.hotkey, dk = S.drawKey;
+  const dk = S.drawKey, o = openKeys(way('scrawl'), 'Wheel key'), stays = o.how !== 'hold'; // it stays open, for a click
   setKeys([
-    { id: 'wheel', sym: wk.symbol, label: 'Wheel key' },
+    ...o.keys,
     { id: 'draw', sym: dk.symbol, label: 'Draw key' },
     { id: 'esc', sym: 'esc', label: 'Put down' },
   ]);
@@ -92,21 +92,19 @@ function playScrawl() {
   const total = 4;
 
   placeCursor(W * 0.8, H * 0.82);
-  const tapFirst = S.wheelMode === 'double';
-  say(0, total, tapFirst ? `Tap ${wk.symbol}, then tap again and hold.` : `Hold ${wk.symbol} to open the wheel.`);
+  say(0, total, `${o.verb} to open the wheel.`);
   later(250, () => moveCursor(c.x, c.y, 700));
-  if (tapFirst) { later(700, () => press(['wheel'], true)); later(830, () => press(['wheel'], false)); }
+  if (stays) o.go(1000); else later(1050, () => press(o.ids, true));
   later(1050, () => {
-    press(['wheel'], true);
     wheelBox.innerHTML = Wheel.build({ items, size, pencilColor: color, colors: false });
     wheelBox.style.transform = `translate(${c.x - m.cx}px, ${c.y - m.cy}px)`;
     Wheel.setHover(wheelBox.querySelector('svg'), -1, items, true);
   });
 
-  later(2300, () => { say(1, total, 'Slide to the pencil, then let go.'); moveCursor(pick.x, pick.y, 450); });
+  later(2300, () => { say(1, total, stays ? 'Click the pencil.' : 'Slide to the pencil, then let go.'); moveCursor(pick.x, pick.y, 450); });
   later(2650, () => Wheel.setHover(wheelBox.querySelector('svg'), items.indexOf('pencil'), items, true));
   later(3500, () => {
-    press(['wheel'], false);
+    press(o.ids, false);
     const svg = wheelBox.querySelector('svg');
     svg?.querySelector('.slice[data-id="pencil"]')?.classList.add('picked');
     svg?.classList.remove('enter');
@@ -150,13 +148,8 @@ function playScrawl() {
 function playAway() {
   const { W, H } = resetStage();
   const a = S.away;
-  const tap = a.mode === 'double';
-  const tapKeys = a.key.keys || [a.key];
-  const syms = tap ? tapKeys.map((k) => k.symbol) : a.keys.symbols;
-  const names = tap ? tapKeys.map((k) => k.name) : a.keys.name.split(' ');
-  setKeys(syms.map((sym, i) => ({ id: `k${i}`, sym, label: names[i] || '' })));
-  const all = syms.map((_, i) => `k${i}`);
-  const combo = Platform.keys(syms);
+  const o = openKeys(a, 'Away key');
+  setKeys(o.keys);
   document.getElementById('stageMsg').textContent = a.message.trim() || Tools.DEFAULT_MESSAGE;
   const since = document.getElementById('stageSince');
   since.hidden = !a.showTime;
@@ -166,23 +159,19 @@ function playAway() {
   const total = 3;
 
   placeCursor(W * 0.22, H * 0.7);
-  // A double-tap presses the key twice; a shortcut presses its keys once.
-  const twice = (at) => { if (tap) { later(at - 300, () => press(all, true)); later(at - 180, () => press(all, false)); } later(at, () => press(all, true)); };
-  say(0, total, tap ? `Tap ${combo} twice to step away.` : `Press ${combo} to step away.`);
+  say(0, total, `${o.verb} to step away.`);
   later(200, () => moveCursor(W * 0.6, H * 0.62, 800));
-  twice(1300);
-  later(1400, () => stage.classList.add('away'));
-  later(1750, () => press(all, false));
+  o.go(1300);
+  later(1400 + o.wait, () => stage.classList.add('away'));
 
   later(3300, () => {
     say(1, total, a.hidePointer ? 'Your screen blurs and the pointer hides.' : 'Your screen blurs behind your note.');
     if (a.hidePointer) cursorEl.classList.add('gone');
   });
 
-  later(5700, () => say(2, total, tap ? `Tap ${combo} twice again to come back.` : `Press ${combo} again to come back.`));
-  twice(6000);
-  later(6150, () => { stage.classList.remove('away'); cursorEl.classList.remove('gone'); });
-  later(6500, () => press(all, false));
+  later(5700, () => say(2, total, `${o.verb} again to come back.`));
+  o.go(6000);
+  later(6150 + o.wait, () => { stage.classList.remove('away'); cursorEl.classList.remove('gone'); });
   later(9000, () => play());
 }
 
@@ -222,8 +211,8 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 function playSpin() {
   const { W, H } = resetStage();
   const sp = S.spin;
-  const k = sp.key;
-  setKeys([{ id: 'spin', sym: k.symbol, label: k.side ? `Spin key (${k.side})` : 'Spin key' }]);
+  const o = openKeys(sp, 'Spin key'), stays = o.how !== 'hold'; // it stays open, for a click
+  setKeys(o.keys);
   const layout = sp.wheel.filter((x) => x.on).map((x) => x.id);
   const size = 46;
   const m = Spin.metrics(size, true);
@@ -245,11 +234,10 @@ function playSpin() {
     t.innerHTML = `<b>${songs[i].title}</b><small>${songs[i].artist}</small>`;
     t.classList.remove('swap'); void t.offsetWidth; t.classList.add('swap');
   };
-  const tapFirst = sp.mode === 'double';
   const open = (at, song) => {
-    if (tapFirst) { later(at - 350, () => press(['spin'], true)); later(at - 220, () => press(['spin'], false)); }
+    if (stays) o.go(at);
     later(at, () => {
-      press(['spin'], true);
+      if (!stays) press(o.ids, true);
       wheelBox.innerHTML = Spin.build({ size, np: np(song), compact: true, layout });
       wheelBox.style.transform = `translate(${c.x - m.cx}px, ${c.y - m.cy}px)`;
       Spin.setHover(wheelBox.querySelector('svg'), -1, { np: np(song), size, layout });
@@ -257,7 +245,7 @@ function playSpin() {
   };
   const hover = (id, song) => Spin.setHover(wheelBox.querySelector('svg'), id == null ? -1 : Spin.SLICE[id], { np: np(song), size, layout });
   const close = (at, picked) => later(at, () => {
-    press(['spin'], false);
+    press(o.ids, false);
     const svg = wheelBox.querySelector('svg');
     if (picked) svg?.querySelector(`.slice[data-id="${picked}"]`)?.classList.add('picked');
     svg?.classList.remove('enter'); svg?.classList.add('leave');
@@ -266,14 +254,14 @@ function playSpin() {
   const total = 4;
 
   placeCursor(W * 0.85, H * 0.8);
-  say(0, total, tapFirst ? `Tap ${k.symbol}, then tap again and hold.` : `Hold ${k.symbol} to open the music wheel.`);
+  say(0, total, `${o.verb} to open the music wheel.`);
   later(250, () => moveCursor(c.x, c.y, 700));
   open(1100, 0);
-  later(2300, () => { say(1, total, `Slide to ${name}, then let go.`); const p = spot(target); moveCursor(p.x, p.y, 450); });
+  later(2300, () => { say(1, total, stays ? `Click ${name}.` : `Slide to ${name}, then let go.`); const p = spot(target); moveCursor(p.x, p.y, 450); });
   later(2700, () => hover(target, 0));
   close(3500, target);
   later(3600, () => { say(2, total, target === 'next' ? 'The next song plays.' : `${name} happens.`); if (target === 'next') setSong(1); });
-  later(5400, () => say(3, total, 'Changed your mind? Slide back to the middle.'));
+  later(5400, () => say(3, total, stays ? 'Changed your mind? Click the middle.' : 'Changed your mind? Slide back to the middle.'));
   open(5900, 1);
   later(6400, () => { const p = spot(other); moveCursor(p.x, p.y, 420); });
   later(6800, () => hover(other, 1));
@@ -406,7 +394,7 @@ function playDebug() {
 // ---------- Plugin: pick an app, a plug lands on it, its menu shares out your Mac ----------
 function playPlugin() {
   const { W, H } = resetStage();
-  const o = openKeys({ mode: 'shortcut', keys: (S.plugin || Tools.find('plugin')).keys }, 'Plugin keys');
+  const o = openKeys({ mode: 'shortcut', ...(S.plugin || Tools.find('plugin')) }, 'Plugin key');
   setKeys(o.keys);
   const total = 3;
   const win = stage.querySelector('.v2');
@@ -526,7 +514,7 @@ const POINTER_ART = (() => {
 })();
 function playMouse() {
   const { W, H } = resetStage();
-  const o = openKeys({ mode: 'shortcut', keys: (S.mouse || Tools.find('mouse')).keys }, 'Pointer keys');
+  const o = openKeys({ mode: 'shortcut', ...(S.mouse || Tools.find('mouse')) }, 'Pointer key');
   setKeys(o.keys);
   const total = 4;
   cursorEl.classList.add('pointing');

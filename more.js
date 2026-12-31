@@ -9,7 +9,7 @@ const ABOUT = {
   },
   away: {
     text: 'Every screen blurs, with a note for whoever walks by and how long you’ve been gone. Your Mac stays awake behind it. The same keys bring you back.',
-    needs: 'Nothing. A double-tap key needs Accessibility.',
+    needs: 'Accessibility, only for a double-tap or held key.',
   },
   spin: {
     text: 'A wheel for your music, wherever your pointer is: play, skip, turn it up, or scroll through what’s next. It works with Spotify, Apple Music, or any player with media keys.',
@@ -17,7 +17,7 @@ const ABOUT = {
   },
   jot: {
     text: 'A small note opens at your pointer. Write it, pick when, and send it off. It comes back on screen when it’s due, and you can snooze it or mark it done.',
-    needs: 'Accessibility, to notice a double-tap.',
+    needs: 'Accessibility, only for a double-tap or held key.',
   },
   tweak: {
     text: 'Point at a file on your desktop or in Finder and click. Crop and resize pictures, trim video and sound, find and replace in text, rename, or change its type, then save it back.',
@@ -34,7 +34,7 @@ const ABOUT = {
   },
   mouse: {
     text: 'Swap the Mac’s pointer for a picture: one of three that come with it, or your own. Each job gets its own picture: pointing, clicking, typing, dragging and resizing. It also changes how the mouse behaves, like its speed, scrolling and double-click, and can put it all back.',
-    needs: 'Nothing.',
+    needs: 'Accessibility, only for a double-tap or held key.',
   },
   grab: {
     text: 'A wheel of the files you last edited or downloaded opens at your pointer. Scroll through them, click the ones you want, and they come along on your pointer. Your next click drops them: in a folder, a message, an upload box, anywhere you could drag a file.',
@@ -60,13 +60,12 @@ let moreOn = false; // the page is showing
 const isOn = (id) => (id === 'scrawl' ? S.enabled : S[id]?.enabled) !== false;
 const kb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 function opensWith(id) {
-  if (id === 'scrawl') return `${S.wheelMode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(S.hotkey)}`;
+  if (id === 'scrawl') return wayText('scrawl');
   if (id === 'pulse') { // no one key: each profile has its own
     const k = S.pulse?.profiles.find((p) => p.on && p.trigger)?.trigger;
     return S.pulse ? (k ? `Press ${Platform.keys(k.symbols)}` : 'Start a profile on its page') : 'Press F6';
   }
   const t = S[id] || Tools.find(id);
-  if (id === 'spin') return `${t.mode === 'double' ? 'Tap, then hold' : 'Hold'} ${keyText(t.key)}`;
   if (t.mode === 'double') return `Tap ${keyText(t.key)} twice`;
   if (t.mode === 'hold') return `Hold ${keyText(t.key)}`;
   return `Press ${Platform.keys(t.keys.symbols)}`;

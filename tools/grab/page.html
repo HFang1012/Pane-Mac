@@ -11,23 +11,24 @@
 
     <div class="seg rise" style="--d:150ms" role="radiogroup" aria-label="Open the wheel with" id="grabMode">
       <span class="seg-thumb"></span>
-      <button role="radio" data-mode="shortcut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="3"/><path d="M7.5 11.5h.01M12 11.5h.01M16.5 11.5h.01M9 14.7h6"/></svg>Press</button>
-      <button role="radio" data-mode="hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="13" width="14" height="8" rx="3"/><path d="M12 3v6.5M9 6.8l3 3 3-3"/></svg>Hold</button>
+      <button role="radio" data-mode="shortcut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg>Shortcut</button>
+      <button role="radio" data-mode="double"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M9 6.5 8 4M12 5.5V3M15 6.5 16 4"/></svg>Double-tap</button>
+      <button role="radio" data-mode="hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M12 3v5M9.5 5.5 12 8l2.5-2.5"/></svg>Hold</button>
     </div>
     <div class="keyrow rise" style="--d:160ms" data-for="grabMode">
       <div class="keyslot" data-mode="shortcut">
         <button class="keywell" id="grabWell" aria-describedby="grabCaption">
-          <svg class="ants" aria-hidden="true"><rect rx="15"/></svg>
+          <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
           <span class="keys"></span>
         </button>
         <span class="keylabel">Grab keys</span>
       </div>
-      <div class="keyslot" data-mode="hold" hidden>
+      <div class="keyslot" data-mode="double hold" hidden>
         <button class="keywell" data-which="grabKey" aria-describedby="grabCaption">
           <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
           <span class="keys"></span>
         </button>
-        <span class="keylabel">Grab key</span>
+        <span class="keylabel" data-way>Tap twice</span>
       </div>
     </div>
     <p class="caption rise" style="--d:200ms" id="grabCaption">Click the keys to change them.</p>

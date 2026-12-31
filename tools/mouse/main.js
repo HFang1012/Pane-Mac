@@ -19,7 +19,8 @@ const WIN = process.platform === 'win32';
 const SCALES = [50, 75, 100, 125, 150, 200, 300];
 const defaults = {
   // Swaps between your pointer and the Mac's, wherever you are.
-  mode: 'shortcut',
+  mode: 'shortcut', // or 'double' (a key tapped twice) or 'hold'
+  key: Platform.heldKey('ShiftRight'),
   keys: Platform.shortcut(Platform.isWin ? 'I' : 'M'), // Ctrl+Win+M is Windows' Magnifier
   showing: true, // your pointer, rather than the Mac's
   scale: 100, // every picture's size, together
@@ -28,7 +29,9 @@ const defaults = {
   enabled: true,
 };
 function clean(x) {
-  const out = { ...defaults, ...x, mode: 'shortcut' };
+  const out = { ...defaults, ...x };
+  if (!['shortcut', 'double', 'hold'].includes(out.mode)) out.mode = defaults.mode;
+  if (!out.key?.keys?.length) out.key = defaults.key;
   if (!SCALES.includes(out.scale)) out.scale = defaults.scale;
   for (const k of ['showing', 'typing', 'shake', 'enabled']) out[k] = out[k] !== false;
   return out;
@@ -333,7 +336,7 @@ function start(pane) {
     menu: () => [{
       label: 'Pointer', enabled: S().enabled,
       submenu: [
-        { label: Platform.say('Mac’s Own'), type: 'radio', checked: !S().showing, accelerator: S().keys.accelerator, registerAccelerator: false, click: () => { if (S().showing) swap(); } },
+        { label: Platform.say('Mac’s Own'), type: 'radio', checked: !S().showing, ...(S().mode !== 'shortcut' || S().keys.fn ? {} : { accelerator: S().keys.accelerator, registerAccelerator: false }), click: () => { if (S().showing) swap(); } },
         ...lib.list().map((x) => ({ label: x.name, type: 'radio', checked: S().showing && x.id === lib.active, click: () => use(x.id) })),
       ],
     }],

@@ -11,14 +11,17 @@ const PluginEngine = require('./engine.js');
 const WIN = process.platform === 'win32';
 
 const defaults = {
-  // Press its keys and pick an app: a plugin lands on it. Shortcut only. (Windows keeps Ctrl+Win+P for itself.)
-  mode: 'shortcut',
+  // Press its keys and pick an app: a plugin lands on it. (Windows keeps Ctrl+Win+P for itself.)
+  mode: 'shortcut', // or 'double' (a key tapped twice) or 'hold'
+  key: Platform.heldKey('ShiftRight'),
   keys: Platform.shortcut(Platform.isWin ? 'U' : 'P'),
   badge: 'always', // the badge on a plugged-in app's corner: 'always' (whenever its corner shows) | 'front' (only while you're in it)
   enabled: true,
 };
 function clean(x) {
-  const out = { ...defaults, ...x, mode: 'shortcut' };
+  const out = { ...defaults, ...x };
+  if (!['shortcut', 'double', 'hold'].includes(out.mode)) out.mode = defaults.mode;
+  if (!out.key?.keys?.length) out.key = defaults.key;
   if (!['always', 'front'].includes(out.badge)) out.badge = defaults.badge;
   // Where each pod was dragged to: which corner of its app's window it's nearest, and how far in from it.
   const spots = {};
@@ -750,7 +753,7 @@ function start(pane) {
       return false;
     },
     menu: () => [{
-      label: 'Plug Into an App…', enabled: on() && !picker, ...(on() ? { accelerator: pane.settings().keys.accelerator, registerAccelerator: false } : {}),
+      label: 'Plug Into an App…', enabled: on() && !picker, ...(on() && pane.settings().mode === 'shortcut' && !pane.settings().keys.fn ? { accelerator: pane.settings().keys.accelerator, registerAccelerator: false } : {}),
       click: () => setTimeout(() => { if (!pluginBlocked()) startPicker(); }, 200),
     }],
     changed: pluginEnabledChanged,

@@ -16,25 +16,41 @@ async function save(patch) {
 const wells = [...document.querySelectorAll('.keywell[data-which]')];
 const wellFor = (which) => wells.find((w) => w.dataset.which === which);
 const KEY_NAMES = { hotkey: 'Wheel key', drawKey: 'Draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key' };
-const DEFAULT_CAPTION = 'Click a key to change it. Hold several to use them together.';
-const JOT_CAPTION = 'Click the key to change it. Tap it twice, quickly.';
-const TAP_HOLD_CAPTION = 'Click the key to change it. Tap it, then tap again and hold.';
 let listening = null; // which key is being chosen
 const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug' };
 const keyOf = (which) => (OWN_KEY[which] ? S[OWN_KEY[which]]?.key : S[which]);
-const TWEAK_CAPTION = JOT_CAPTION;
-// Keys that are tapped rather than held take one modifier (the main process says the same).
-const tapped = (which) => ['jotKey', 'tweakKey', 'awayKey', 'debugKey'].includes(which) ||
-  (which === 'hotkey' && S?.wheelMode === 'double') || (which === 'spinKey' && S?.spin?.mode === 'double');
-// Each page's caption, as it reads when nothing is being chosen. Pages set to a shortcut leave theirs to it.
-const CAPTIONS = {
-  hotkey: () => (S?.wheelMode === 'double' ? 'Click a key to change it. Tap the wheel key, then tap again and hold.' : DEFAULT_CAPTION),
-  spinKey: () => (S?.spin?.mode === 'double' ? TAP_HOLD_CAPTION : DEFAULT_CAPTION),
-  jotKey: () => (S?.jot?.mode === 'shortcut' ? null : JOT_CAPTION),
-  tweakKey: () => (S?.tweak?.mode === 'shortcut' ? null : TWEAK_CAPTION),
-  awayKey: () => (S?.away?.mode === 'double' ? JOT_CAPTION : null),
-  debugKey: () => (S?.debug?.mode === 'shortcut' ? null : S?.debug?.mode === 'hold' ? 'Click the key to change it. Hold it down for a moment.' : JOT_CAPTION),
+
+// ---------- how a tool opens: a shortcut, a key tapped twice, or a key held ----------
+// Every tool has all three. Scrawl's are at the top of the settings; the rest have their own.
+const way = (tool) => (tool === 'scrawl' ? S && { mode: S.wheelMode, keys: S.wheelKeys, key: S.hotkey } : S?.[tool]);
+const WHEEL_TOOLS = ['scrawl', 'spin', 'grab']; // held, these are up for as long as the key is, so it can be a few keys
+const toolOf = (which) => OWN_KEY[which] || 'scrawl';
+// Keys that are tapped, or held for a moment, take one modifier (the main process says the same).
+const tapped = (which) => which !== 'drawKey' && (!WHEEL_TOOLS.includes(toolOf(which)) || way(toolOf(which))?.mode === 'double');
+const WAY_CAPTION = {
+  shortcut: 'Click the keys to change them.',
+  double: 'Click the key to change it. Tap it twice, quickly.',
+  hold: 'Click the key to change it. Hold it down for a moment.',
 };
+// A page's caption, as it reads when nothing is being chosen.
+function wayCaption(tool) {
+  const mode = way(tool)?.mode;
+  if (tool === 'pulse') return mode === 'shortcut' ? null : `Turns Pulse on and off. ${WAY_CAPTION[mode]}`; // its page says the rest
+  if (mode === 'hold' && WHEEL_TOOLS.includes(tool)) return 'Click a key to change it. Hold several to use them together.';
+  if (mode === 'double' && tool !== 'grab' && WHEEL_TOOLS.includes(tool)) return 'Click the key to change it. Tap it twice, or keep holding the second tap.';
+  return WAY_CAPTION[mode] || null;
+}
+// "Press ⌃⌘J", "Tap left ⌃ twice" or "Hold left ⌃", for status lines.
+function wayText(tool) {
+  const w = way(tool);
+  return w.mode === 'shortcut' ? `Press ${Platform.keys(w.keys.symbols)}` : w.mode === 'hold' ? `Hold ${keyText(w.key)}` : `Tap ${keyText(w.key)} twice`;
+}
+// "Press the Jot keys", "Double-tap the Jot key" or "Hold the Jot key", for the line under a page's title.
+const wayVerb = (tool, name) => ({ shortcut: `Press the ${name} keys`, double: `Double-tap the ${name} key`, hold: `Hold the ${name} key` })[way(tool).mode];
+// Whether its way of opening works right now, and what's in the way if it doesn't.
+const wayReady = (tool) => (way(tool).mode === 'shortcut' ? status[`${tool}Key`] !== false : status.listening);
+const wayProblem = (tool) => (way(tool).mode === 'shortcut' && status[`${tool}Key`] === false ? `${Platform.keys(way(tool).keys.symbols)} is taken by another app. Pick other keys.`
+  : status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
 
 // One keycap per key in the combo. A key that counts on one side only (Spin's right ⌘) says which side.
 function keycaps(keys, { pop = false, held = false } = {}) {
@@ -90,7 +106,7 @@ function dressWell(well) {
     listening = which;
     well.classList.add('listening');
     well.querySelector('.keys').innerHTML = '<span class="prompt pop">Hold keys</span>';
-    setCaption(tapped(which) ? Platform.say('Press ⌃, ⌥, ⇧ or ⌘. Esc cancels.') : 'Hold one key, or a few together. Esc cancels.', false, which);
+    setCaption(tapped(which) ? Platform.say('Press fn, ⌃, ⌥, ⇧ or ⌘. Esc cancels.') : 'Hold one key, or a few together. Esc cancels.', false, which);
   });
 }
 wells.forEach(dressWell);
@@ -101,7 +117,7 @@ function stopListening(popWhich = null) {
   resetCaptions();
 }
 function resetCaptions() {
-  for (const [which, text] of Object.entries(CAPTIONS)) { const t = text(); if (t) setCaption(t, false, which); }
+  for (const which of Object.keys(KEY_NAMES)) { const t = which !== 'drawKey' && wayCaption(toolOf(which)); if (t) setCaption(t, false, which); }
 }
 // A tool switched to a way whose keys another tool was using: its keys moved, and its caption says where.
 scrawl.on('keys:moved', (list) => {
@@ -120,6 +136,9 @@ const NAMED = {
   ...(Platform.isWin
     ? { Space: ['Space', 'Space'], Enter: ['Return', 'Enter'], Tab: ['Tab', 'Tab'], Backspace: ['Backspace', 'Back'], Delete: ['Delete', 'Del'], Escape: ['Escape', 'Esc'] }
     : { Space: ['Space', '␣'], Enter: ['Return', '↩'], Tab: ['Tab', '⇥'], Backspace: ['Backspace', '⌫'], Delete: ['Delete', '⌦'], Escape: ['Escape', '⎋'] }),
+  ...(Platform.isWin
+    ? { Home: ['Home', 'Home'], End: ['End', 'End'], PageUp: ['PageUp', 'PgUp'], PageDown: ['PageDown', 'PgDn'] }
+    : { Home: ['Home', '↖'], End: ['End', '↘'], PageUp: ['PageUp', '⇞'], PageDown: ['PageDown', '⇟'] }),
   ArrowUp: ['Up', '↑'], ArrowDown: ['Down', '↓'], ArrowLeft: ['Left', '←'], ArrowRight: ['Right', '→'],
   Minus: ['-', '-'], Equal: ['=', '='], BracketLeft: ['[', '['], BracketRight: [']', ']'], Semicolon: [';', ';'], Quote: ["'", "'"],
   Comma: [',', ','], Period: ['.', '.'], Slash: ['/', '/'], Backslash: ['\\', '\\'], Backquote: ['`', '`'],
@@ -131,26 +150,33 @@ function mainKey(code) {
   if (/^F\d{1,2}$/.test(code)) return [code, code];
   return NAMED[code] || null;
 }
-const held = (e) => MOD_ORDER.filter((m) => e[m.prop]);
+// A page isn't told about fn, so the main process says when it's held.
+let fnHeld = false;
+const held = (e) => MOD_ORDER.filter((m) => (m.prop === 'fnKey' ? fnHeld : e[m.prop]));
 
 const shortcutWells = [];
 const cancelShortcuts = () => shortcutWells.forEach((w) => w.cancel());
 // One well per tool. `idle` is the caption when nothing is being chosen; `done` runs after new keys are saved.
-function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys to change them.', done = () => {} }) {
+function shortcutWell({ tool, well, caption, label, idle = () => WAY_CAPTION.shortcut, done = () => {} }) {
   let on = false;
   const off = new AbortController(); // lets go of the window's keys when a tool's page is taken away
   const setCap = (text, warn = false) => { const c = $(caption); c.textContent = text; c.classList.toggle('warn', warn); };
+  let mods = [];
+  const showHeld = () => {
+    if (mods.length) render(mods.map((m) => m.sym), { partial: true });
+    else well.querySelector('.keys').innerHTML = '<span class="prompt">Press keys</span>';
+  };
   function render(symbols, { pop = false, partial = false } = {}) {
     well.querySelector('.keys').innerHTML = symbols.map((s, i) =>
       `<span class="keycap${s.length > 1 ? ' word' : ''}${pop ? ' pop' : ''}${partial ? ' held' : ''}" style="--d:${i * 50}ms" aria-hidden="true">${s}</span>`).join('');
-    well.setAttribute('aria-label', `${label}: ${S[tool].keys.name}. Click to change.`);
+    well.setAttribute('aria-label', `${label}: ${way(tool).keys.name}. Click to change.`);
   }
   function cancel() {
     if (!on) return;
     on = false;
     well.classList.remove('listening');
     scrawl.send('shortcut:bind', tool, false);
-    render(S[tool].keys.symbols);
+    render(way(tool).keys.symbols);
     setCap(idle());
   }
   well.addEventListener('click', () => {
@@ -159,25 +185,33 @@ function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys
     if (listening) { stopListening(); scrawl.send('bind:cancel'); }
     cancelShortcuts();
     on = true;
+    mods = [];
+    fnHeld = false;
     well.classList.add('listening');
     scrawl.send('shortcut:bind', tool, true);
     well.querySelector('.keys').innerHTML = '<span class="prompt pop">Press keys</span>';
-    setCap(Platform.say('Hold ⌘, ⌃ or ⌥ and press a key.'));
+    setCap(Platform.say('Hold ⌘, ⌃, ⌥ or fn and press a key.'));
   });
   addEventListener('keydown', async (e) => {
     if (!on) return;
     e.preventDefault();
     e.stopPropagation();
-    const mods = held(e);
+    mods = held(e);
     if (e.code === 'Escape' && !mods.length) { cancel(); return; }
     const key = mainKey(e.code);
     if (!key) { // only modifiers so far: show them as they're held
-      if (mods.length) render(mods.map((m) => m.sym), { partial: true });
+      if (mods.length) showHeld();
       return;
     }
-    if (!mods.some((m) => m.prop !== 'shiftKey')) { setCap(Platform.say('Add ⌘, ⌃ or ⌥ too.'), true); shake(well); return; }
+    if (!mods.some((m) => m.prop !== 'shiftKey')) { setCap(Platform.say('Add ⌘, ⌃, ⌥ or fn too.'), true); shake(well); return; }
+    const reach = Platform.needsFn(e.code); // fn is only how this key is reached, so it's saved without it
+    if (reach && mods.every((m) => m.prop === 'fnKey') && !/^F\d/.test(e.code)) { setCap(`${key[1]} needs ⌘, ⌃ or ⌥ too.`, true); shake(well); return; }
+    if (reach) mods = mods.filter((m) => m.prop !== 'fnKey');
+    const fn = mods.some((m) => m.prop === 'fnKey');
     const keys = {
-      accelerator: [...mods.map((m) => m.acc), key[0]].join('+'),
+      accelerator: [...mods.map((m) => m.acc).filter(Boolean), key[0]].join('+'),
+      code: e.code,
+      ...(fn ? { fn } : {}),
       symbols: [...mods.map((m) => m.sym), key[1]],
       name: [...mods.map((m) => m.name), key[0]].join(' '),
     };
@@ -185,27 +219,56 @@ function shortcutWell({ tool, well, caption, label, idle = () => 'Click the keys
     well.classList.remove('listening');
     const { settings, error } = await scrawl.invoke('shortcut:keys', tool, keys);
     S = settings;
-    render(S[tool].keys.symbols, { pop: !error });
+    render(way(tool).keys.symbols, { pop: !error });
     if (error) { setCap(error, true); shake(well); } else setCap(idle());
     done();
     pollStatus();
   }, { capture: true, signal: off.signal });
   addEventListener('keyup', (e) => {
     if (!on) return;
-    const mods = held(e);
-    well.querySelector('.keys').innerHTML = mods.length
-      ? mods.map((m) => `<span class="keycap${m.sym.length > 1 ? ' word' : ''} held" aria-hidden="true">${m.sym}</span>`).join('')
-      : '<span class="prompt">Press keys</span>';
+    mods = held(e);
+    showHeld();
   }, { signal: off.signal });
   addEventListener('blur', cancel, { signal: off.signal });
   const gone = () => { cancel(); off.abort(); shortcutWells.splice(shortcutWells.indexOf(api), 1); };
-  const api = { cancel, render, gone, get listening() { return on; } };
+  // fn went down or up: its cap joins the others, in order.
+  const fnMoved = () => { if (!on) return; const now = {}; for (const m of mods) now[m.prop] = true; mods = held(now); showHeld(); };
+  const api = { cancel, render, gone, fnMoved, get listening() { return on; } };
   shortcutWells.push(api);
   return api;
 }
+scrawl.on('fn', (on) => { fnHeld = on; shortcutWells.forEach((w) => w.fnMoved()); });
 
-// ---------- how a tool opens: two ways, side by side (hold or double-tap, a shortcut or double-tap) ----------
+// ---------- the switch between the three ways ----------
 // `get` reads the mode, `set` saves a new one. The key slots below it show or hide by their data-mode.
+// The same for a downloaded tool's page, which comes and goes: its switch, its shortcut's well and its key's.
+function toolWays(tool, name, { shortcut = true } = {}) {
+  const which = `${tool}Key`, seg = $(`${tool}Mode`), well = seg.parentElement.querySelector(`[data-which="${which}"]`);
+  const keys = shortcut && shortcutWell({ tool, well: $(`${tool}Well`), caption: `${tool}Caption`, label: `${name} keys` });
+  KEY_NAMES[which] = `${name} key`;
+  OWN_KEY[which] = tool;
+  wells.push(well);
+  dressWell(well);
+  modeSeg(seg, () => way(tool)?.mode, (mode) => save({ [tool]: { ...S[tool], mode } }));
+  return {
+    cancel: () => keys?.cancel(),
+    // Once its settings are here.
+    start() {
+      if (shortcut) keys.render(way(tool).keys.symbols, { pop: true });
+      renderKey(which, true);
+      renderSegs();
+      const t = wayCaption(tool);
+      if (t) $(`${tool}Caption`).textContent = t;
+    },
+    gone() {
+      keys?.gone();
+      if (listening === which) { stopListening(); scrawl.send('bind:cancel'); }
+      wells.splice(wells.indexOf(well), 1);
+      segs.splice(segs.findIndex((s) => s.seg === seg), 1);
+      delete KEY_NAMES[which]; delete OWN_KEY[which];
+    },
+  };
+}
 const segs = [];
 function placeSeg(seg, mode, animate = true) {
   const on = seg.querySelector(`[data-mode="${mode}"]`);
@@ -245,8 +308,11 @@ function renderSegs() {
     for (const b of s.seg.querySelectorAll('button')) b.setAttribute('aria-checked', b.dataset.mode === mode);
     const row = s.seg.parentElement.querySelector(`.keyrow[data-for="${s.seg.id}"]`);
     for (const slot of row?.querySelectorAll('.keyslot[data-mode]') || []) slot.hidden = !slot.dataset.mode.split(' ').includes(mode);
+    const label = row?.querySelector('.keylabel[data-way]'); // a tapped key and a held one share a well
+    if (label && mode !== 'shortcut') label.textContent = mode === 'hold' ? 'Hold it' : 'Tap twice';
   }
 }
+const wheelShortcut = shortcutWell({ tool: 'scrawl', well: $('wheelWell'), caption: 'keycaption', label: 'Wheel keys' });
 modeSeg($('wheelMode'), () => S.wheelMode, (mode) => save({ wheelMode: mode }));
 
 function shake(el) {
@@ -612,12 +678,10 @@ function updateStatus() {
     btn.textContent = needsRestart ? 'Restart Pane' : 'Open Accessibility settings';
     btn.onclick = () => scrawl.send(needsRestart ? 'app:relaunch' : 'perm:open');
   });
-  $('status').classList.toggle('ready', on && enabled);
+  $('status').classList.toggle('ready', on && enabled && wayReady('scrawl'));
   swapText($('statusText'), !enabled
     ? 'Off. Your keys work as normal.'
-    : on
-      ? `On. ${S.wheelMode === 'double' ? `Tap ${keyText(S.hotkey)}, then tap and hold it` : `Hold ${keyText(S.hotkey)}`} for the wheel, ${keyText(S.drawKey)} to draw.`
-      : trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
+    : on && wayReady('scrawl') ? `On. ${wayText('scrawl')} for the wheel, ${keyText(S.drawKey)} to draw.` : wayProblem('scrawl'));
   if (typeof updateAwayStatus === 'function') updateAwayStatus();
   if (typeof updateSpinStatus === 'function') updateSpinStatus();
   if (typeof updateJotStatus === 'function') updateJotStatus();
@@ -638,10 +702,9 @@ document.addEventListener('animationend', (e) => {
 // ---------- go ----------
 function update() {
   renderSegs();
+  for (const h of document.querySelectorAll('[data-opens]')) h.textContent = { shortcut: 'Press a shortcut.', double: 'Tap twice.', hold: 'Hold a key.' }[way(h.dataset.opens).mode];
   for (const which of Object.keys(KEY_NAMES)) if (listening !== which) renderKey(which);
-  $('scrawlLede').textContent = S.wheelMode === 'double'
-    ? 'Tap the wheel key, then tap it again and hold. Slide to a tool and let go. Drag to draw. Press Esc when you’re done.'
-    : 'Hold the wheel key, slide to a tool and let go. Drag to draw. Press Esc when you’re done.';
+  $('scrawlLede').textContent = `${wayVerb('scrawl', 'wheel')}${S.wheelMode === 'hold' ? ', slide to a tool and let go' : ' and click a tool'}. Drag to draw, or click for a dot. Press Esc when you’re done.`;
   renderPreview();
   renderTiles();
   renderSwatches();
@@ -667,6 +730,7 @@ domReady.then(() => scrawl.invoke('settings:get')).then(({ settings, version }) 
     renderKey(which, true);
     wellFor(which).querySelector('.keycap').style.setProperty('--d', `${260 + i * 80}ms`);
   });
+  wheelShortcut.render(S.wheelKeys.symbols, { pop: true });
   update();
   resetCaptions();
   if (typeof startSwitcher === 'function') startSwitcher();

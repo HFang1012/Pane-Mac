@@ -48,11 +48,14 @@ function asBackground(w) {
 // ---------- keys, by name ----------
 const keyName = {};
 for (const [k, v] of Object.entries(UiohookKey)) if (!(v in keyName)) keyName[v] = k;
+const FN = 0x0E63; // the fn key, which only Pane's own build of the hook tells (scripts/uiohook.js)
+keyName[FN] = 'Fn';
 // A modifier counts only on the side it was pressed: left ⌥ and right ⌥ are different keys.
 function keyInfo(code) {
   const n = keyName[code] || `Key ${code}`;
   const base = n.replace(/Right$/, '');
   const mod = Platform.MODIFIERS[base];
+  if (code === FN) return { codes: [code], symbol: mod[0], name: mod[1] };
   if (mod) {
     const side = n.endsWith('Right') ? 'right' : 'left';
     return { codes: [code], symbol: mod[0], name: `${side === 'right' ? 'Right' : 'Left'} ${mod[1]}`, side };
@@ -67,8 +70,11 @@ function keyInfo(code) {
 const TOOL_IDS = ['pencil', 'eraser', 'clear', 'undo', 'redo', 'toggle'];
 const DEFAULTS = {
   hotkey: keyInfo(UiohookKey.Alt),
-  // 'hold': hold the wheel key. 'double': tap it, then tap again and keep holding.
+  // Every tool opens one of three ways (WAYS). For a wheel: 'hold' keeps it up while the key is held, and letting go
+  // picks. 'shortcut' opens it to stay, and a click picks. 'double' does either: tap twice and it stays, or keep
+  // holding the second tap.
   wheelMode: 'hold',
+  wheelKeys: Platform.shortcut('R'),
   // Held while a tool is in hand, it puts the pen down without clicking.
   drawKey: keyInfo(UiohookKey.Ctrl),
   tools: TOOL_IDS.map((id) => ({ id, on: true })),
@@ -86,7 +92,7 @@ const DEFAULTS = {
   away: {
     // A shortcut, not a held key: it toggles the Away screen. ⌃⌘A stays clear of Scrawl's ⌥ and of most apps.
     // Or double-tap a key (right ⇧ to start) instead.
-    mode: 'shortcut', // 'shortcut' | 'double'
+    mode: 'shortcut',
     keys: Platform.shortcut('A'),
     key: keyInfo(UiohookKey.ShiftRight),
     message: Tools.DEFAULT_MESSAGE,
@@ -100,7 +106,8 @@ const DEFAULTS = {
     // Held like Scrawl's wheel key. The right ⌘ alone, so it stays clear of ⌘-shortcuts made with the left one.
     // On Windows the right Ctrl: most PC keyboards have it, and few have a right Windows key.
     key: keyInfo(Platform.isWin ? UiohookKey.CtrlRight : UiohookKey.MetaRight),
-    mode: 'hold', // 'hold' | 'double' (tap, then tap again and keep holding)
+    mode: 'hold',
+    keys: Platform.shortcut('Y'),
     app: 'spotify', // 'spotify' | 'music' | 'other' (any player, through the media keys)
     count: 5, // songs shown each way
     size: 76, // the music wheel's own size, apart from Scrawl's (one of WHEEL_SIZES)
@@ -110,7 +117,7 @@ const DEFAULTS = {
   },
   jot: {
     // Double-tap a key (left ⌃ to start) or press a shortcut, and a note opens at the pointer.
-    mode: 'double', // 'double' | 'shortcut'
+    mode: 'double',
     key: keyInfo(UiohookKey.Ctrl),
     keys: Platform.shortcut('J'),
     snooze: 10, // minutes
@@ -121,7 +128,7 @@ const DEFAULTS = {
   tweak: {
     // Double-tap right ⌥ and the pointer picks out files on the desktop, in Finder and in Open/Save dialogs. Click one to edit it.
     // Or press a shortcut instead.
-    mode: 'double', // 'double' | 'shortcut'
+    mode: 'double',
     key: keyInfo(UiohookKey.AltRight),
     keys: Platform.shortcut(Platform.isWin ? 'W' : 'E'), // Windows keeps E
     copy: false, // save as a copy, keeping the original, unless you say otherwise in the editor
@@ -130,7 +137,7 @@ const DEFAULTS = {
   },
   debug: {
     // Press a shortcut (⌃⌘B to start), or double-tap or hold a key, and Debug's panel opens over everything.
-    mode: 'shortcut', // 'shortcut' | 'double' | 'hold'
+    mode: 'shortcut',
     modeV: 2, // settings from before Debug started on its shortcut get moved over to it once
     key: keyInfo(UiohookKey.Shift),
     keys: Platform.shortcut('B'),
@@ -144,6 +151,7 @@ const DEFAULTS = {
     enabled: true,
   },
 };
+const WAYS = ['shortcut', 'double', 'hold']; // how a tool opens
 const DEBUG_ZOOM = { small: 0.88, medium: 1, large: 1.15 };
 const DEBUG_REFRESH = [1, 2, 5];
 const SPIN_COUNTS = [3, 4, 5, 6];
@@ -192,9 +200,11 @@ let holding = false;
 let binding = false; // false, or which key is being chosen: 'hotkey' | 'drawKey'
 let pen = null; // { displayId, by: 'key' | 'mouse' } while the draw key or the mouse button holds the pen down
 let quitting = false;
-const menu = { open: false, x: 0, y: 0, displayId: null, hover: -1, items: [] };
+const menu = { open: false, x: 0, y: 0, displayId: null, hover: -1, items: [], sticky: false, at: 0 };
 // Spin's wheel. offUp / offBack scroll the coming and past songs; vol0 is the volume it opened at.
-const spin = { open: false, x: 0, y: 0, displayId: null, hover: -1, offUp: 0, offBack: 0, offPl: 0, offPl0: 0, pl: null, vol0: null, vol: null, scroll: null };
+const spin = { open: false, x: 0, y: 0, displayId: null, hover: -1, offUp: 0, offBack: 0, offPl: 0, offPl0: 0, pl: null, vol0: null, vol: null, scroll: null, sticky: false, at: 0 };
+// A wheel that stays open with no key held (from a shortcut or a quick double-tap): a click picks from it.
+const stuck = () => (menu.open && menu.sticky) || (spin.open && spin.sticky);
 const overlays = new Map(); // displayId -> BrowserWindow
 let settingsWin = null;
 
@@ -329,9 +339,9 @@ function syncOverlays() {
   for (const [, w] of overlays) {
     if (w.isDestroyed() || !w.ready) continue;
     showLayer(w);
-    // Clicks pass straight through unless a pencil or eraser is in hand. On picking one up, let go and
+    // Clicks pass straight through unless a pencil or eraser is in hand, or a wheel is waiting for one. On picking one up, let go and
     // take hold again, so macOS really hands the clicks to the layer rather than to the app beneath.
-    const catching = !!activeTool;
+    const catching = !!activeTool || stuck();
     if (catching && !w.catching) w.setIgnoreMouseEvents(true);
     w.setIgnoreMouseEvents(!catching);
     w.catching = catching;
@@ -366,6 +376,8 @@ function ensurePoll() {
 }
 // -1 is the middle (cancel), n a slice, Wheel.COLOR_HOVER + i the pencil in Wheel.COLORS[i].
 function hoverIndex(dx, dy) {
+  // One that stays open is picked with a click, so a click well clear of it means never mind.
+  if (menu.sticky && Math.hypot(dx, dy) > settings.wheelSize + 76) return -1;
   return Wheel.hitTest(settings.wheelSize, menu.items, dx, dy, settings.pencilColor);
 }
 function tick() {
@@ -393,12 +405,12 @@ function tick() {
 }
 
 // ---------- wheel ----------
-function openMenu() {
+function openMenu(sticky = false) {
   penUp();
   const items = settings.tools.filter((t) => t.on).map((t) => t.id);
   const p = screen.getCursorScreenPoint();
   const d = screen.getDisplayNearestPoint(p);
-  Object.assign(menu, { open: true, x: p.x, y: p.y, displayId: String(d.id), hover: -1, items });
+  Object.assign(menu, { open: true, x: p.x, y: p.y, displayId: String(d.id), hover: -1, items, sticky, at: Date.now() });
   syncOverlays(); // make sure the layer is up,
   const layer = overlays.get(menu.displayId);
   if (layer && !layer.isDestroyed()) pinOverlay(layer); // covering this screen, then measure the cursor on it
@@ -586,7 +598,7 @@ function penDown(by) {
   const p = screen.getCursorScreenPoint();
   const d = screen.getDisplayNearestPoint(p);
   pen = { displayId: String(d.id), by };
-  overlays.get(pen.displayId)?.webContents.send('pen:down', toLocal(pen.displayId, p));
+  overlays.get(pen.displayId)?.webContents.send('pen:down', { ...toLocal(pen.displayId, p), by });
 }
 // With `by`, only lifts a pen that the same thing put down (letting go of ⌃ doesn't end a mouse stroke).
 function penUp(by) {
@@ -616,9 +628,10 @@ function asCombo(k) {
   const keys = k?.keys?.length ? k.keys : [{ codes: k.codes, symbol: k.symbol, name: k.name, ...(k.side ? { side: k.side } : {}) }];
   return combo(keys.map((key) => (key.codes.length > 1 && MOD_CODES.has(key.codes[0]) ? keyInfo(key.codes[0]) : key)));
 }
-const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key', grabKey: 'Grab key' };
+const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key', grabKey: 'Grab key', mouseKey: 'Pointer key', pluginKey: 'Plugin key', pulseKey: 'Pulse key' };
 // Every held key Pane listens for, by name. Spin's, Jot's, Tweak's and Away's live inside their own settings.
-const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug', grabKey: 'grab' };
+const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug', grabKey: 'grab', mouseKey: 'mouse', pluginKey: 'plugin', pulseKey: 'pulse' };
+const toolOf = (which) => OWN_KEY[which] || 'scrawl';
 const keyOf = (which) => (OWN_KEY[which] ? settings[OWN_KEY[which]].key : settings[which]);
 function setKey(which, info) {
   if (OWN_KEY[which]) settings = { ...settings, [OWN_KEY[which]]: { ...settings[OWN_KEY[which]], key: info } };
@@ -627,21 +640,19 @@ function setKey(which, info) {
 // A double-tap key (Jot's, Tweak's) may be the same key as Scrawl's draw key (left ⌃ for Jot, to start): the
 // draw key only draws with a tool in hand, and neither opens then. Every other pair must differ.
 const mayShare = (a, b) => ['drawKey,jotKey', 'drawKey,tweakKey'].includes([a, b].sort().join());
-// Keys that are tapped twice: Jot's, Tweak's and Away's always, and Scrawl's wheel key and Spin's key when
-// they're set to double-tap and hold. A tapped key is one modifier on its own.
-const tapped = (which) => ['jotKey', 'tweakKey', 'awayKey', 'debugKey'].includes(which) ||
-  (which === 'hotkey' && settings.wheelMode === 'double') || (which === 'spinKey' && settings.spin.mode === 'double');
+// How a tool opens and the shortcut it has for that. Scrawl's are at the top of the settings; the rest have their own.
+const way = (tool) => (tool === 'scrawl' ? { enabled: settings.enabled, mode: settings.wheelMode, keys: settings.wheelKeys } : settings[tool]);
+function setShortcut(tool, keys) {
+  settings = tool === 'scrawl' ? { ...settings, wheelKeys: keys } : { ...settings, [tool]: { ...settings[tool], keys } };
+}
+// A key that's tapped twice, or held a moment, is one modifier on its own: a letter would go off while you type.
+// Held for a wheel it can be any keys, since the wheel is up only as long as they are.
+const WHEEL_KEYS = ['hotkey', 'spinKey', 'grabKey'];
+const tapped = (which) => which !== 'drawKey' && (!WHEEL_KEYS.includes(which) || way(toolOf(which)).mode === 'double');
 const oneModifier = (k) => k.keys.length === 1 && MOD_CODES.has(k.keys[0].codes[0]);
 // Each tool opens one way: held, double-tapped, or a shortcut. It keeps a key saved for its other ways,
 // but only the way it's set to counts: a key a tool isn't using never blocks another tool.
-const HELD_WAY = {
-  jotKey: () => settings.jot.mode === 'double',
-  tweakKey: () => settings.tweak.mode === 'double',
-  awayKey: () => settings.away.mode === 'double',
-  debugKey: () => settings.debug.mode !== 'shortcut',
-  grabKey: () => settings.grab.mode === 'hold',
-};
-const keyInUse = (which) => hasTool(OWN_KEY[which] || 'scrawl') && (!HELD_WAY[which] || HELD_WAY[which]());
+const keyInUse = (which) => hasTool(toolOf(which)) && (which === 'drawKey' || way(toolOf(which)).mode !== 'shortcut');
 // The key in use that `c` would overlap, if any (Scrawl's draw key may share with Jot's and Tweak's double-tap).
 const keyClash = (which, c) => Object.keys(KEY_LABEL).find((o) => o !== which && keyInUse(o) && !mayShare(o, which) && sameCombo(c, keyOf(o)));
 // After a tool switches how it opens, make its key fit: a tapped key is one modifier, and it mustn't overlap
@@ -670,6 +681,7 @@ const MOD_FLAGS = [
   ['ctrlKey', [UiohookKey.Ctrl, UiohookKey.CtrlRight]],
   ['metaKey', [UiohookKey.Meta, UiohookKey.MetaRight]],
   ['shiftKey', [UiohookKey.Shift, UiohookKey.ShiftRight]],
+  ['fnKey', [FN]],
 ];
 const MOD_CODES = new Set(MOD_FLAGS.flatMap(([, codes]) => codes));
 function noteKey(e, isDown) {
@@ -683,8 +695,9 @@ function noteKey(e, isDown) {
 }
 const inCombo = (ch, code) => ch.codes.includes(code);
 const comboHeld = (ch) => ch.keys.every((k) => k.codes.some((c) => down.has(c)));
-// Anything held that isn't part of this combo means you're pressing a shortcut, not the combo.
-const othersHeld = (ch) => [...down.keys()].some((c) => !ch.codes.includes(c));
+// Anything held that isn't part of this combo means you're pressing a shortcut, not the combo. fn doesn't count: a
+// MacBook only has F5 or Home with it held.
+const othersHeld = (ch) => [...down.keys()].some((c) => c !== FN && !ch.codes.includes(c));
 
 // Two combos clash when they're the same keys (a key counts as the same if any of its codes match).
 const sameCombo = (a, b) => a.keys.length === b.keys.length && a.keys.every((k) => b.keys.some((j) => j.codes.some((c) => k.codes.includes(c))));
@@ -696,6 +709,7 @@ function bindKeyDown(e) {
   const info = keyInfo(e.keycode);
   if (bindKeys.length >= 4 || bindKeys.some((k) => k.codes.some((c) => info.codes.includes(c)))) return;
   bindKeys.push(info);
+  if (bindKeys.some((k) => Platform.needsFn(keyName[k.codes[0]]))) bindKeys = bindKeys.filter((k) => k.codes[0] !== FN);
   settingsWin?.webContents.send('bind:progress', { which: binding, keys: bindKeys });
 }
 function bindKeyUp(e) {
@@ -712,7 +726,7 @@ function finishBind(cancel) {
     const other = keyClash(which, next);
     if (other) error = `${next.name} ${keys.length > 1 ? 'are' : 'is'} already your ${KEY_LABEL[other]}. Pick different keys.`;
     // Double-tapping a letter would happen all the time while typing ("ee"), so Jot takes one modifier.
-    else if (tapped(which) && !oneModifier(next)) error = `${which === 'debugKey' && settings.debug.mode === 'hold' ? 'Holding' : 'Double-tap'} works with one of ${say('⌃, ⌥, ⇧ or ⌘')}. Pick just one.`;
+    else if (tapped(which) && !oneModifier(next)) error = `${way(toolOf(which)).mode === 'hold' ? 'Holding' : 'Double-tap'} works with one of ${say('fn, ⌃, ⌥, ⇧ or ⌘')}. Pick just one.`;
     else {
       setKey(which, next);
       writeJSON('settings.json', settings);
@@ -766,16 +780,21 @@ const debug = process.env.PANE_DEBUG ? (...a) => console.log('[pane]', ...a) : (
 uIOhook.on('keydown', (e) => {
   // Windows repeats a held ⌃, ⌥, ⇧ or ⌘ like any other key (at least twice a second); a Mac says it once.
   if (WIN && MOD_CODES.has(e.keycode) && Date.now() - (down.get(e.keycode) || 0) < 1100) { down.set(e.keycode, Date.now()); return; }
+  const again = down.has(e.keycode); // held, and repeating itself
   noteKey(e, true);
+  if (e.keycode === FN && choosingShortcut()) settingsWin?.webContents.send('fn', true);
   if (binding) { bindKeyDown(e); return; }
+  if (fnShortcut(e, again)) return;
   if (target && e.keycode === UiohookKey.Escape) { endTarget(); return; } // Esc puts Tweak's pointer away
   // While Tweak's pointer is out, ⌘ and ⇧ pick more files: they don't open Spin, Scrawl's wheel or anything else.
-  if (target) { tweakTap.feed(e, true); clearWaits(e, false); return; }
+  if (target) { tweakTap.feed(e, true); tweakHold.feed(e, true); clearWaits(e, false); return; }
   if (e.keycode === UiohookKey.Escape && [...live.values()].some((t) => t.escape?.())) return; // and a downloaded tool's
   if ([...live.values()].some((t) => t.ownsKeys?.())) { clearWaits(e, false); return; } // files are on the pointer (Grab): ⌥ and ⌘ are the drag's
   for (const t of tappers()) t.feed(e, true);
   clearWaits(e, false);
   if (away || awayBinding) return; // the Away screen is up (or its keys are being chosen): Scrawl sits still
+  // A wheel that's staying open: Esc or typing puts it away. Its own shortcut does that by itself (toggleWheel, toggleSpin).
+  if (stuck()) { if (!MOD_CODES.has(e.keycode) && !ownShortcut(e)) closeStuck(false); return; }
   if (heldKeyDown(e)) return; // a downloaded tool's held key (Grab's), or any key while it's held
   if (spinKeyDown(e)) return; // Spin's key, or any key while Spin's wheel is up or about to open
   if (!settings.enabled) return; // turned off: every key goes untouched to your apps
@@ -786,13 +805,13 @@ uIOhook.on('keydown', (e) => {
     step(e.shiftKey ? 'redo' : 'undo');
     return;
   }
-  const wheel = settings.hotkey, draw = settings.drawKey;
-  if (inCombo(draw, e.keycode) && comboHeld(draw) && !(inCombo(wheel, e.keycode) && comboHeld(wheel))) {
+  const wheel = settings.hotkey, draw = settings.drawKey, wheelKey = settings.wheelMode !== 'shortcut' && inCombo(wheel, e.keycode);
+  if (inCombo(draw, e.keycode) && comboHeld(draw) && !(wheelKey && comboHeld(wheel))) {
     if (menu.open) closeMenu(false);
     else penDownSoon();
     return;
   }
-  if (inCombo(wheel, e.keycode)) {
+  if (wheelKey) {
     if (settings.wheelMode === 'double') return; // opened by its double-tap (wheelTap)
     // Open whenever the wheel isn't already up. Don't trust `holding` here: tapping fast can make macOS
     // drop a key-up, which used to leave `holding` stuck on and the wheel never opening again.
@@ -810,6 +829,7 @@ uIOhook.on('keydown', (e) => {
 });
 uIOhook.on('keyup', (e) => {
   noteKey(e, false);
+  if (e.keycode === FN) settingsWin?.webContents.send('fn', false);
   if (binding) { bindKeyUp(e); return; }
   for (const t of tappers()) t.feed(e, false);
   clearWaits(e, true);
@@ -818,14 +838,54 @@ uIOhook.on('keyup', (e) => {
   heldKeyUp(e);
   if (away || awayBinding || !settings.enabled) return;
   if (inCombo(settings.drawKey, e.keycode)) penUp('key'); // letting go of any key in the combo lifts the pen
-  if (!inCombo(settings.hotkey, e.keycode)) return;
+  if (settings.wheelMode === 'shortcut' || !inCombo(settings.hotkey, e.keycode)) return;
   holding = false;
+  if (menu.open && settings.wheelMode === 'double' && staysOpen(menu, hoverIndex)) return;
   closeMenu(true);
 });
+// Double-tapped, a wheel opens on the second press. Let go right away, still in the middle, and it stays for a click;
+// keep holding, and letting go picks. True if it's staying.
+function staysOpen(w, hover) {
+  if (w.sticky) return true;
+  const p = screen.getCursorScreenPoint();
+  if (Date.now() - w.at > TAP_HOLD || hover(p.x - w.x, p.y - w.y) !== -1) return false;
+  w.sticky = true;
+  syncOverlays();
+  return true;
+}
+// Picks what's under the pointer from a wheel that stayed open, or just closes it.
+function closeStuck(pick) {
+  if (menu.open) closeMenu(pick); else closeSpin(pick);
+}
+function ownShortcut(e) {
+  const w = way(menu.open ? 'scrawl' : 'spin'), k = w.mode === 'shortcut' && hookKeys(w.keys);
+  return !!k && k.code === e.keycode && k.mods === modsHeld(e);
+}
+// Pressed as a shortcut: open to stay, or put away.
+function wheelBlocked() {
+  return !!away || awayBinding || !!binding || choosingShortcut() || !!target || toolsBusy();
+}
+function toggleWheel() {
+  if (menu.open) { closeMenu(false); return; }
+  if (!settings.enabled || wheelBlocked()) return;
+  if (!hookOn) { openPage('scrawl'); return; } // it can't hear a click yet: the page asks for access
+  cancelSpin();
+  openMenu(true);
+}
+function toggleSpin() {
+  if (spin.open) { closeSpin(false); return; }
+  if (!settings.spin.enabled || wheelBlocked()) return;
+  if (!hookOn) { openPage('spin'); return; }
+  if (menu.open) closeMenu(false);
+  Music.refresh(settings.spin.app);
+  openSpin(true);
+}
 // Mouse button 1 is left, 2 is right. Right-click puts the tool down.
+let stuckPress = null; // the button that went down on a wheel that stayed open. It acts as it comes up, so the app beneath never gets half a click
 uIOhook.on('mousedown', (e) => {
   for (const t of tappers()) t.reset(); // ⌃-click is a click, not half a double-tap
   if (target) { targetPress(e); return; }
+  if (stuck()) { stuckPress = e.button; return; }
   if ([...live.values()].some((t) => t.click?.(e.button))) return; // a downloaded tool took it (Plugin picking an app)
   if (spin.open || spinTimer) { cancelSpin(); return; } // a click while the music wheel is up: leave it be
   if (away || awayBinding || !settings.enabled || !activeTool || menu.open) return;
@@ -834,6 +894,11 @@ uIOhook.on('mousedown', (e) => {
 });
 uIOhook.on('mouseup', (e) => {
   if (target?.press && e.button === 1) { targetRelease(); return; }
+  if (stuckPress != null) {
+    const button = stuckPress;
+    stuckPress = null;
+    if (stuck()) { closeStuck(button === 1); return; }
+  }
   if (e.button === 1) penUp('mouse');
 });
 
@@ -847,7 +912,7 @@ let spinBlocked = false; // the Spin key went down mid-shortcut: ignore it until
 
 function spinKeyDown(e) {
   const key = settings.spin.key;
-  if (inCombo(key, e.keycode)) {
+  if (settings.spin.mode !== 'shortcut' && inCombo(key, e.keycode)) {
     if (!settings.spin.enabled || binding) return false;
     if (settings.spin.mode === 'double') return spin.open; // opened by its double-tap (spinTap)
     if (spin.open || spinTimer || spinBlocked) return true; // a held key repeats
@@ -864,32 +929,36 @@ function spinKeyDown(e) {
 }
 function spinKeyUp() {
   if (spinTimer) { clearTimeout(spinTimer); spinTimer = null; return; } // a tap, not a hold
-  if (!spin.open) return;
+  if (!spin.open || spin.sticky) return;
+  if (settings.spin.mode === 'double' && staysOpen(spin, () => spinHit(screen.getCursorScreenPoint()))) return;
   closeSpin(true);
 }
-// Double-tap and hold: tap the Spin key, then press it again and keep holding. Letting go picks, as above.
+// Double-tapped, it opens on the second press (staysOpen). Tapped twice again, it closes.
 const spinTap = doubleTap({
   key: () => settings.spin.key,
   on: () => settings.spin.enabled && settings.spin.mode === 'double',
   hold: () => {
-    if (away || awayBinding || binding || spin.open || target) return;
+    if (spin.open) { if (spin.sticky) closeSpin(false); return; }
+    if (away || awayBinding || binding || target) return;
     if (menu.open) closeMenu(false);
     Music.refresh(settings.spin.app);
     openSpin();
   },
 });
-// Scrawl's wheel the same way, when it's set to double-tap and hold.
+// Scrawl's wheel the same way.
 const wheelTap = doubleTap({
   key: () => settings.hotkey,
   on: () => settings.enabled && settings.wheelMode === 'double',
   hold: () => {
-    if (away || awayBinding || binding || menu.open || spin.open || spinTimer || target) return;
+    if (menu.open) { if (menu.sticky) closeMenu(false); return; }
+    if (away || awayBinding || binding || spin.open || spinTimer || target) return;
     holding = true;
     openMenu();
   },
 });
-// Every double-tap Pane listens for. Jot's, Tweak's and Away's are made further down.
-const tappers = () => [jotTapper, tweakTap, awayTap, spinTap, wheelTap, debugTap, debugHold];
+// Every double-tap and hold Pane listens for. A downloaded tool's come and go with it (startTool).
+const liveTaps = new Map(); // tool id -> its listeners
+const tappers = () => [jotTapper, jotHold, tweakTap, tweakHold, awayTap, awayHold, spinTap, wheelTap, debugTap, debugHold, ...[...liveTaps.values()].flat()];
 
 // ---------- a downloaded tool's held key ----------
 // A tool that opens while a key is held gives main.js `held`: { on, open, close(pick) }, and has its key in
@@ -974,6 +1043,7 @@ function spinCtx(view = spinView()) {
   };
 }
 function spinHit(p) {
+  if (spin.sticky && Math.hypot(p.x - spin.x, p.y - spin.y) > Spin.metrics(settings.spin.size).rc + 70) return -1; // well clear of it: never mind
   return Spin.hitTest(settings.spin.size, settings.spin.count, p.x - spin.x, p.y - spin.y, spinCtx());
 }
 const spinLayer = () => overlays.get(spin.displayId)?.webContents;
@@ -982,13 +1052,13 @@ function spinPayload() {
   return { np: snap.np, error: snap.error, app: settings.spin.app, linked: Music.spotifyAccount().connected, view: spinView(), volume: spin.vol ?? snap.np?.volume ?? null, layout: spinLayout() };
 }
 
-function openSpin() {
+function openSpin(sticky = false) {
   if (spin.open || !settings.spin.enabled) return;
   penUp();
   const p = screen.getCursorScreenPoint();
   const d = screen.getDisplayNearestPoint(p);
   const np = Music.snapshot().np;
-  Object.assign(spin, { open: true, x: p.x, y: p.y, displayId: String(d.id), hover: -1, offUp: 0, offBack: 0, offPl: 0, offPl0: 0, pl: null, vol0: np?.volume ?? null, vol: null });
+  Object.assign(spin, { open: true, sticky, at: Date.now(), x: p.x, y: p.y, displayId: String(d.id), hover: -1, offUp: 0, offBack: 0, offPl: 0, offPl0: 0, pl: null, vol0: np?.volume ?? null, vol: null });
   if (spinLayout().includes('lists')) loadSpinPlaylists();
   syncOverlays();
   const layer = overlays.get(spin.displayId);
@@ -1147,67 +1217,96 @@ function letSleep() {
   awakeId = null;
 }
 
-// ---------- shortcuts: Away's, Jot's and Tweak's, each when it's set to a shortcut rather than a double-tap ----------
+// ---------- shortcuts: for each tool that's set to one, rather than a double-tap or a held key ----------
 // All set together, because the only way to drop one is to drop them all. Off while any are being chosen.
 // A downloaded tool with a shortcut joins these while it's in Pane (see startTool).
-const SHORTCUT_NAME = { away: 'Away', jot: 'Jot', tweak: 'Tweak', debug: 'Debug' };
-const shortcutOn = { away: false, jot: false, tweak: false, debug: false };
-const shortcutBinding = { away: false, jot: false, tweak: false, debug: false };
+const SHORTCUT_NAME = { scrawl: 'Scrawl', spin: 'Spin', away: 'Away', jot: 'Jot', tweak: 'Tweak', debug: 'Debug' };
+const shortcutOn = { scrawl: false, spin: false, away: false, jot: false, tweak: false, debug: false };
+const shortcutBinding = { scrawl: false, spin: false, away: false, jot: false, tweak: false, debug: false };
 const choosingShortcut = () => Object.values(shortcutBinding).some(Boolean);
-const usesShortcut = (tool) => hasTool(tool) && settings[tool].enabled && settings[tool].mode === 'shortcut';
+const usesShortcut = (tool) => hasTool(tool) && way(tool).enabled && way(tool).mode === 'shortcut';
 // A tool set to a shortcut holds its keys even while it's turned off, so turning it on never clashes. Taken
 // out of Pane, it gives them up.
-const shortcutClash = (tool, acc) => Object.keys(SHORTCUT_NAME).find((t) => t !== tool && hasTool(t) && settings[t].mode === 'shortcut' && settings[t].keys.accelerator === acc);
+const sameShortcut = (a, b) => a.accelerator === b.accelerator && !a.fn === !b.fn;
+const shortcutClash = (tool, keys) => Object.keys(SHORTCUT_NAME).find((t) => t !== tool && hasTool(t) && way(t).mode === 'shortcut' && sameShortcut(way(t).keys, keys));
+// Shortcuts with fn. The system's own list of shortcuts can't hold one, so the key hook hears them, and keeps the key
+// from the app you're in (uiohook.js, take).
+let fnShortcuts = []; // { code, mods, act }
+const takeKeys = (() => { try { return require('node-gyp-build')(path.dirname(require.resolve('uiohook-napi/package.json'))).take; } catch { return null; } })();
+const modsHeld = (e) => (e.ctrlKey ? 1 : 0) | (e.altKey ? 2 : 0) | (e.shiftKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+const FN_MODS = { Control: 1, Alt: 2, Shift: 4, Command: 8, Super: 8 };
+// A shortcut as the hook hears it: a key and its modifiers.
+function hookKeys({ accelerator, code }) {
+  const name = String(code || accelerator.split('+').pop()).replace(/^(Key|Digit)/, '');
+  return name in UiohookKey ? { code: UiohookKey[name], mods: accelerator.split('+').slice(0, -1).reduce((m, k) => m | (FN_MODS[k] || 0), 0) } : null;
+}
+function fnShortcut(e, again) {
+  if (!e.fnKey) return false;
+  const s = fnShortcuts.find((x) => x.code === e.keycode && x.mods === modsHeld(e));
+  if (!s) return false;
+  clearWaits(e, false);
+  for (const t of tappers()) t.reset();
+  if (!again) s.act();
+  return true;
+}
 // After a tool switches to a shortcut that another tool's shortcut already uses: move it to a free
 // ⌃⌘ letter (Ctrl+Win on Windows; its own name's letters first) and say so.
 function settleShortcut(tool) {
-  if (settings[tool].mode !== 'shortcut') return null;
-  const before = settings[tool].keys;
-  const other = shortcutClash(tool, before.accelerator);
+  if (!(tool in SHORTCUT_NAME) || way(tool).mode !== 'shortcut') return null;
+  const before = way(tool).keys;
+  const other = shortcutClash(tool, before);
   if (!other) return null;
   const letters = [...new Set(`${SHORTCUT_NAME[tool]}ABCDEFGHIJKLMNOPQRSTUVWXYZ`.toUpperCase().replace(/[^A-Z]/g, ''))];
-  const L = letters.find((l) => !Platform.TAKEN.includes(l) && !shortcutClash(tool, Platform.shortcut(l).accelerator));
+  const L = letters.find((l) => !Platform.TAKEN.includes(l) && !shortcutClash(tool, Platform.shortcut(l)));
   if (!L) return null;
   const keys = Platform.shortcut(L);
-  settings = { ...settings, [tool]: { ...settings[tool], keys } };
+  setShortcut(tool, keys);
   return `${Platform.keys(before.symbols)} are your ${SHORTCUT_NAME[other]} keys, so this now uses ${Platform.keys(keys.symbols)}. Click them to change.`;
 }
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   for (const t in shortcutOn) shortcutOn[t] = false;
+  fnShortcuts = [];
+  takeKeys?.([]);
   awayBinding = shortcutBinding.away;
   jotBinding = shortcutBinding.jot;
   tweakBinding = shortcutBinding.tweak;
   debugBinding = shortcutBinding.debug;
   if (choosingShortcut()) { awayKeyOn = jotKeyOn = false; return; }
-  const acts = { away: toggleAway, jot: () => { toggleComposer(); }, tweak: toggleTarget, debug: toggleDebug };
-  for (const [id, t] of live) if (t.shortcut) acts[id] = t.shortcut;
+  const acts = { scrawl: toggleWheel, spin: toggleSpin, away: toggleAway, jot: () => { toggleComposer(); }, tweak: toggleTarget, debug: toggleDebug };
+  for (const [id, t] of live) if (t.shortcut) acts[id] = () => t.act();
   for (const t in acts) {
     if (!usesShortcut(t)) continue;
-    try { shortcutOn[t] = globalShortcut.register(settings[t].keys.accelerator, acts[t]); } catch { shortcutOn[t] = false; }
+    if (way(t).keys.fn) {
+      const k = hookKeys(way(t).keys);
+      if (k) { fnShortcuts.push({ ...k, act: acts[t] }); shortcutOn[t] = true; }
+      continue;
+    }
+    try { shortcutOn[t] = globalShortcut.register(way(t).keys.accelerator, acts[t]); } catch { shortcutOn[t] = false; }
   }
+  takeKeys?.(fnShortcuts.map((s) => s.code | s.mods << 16));
   awayKeyOn = shortcutOn.away;
   jotKeyOn = shortcutOn.jot;
 }
 ipcMain.on('shortcut:bind', (_e, tool, on) => {
   if (!(tool in shortcutBinding)) return;
   shortcutBinding[tool] = !!on;
-  if (on) { binding = false; if (menu.open) closeMenu(false); }
+  if (on) { binding = false; if (menu.open) closeMenu(false); cancelSpin(); }
   registerShortcuts(); // off while listening, so the current keys reach the settings window too
 });
 ipcMain.handle('shortcut:keys', (_e, tool, keys) => {
   if (!(tool in shortcutBinding)) return { settings, error: null };
   shortcutBinding[tool] = false;
-  const before = settings[tool].keys;
-  const taken = shortcutClash(tool, keys.accelerator);
+  const before = way(tool).keys;
+  const taken = shortcutClash(tool, keys);
   let error = null;
   if (taken) error = `${Platform.keys(keys.symbols)} is already your ${SHORTCUT_NAME[taken]} keys. Pick other keys.`;
   else {
-    settings = { ...settings, [tool]: { ...settings[tool], keys } };
+    setShortcut(tool, keys);
     registerShortcuts();
     if (usesShortcut(tool) && !shortcutOn[tool]) {
       error = `${Platform.keys(keys.symbols)} is taken by another app. Pick other keys.`;
-      settings = { ...settings, [tool]: { ...settings[tool], keys: before } };
+      setShortcut(tool, before);
     }
   }
   registerShortcuts();
@@ -1220,12 +1319,13 @@ function toggleAway() {
   if (away) hideAway();
   else showAway(false);
 }
-// Or double-tap the Away key, when Away is set to that. It works while Away is up, to come back.
-const awayTap = doubleTap({
+// Or double-tap or hold the Away key, when Away is set to that. It works while Away is up, to come back.
+const awayBy = (mode) => ({
   key: () => settings.away.key,
-  on: () => settings.away.enabled && settings.away.mode === 'double' && !awayBinding && !binding,
+  on: () => settings.away.enabled && settings.away.mode === mode && !awayBinding && !binding,
   fire: () => { if (away?.preview) return; toggleAway(); },
 });
+const awayTap = doubleTap(awayBy('double')), awayHold = holdKey(awayBy('hold'));
 
 // Step a window's opacity (vibrancy can't be faded with CSS, so the whole window fades).
 function fadeWindow(w, from, to, ms, done) {
@@ -1367,7 +1467,7 @@ const saveNotes = () => writeJSON('jot.json', notes.map(({ showing, ...n }) => n
 
 function cleanAway(a) {
   const out = { ...DEFAULTS.away, ...a };
-  if (!['shortcut', 'double'].includes(out.mode)) out.mode = DEFAULTS.away.mode;
+  if (!WAYS.includes(out.mode)) out.mode = DEFAULTS.away.mode;
   if (!Tools.MOODS.some((m) => m.id === out.mood)) out.mood = DEFAULTS.away.mood;
   if (!Tools.AWAY_ICONS.some((i) => i.id === out.icon)) out.icon = DEFAULTS.away.icon;
   out.key = asCombo(out.key);
@@ -1375,7 +1475,7 @@ function cleanAway(a) {
 }
 function cleanJot(j) {
   const out = { ...DEFAULTS.jot, ...j };
-  if (!['double', 'shortcut'].includes(out.mode)) out.mode = DEFAULTS.jot.mode;
+  if (!WAYS.includes(out.mode)) out.mode = DEFAULTS.jot.mode;
   out.snooze = Math.max(1, Math.min(720, Math.round(Number(out.snooze)) || DEFAULTS.jot.snooze)); // any whole minute, up to 12 hours
   out.last = Math.max(1, Math.min(1440, Math.round(Number(out.last)) || DEFAULTS.jot.last));
   out.key = asCombo(out.key);
@@ -1416,11 +1516,33 @@ function doubleTap({ key, on, fire, hold }) {
   }
   return { feed, reset };
 }
-const jotTapper = doubleTap({
+// Or hold the key down on its own for a moment. Pressing anything else, or a click, while it's held
+// means it's part of a shortcut (⇧-click, ⇧A): then nothing happens.
+const KEY_HOLD = 650;
+function holdKey({ key, on, fire }) {
+  let timer = null, fired = false;
+  const reset = () => { clearTimeout(timer); timer = null; };
+  function feed(e, isDown) {
+    if (!on()) { reset(); return; }
+    const k = key();
+    const mine = inCombo(k, e.keycode);
+    if (!isDown) { if (mine) { reset(); fired = false; } return; }
+    if (!mine) { reset(); return; }
+    if (timer || fired) return; // a held key repeats
+    if (!comboHeld(k) || othersHeld(k)) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (comboHeld(k) && !othersHeld(k)) { fired = true; fire(); quietRelease(k); }
+    }, KEY_HOLD);
+  }
+  return { feed, reset };
+}
+const jotBy = (mode) => ({
   key: () => settings.jot.key,
-  on: () => settings.jot.mode === 'double' && settings.jot.enabled,
+  on: () => settings.jot.mode === mode && settings.jot.enabled,
   fire: () => { if (!jotBlocked()) openComposer(); },
 });
+const jotTapper = doubleTap(jotBy('double')), jotHold = holdKey(jotBy('hold'));
 
 // ---------- the note you write ----------
 function jotPanel(opts) {
@@ -1670,7 +1792,7 @@ const editors = new Set(); // Tweak's editor windows
 
 function cleanTweak(t) {
   const out = { ...DEFAULTS.tweak, ...t };
-  if (!['double', 'shortcut'].includes(out.mode)) out.mode = DEFAULTS.tweak.mode;
+  if (!WAYS.includes(out.mode)) out.mode = DEFAULTS.tweak.mode;
   out.key = asCombo(out.key);
   out.copy = !!out.copy;
   out.trash = out.trash !== false;
@@ -1685,11 +1807,12 @@ function toggleTarget() {
   debug('tweak', { target: !!target, blocked: tweakBlocked() });
   if (target) endTarget(); else if (!tweakBlocked()) startTarget();
 }
-const tweakTap = doubleTap({
+const tweakBy = (mode) => ({
   key: () => settings.tweak.key,
-  on: () => settings.tweak.enabled && settings.tweak.mode === 'double',
+  on: () => settings.tweak.enabled && settings.tweak.mode === mode,
   fire: toggleTarget,
 });
+const tweakTap = doubleTap(tweakBy('double')), tweakHold = holdKey(tweakBy('hold'));
 
 function startTarget() {
   if (target) return;
@@ -2445,7 +2568,7 @@ const DEBUG_W = 372; // the panel's width at medium size (its card plus room for
 
 function cleanDebug(d) {
   const out = { ...DEFAULTS.debug, ...d };
-  if (!['double', 'hold', 'shortcut'].includes(out.mode)) out.mode = DEFAULTS.debug.mode;
+  if (!WAYS.includes(out.mode)) out.mode = DEFAULTS.debug.mode;
   if (!DEBUG_ZOOM[out.size]) out.size = DEFAULTS.debug.size;
   out.refresh = Number(out.refresh);
   if (!DEBUG_REFRESH.includes(out.refresh)) out.refresh = DEFAULTS.debug.refresh;
@@ -2466,37 +2589,12 @@ function toggleDebug() {
   if (dbg) closeDebug();
   else if (!debugBlocked()) openDebug();
 }
-const debugTap = doubleTap({
+const debugBy = (mode) => ({
   key: () => settings.debug.key,
-  on: () => settings.debug.enabled && settings.debug.mode === 'double',
+  on: () => settings.debug.enabled && settings.debug.mode === mode,
   fire: toggleDebug,
 });
-// Or hold the key down on its own for a moment. Pressing anything else, or a click, while it's held
-// means it's part of a shortcut (⇧-click, ⇧A): then nothing happens.
-const DEBUG_HOLD = 650;
-function holdKey({ key, on, fire }) {
-  let timer = null, fired = false;
-  const reset = () => { clearTimeout(timer); timer = null; };
-  function feed(e, isDown) {
-    if (!on()) { reset(); return; }
-    const k = key();
-    const mine = inCombo(k, e.keycode);
-    if (!isDown) { if (mine) { reset(); fired = false; } return; }
-    if (!mine) { reset(); return; }
-    if (timer || fired) return; // a held key repeats
-    if (!comboHeld(k) || othersHeld(k)) return;
-    timer = setTimeout(() => {
-      timer = null;
-      if (comboHeld(k) && !othersHeld(k)) { fired = true; fire(); }
-    }, DEBUG_HOLD);
-  }
-  return { feed, reset };
-}
-const debugHold = holdKey({
-  key: () => settings.debug.key,
-  on: () => settings.debug.enabled && settings.debug.mode === 'hold',
-  fire: toggleDebug,
-});
+const debugTap = doubleTap(debugBy('double')), debugHold = holdKey(debugBy('hold'));
 
 // Where it opens: the top-right corner of the screen you're on, by the pointer, or where you left it.
 function debugSpot(w, h, near) {
@@ -2805,7 +2903,16 @@ function startTool(id) {
     settings = { ...settings, [id]: tool.clean(settings[id]) };
     pane = paneFor(id, tool.clean);
     const t = tool.start(pane.api);
-    live.set(id, { ...t, clean: tool.clean, drop: pane.drop });
+    // `shortcut` opens it (or whatever it does) from its keys, a double-tap or a held key. `toggle` is the same for a tool
+    // that hears its own shortcut and can turn itself back on (Pulse).
+    const act = t.shortcut || t.toggle;
+    live.set(id, { ...t, act, clean: tool.clean, drop: pane.drop });
+    const by = (mode) => ({
+      key: () => settings[id].key,
+      on: () => (!!t.toggle || settings[id].enabled) && settings[id].mode === mode && !binding && !choosingShortcut() && !away && !target && !activeTool,
+      fire: () => live.get(id)?.act(),
+    });
+    if (act) liveTaps.set(id, [doubleTap(by('double')), ...(t.held ? [] : [holdKey(by('hold'))])]);
     if (t.shortcut) { SHORTCUT_NAME[id] = Tools.find(id).name; shortcutOn[id] = shortcutBinding[id] = false; }
     return true;
   } catch (err) {
@@ -2824,7 +2931,7 @@ function startTools() {
     settings.added = (readJSON('plugins.json', []) || []).length || safety.cont?.length || safety.unbg?.length ? ['plugin'] : [];
   }
   settings.added = settings.added.filter((id) => Tools.find(id) && !Tools.find(id).builtin);
-  for (const id of settings.added) { if (startTool(id)) settleShortcut(id); else bringBack(id); }
+  for (const id of settings.added) { if (startTool(id)) { settleKey(`${id}Key`); settleShortcut(id); } else bringBack(id); }
 }
 // Keeps trying, less and less often, until the download works or you take the tool out.
 async function bringBack(id, wait = 30000) {
@@ -2862,11 +2969,12 @@ async function addTool(id, on = true) {
   // It comes in turned on (or, downloaded again by itself, the way you had it). If another tool took one of its keys meanwhile, it moves to a free one and says so.
   const moved = [];
   for (const which of Object.keys(KEY_LABEL)) {
-    if ((OWN_KEY[which] || 'scrawl') !== id) continue;
+    if (toolOf(which) !== id) continue;
     const line = settleKey(which);
     if (line) moved.push([{ hotkey: 'keycaption', drawKey: 'keycaption' }[which] || `${id}Caption`, line]);
   }
-  if (id in SHORTCUT_NAME) { const line = settleShortcut(id); if (line) moved.push([`${id}Caption`, line]); }
+  const line = settleShortcut(id);
+  if (line) moved.push([id === 'scrawl' ? 'keycaption' : `${id}Caption`, line]);
   setToolOn(id, on);
   toolsChanged();
   if (moved.length) setTimeout(() => settingsWin?.webContents.send('keys:moved', moved), 300);
@@ -2890,6 +2998,7 @@ async function removeTool(id) {
     try { await tool.stop?.(); } catch (err) { console.warn(`${id} didn’t stop cleanly:`, err); }
     tool.drop();
     live.delete(id);
+    liveTaps.delete(id);
     delete SHORTCUT_NAME[id]; delete shortcutOn[id]; delete shortcutBinding[id];
     Toolbox.unload(id);
     Toolbox.remove(id);
@@ -2991,17 +3100,19 @@ ipcMain.handle('settings:set', (_e, patch) => {
   };
   if ('away' in patch) { settings.away = cleanAway(settings.away); settle('awayKey', 'away', 'awayCaption'); registerShortcuts(); buildMenu(); }
   if ('wheelMode' in patch) {
-    if (!['hold', 'double'].includes(settings.wheelMode)) settings.wheelMode = DEFAULTS.wheelMode;
+    if (!WAYS.includes(settings.wheelMode)) settings.wheelMode = DEFAULTS.wheelMode;
     if (menu.open) closeMenu(false);
-    settle('hotkey', null, 'keycaption');
+    settle('hotkey', 'scrawl', 'keycaption');
+    registerShortcuts();
   }
   if ('spin' in patch) {
     if (!settings.spin.enabled) cancelSpin();
     if (!SPIN_COUNTS.includes(settings.spin.count)) settings.spin.count = DEFAULTS.spin.count;
     if (!WHEEL_SIZES.includes(settings.spin.size)) settings.spin.size = DEFAULTS.spin.size;
     settings.spin.wheel = cleanSpinWheel(settings.spin.wheel);
-    if (!['hold', 'double'].includes(settings.spin.mode)) settings.spin.mode = DEFAULTS.spin.mode;
-    settle('spinKey', null, 'spinCaption');
+    if (!WAYS.includes(settings.spin.mode)) settings.spin.mode = DEFAULTS.spin.mode;
+    settle('spinKey', 'spin', 'spinCaption');
+    registerShortcuts();
     buildMenu();
   }
   if ('jot' in patch) {
@@ -3029,7 +3140,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
   for (const [id, t] of live) {
     if (!(id in patch)) continue;
     settings[id] = t.clean(settings[id]);
-    const line = (`${id}Key` in KEY_LABEL && settleKey(`${id}Key`)) || settleShortcut(id);
+    const line = settleKey(`${id}Key`) || settleShortcut(id);
     if (line) moved.push([`${id}Caption`, line]);
     t.changed?.();
     registerShortcuts();
@@ -3055,6 +3166,7 @@ function setEnabled(on) {
   }
   settings = { ...settings, enabled: on };
   writeJSON('settings.json', settings);
+  registerShortcuts();
   broadcast();
   buildMenu();
   settingsWin?.webContents.send('settings:changed', settings);
@@ -3063,6 +3175,7 @@ function setSpinEnabled(on) {
   settings = { ...settings, spin: { ...settings.spin, enabled: !!on } };
   if (!on) cancelSpin();
   writeJSON('settings.json', settings);
+  registerShortcuts();
   broadcast();
   buildMenu();
   settingsWin?.webContents.send('settings:changed', settings);
@@ -3143,7 +3256,7 @@ app.whenReady().then(() => {
   migrateFromScrawl();
   settings = { ...DEFAULTS, ...readJSON('settings.json', {}) };
   settings.away = cleanAway(settings.away);
-  if (!['hold', 'double'].includes(settings.wheelMode)) settings.wheelMode = DEFAULTS.wheelMode;
+  if (!WAYS.includes(settings.wheelMode)) settings.wheelMode = DEFAULTS.wheelMode;
   const firstSpin = !settings.spin;
   // Spin's wheel used to share Scrawl's size: start it at that size, then they're set apart.
   const spinSize = settings.spin?.size ?? settings.wheelSize;
@@ -3158,7 +3271,7 @@ app.whenReady().then(() => {
   settings.hotkey = asCombo(settings.hotkey);
   settings.drawKey = asCombo(settings.drawKey);
   settings.spin.key = asCombo(settings.spin.key);
-  if (!['hold', 'double'].includes(settings.spin.mode)) settings.spin.mode = DEFAULTS.spin.mode;
+  if (!WAYS.includes(settings.spin.mode)) settings.spin.mode = DEFAULTS.spin.mode;
   settings.jot = cleanJot({ ...DEFAULTS.jot, ...settings.jot });
   settings.tweak = cleanTweak(settings.tweak);
   settings.debug = cleanDebug(settings.debug);
@@ -3187,6 +3300,7 @@ app.whenReady().then(() => {
       if (!Array.isArray(list)) continue;
       const next = list.filter((s) => {
         const p = s?.points;
+        if (s?.dot && p?.length) return true; // a click's dot, which is meant to be there
         if (!Array.isArray(p) || p.length < 2) return false;
         let d = 0;
         for (let i = 1; i < p.length; i++) d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
@@ -3276,6 +3390,7 @@ function freshAfterWake(why) {
     debug('fresh keys after', why);
     down.clear();
     hotkeyBlocked = spinBlocked = holding = false;
+    stuckPress = null;
     clearTimeout(wheelWait); clearTimeout(drawWait); wheelWait = drawWait = null;
     for (const t of tappers()) t.reset();
     if (hookOn) {
@@ -3294,7 +3409,7 @@ function toolMenus() {
   const EXTRAS = {
     away: () => [away
       ? { label: 'Come Back', click: hideAway }
-      : { label: 'Step Away', ...(settings.away.mode === 'shortcut' ? { accelerator: settings.away.keys.accelerator, registerAccelerator: false } : {}), click: () => showAway(false) }],
+      : { label: 'Step Away', ...(settings.away.mode === 'shortcut' && !settings.away.keys.fn ? { accelerator: settings.away.keys.accelerator, registerAccelerator: false } : {}), click: () => showAway(false) }],
     jot: () => [{ label: 'New Note', enabled: settings.jot.enabled, click: () => openComposer() }],
     tweak: () => [{ label: 'Tweak a File…', accelerator: 'CmdOrCtrl+O', click: () => chooseAndEdit(BrowserWindow.getFocusedWindow()) }],
     debug: () => [{ label: dbg ? 'Close Debug' : 'Open Debug', enabled: settings.debug.enabled, click: () => (dbg ? closeDebug() : openDebug()) }],
@@ -3361,5 +3476,5 @@ app.on('before-quit', () => {
 
 // Test hook: only present when SCRAWL_TEST is set (used by automated checks, never in normal runs).
 if (process.env.SCRAWL_TEST) {
-  global.__scrawlTest = { startBind: (w) => { binding = w; bindKeys = []; }, settings: () => settings, spin, openSpin, closeSpin, spinHover, spinView, Music, applyTool, step, setEnabled, overlays, menu, showAway, hideAway, awayWins: () => away?.wins ?? [], jot: { open: openComposer, composer: () => composer, notes: () => notes, toasts, check: checkNotes, tap: jotTapper.feed, blocked: jotBlocked }, tweak: { start: startTarget, end: endTarget, target: () => target, open: openEditor, editors, tap: tweakTap, files: TweakFiles }, debug: { open: openDebug, close: closeDebug, state: () => dbg, tap: debugTap.feed, hold: debugHold.feed, stats: DebugStats }, plugin: () => live.get('plugin')?.test, tools: { live, add: addTool, remove: removeTool, list: toolList }, settingsWin: () => settingsWin, winUI: WinUI, peek: () => ({ away: !!away, awayKey: awayKeyOn, activeTool, visible, menuOpen: menu.open, pencilColor: settings.pencilColor, enabled: settings.enabled, drawings, undo: history.undo.length, redo: history.redo.length }) };
+  global.__scrawlTest = { closeMenu, hoverIndex, startBind: (w) => { binding = w; bindKeys = []; }, settings: () => settings, spin, openSpin, closeSpin, spinHover, spinView, Music, applyTool, step, setEnabled, overlays, menu, showAway, hideAway, awayWins: () => away?.wins ?? [], jot: { open: openComposer, close: closeComposer, composer: () => composer, notes: () => notes, toasts, check: checkNotes, tap: jotTapper.feed, hold: jotHold.feed, blocked: jotBlocked }, tweak: { start: startTarget, end: endTarget, target: () => target, open: openEditor, editors, tap: tweakTap, files: TweakFiles }, debug: { open: openDebug, close: closeDebug, state: () => dbg, tap: debugTap.feed, hold: debugHold.feed, stats: DebugStats }, plugin: () => live.get('plugin')?.test, tools: { live, add: addTool, remove: removeTool, list: toolList }, settingsWin: () => settingsWin, winUI: WinUI, peek: () => ({ away: !!away, awayKey: awayKeyOn, activeTool, visible, menuOpen: menu.open, pencilColor: settings.pencilColor, enabled: settings.enabled, drawings, undo: history.undo.length, redo: history.redo.length }) };
 }

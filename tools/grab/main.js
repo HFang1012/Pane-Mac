@@ -22,15 +22,10 @@ const MOST = 240; // files on the wheel, at most
 
 const home = (name) => { try { return app.getPath(name); } catch { return path.join(os.homedir(), name[0].toUpperCase() + name.slice(1)); } };
 const START = ['downloads', 'desktop', 'documents'].map(home);
-// Two modifiers on the left of the keyboard, held together (with uiohook's codes).
-function both(...names) {
-  const keys = names.map((n) => ({ codes: [{ Ctrl: 29, Alt: 56 }[n]], symbol: Platform.MODIFIERS[n][0], name: `Left ${Platform.MODIFIERS[n][1]}`, side: 'left' }));
-  return { keys, codes: keys.flatMap((k) => k.codes), symbol: Platform.keys(keys.map((k) => k.symbol)), name: keys.map((k) => k.name).join(' + ') };
-}
 const defaults = {
-  mode: 'shortcut', // 'shortcut': press, and the wheel stays until you're done. 'hold': it's up while the key is held
+  mode: 'shortcut', // 'shortcut' or 'double' (tapped twice): the wheel stays until you're done. 'hold': it's up while the key is held
   keys: Platform.shortcut('G'), // ⌃⌘G, or Ctrl+Win+G
-  key: both('Ctrl', 'Alt'), // left ⌃ and left ⌥ together
+  key: Platform.heldKey('Ctrl', 'Alt'), // left ⌃ and left ⌥ together
   places: START.map((p) => ({ path: p, on: true })), // where it looks
   inside: true, // folders inside those, too
   folders: false, // folders themselves can be grabbed
@@ -41,7 +36,7 @@ const defaults = {
 };
 function clean(x) {
   const out = { ...defaults, ...x };
-  if (!['shortcut', 'hold'].includes(out.mode)) out.mode = defaults.mode;
+  if (!['shortcut', 'double', 'hold'].includes(out.mode)) out.mode = defaults.mode;
   if (!ORDERS.includes(out.order)) out.order = defaults.order;
   if (!COUNTS.includes(out.count)) out.count = defaults.count;
   if (!SIZES.includes(out.size)) out.size = defaults.size;

@@ -1,13 +1,10 @@
 // The Away page of the settings window. Shares S, save(), shake(), swapText() and status with settings.js.
 
-// ---------- keys: a shortcut like ⌃⌘A, or a key tapped twice ----------
+// ---------- keys ----------
 const awayWell = document.getElementById('awayWell');
-const AWAY_CAPTION = 'Click the keys to change them.';
-const awayShortcut = shortcutWell({ tool: 'away', well: awayWell, caption: 'awayCaption', label: 'Away keys', idle: () => AWAY_CAPTION, done: updateAwayStatus });
+const awayShortcut = shortcutWell({ tool: 'away', well: awayWell, caption: 'awayCaption', label: 'Away keys', done: updateAwayStatus });
 const cancelAwayListening = awayShortcut.cancel;
-modeSeg(document.getElementById('awayMode'), () => S.away.mode, (mode) => saveAway({ mode }).then(() => {
-  if (mode === 'shortcut') document.getElementById('awayCaption').textContent = AWAY_CAPTION;
-}));
+modeSeg(document.getElementById('awayMode'), () => S.away.mode, (mode) => saveAway({ mode }));
 
 // ---------- on / off ----------
 document.getElementById('awayPower').addEventListener('click', (e) => {
@@ -18,25 +15,19 @@ document.getElementById('awayPower').addEventListener('click', (e) => {
 function updateAwayStatus() {
   if (!S) return;
   const on = S.away.enabled !== false;
-  const keys = Platform.keys(S.away.keys.symbols);
-  const tap = S.away.mode === 'double';
   const power = document.getElementById('awayPower');
   power.classList.toggle('off', !on);
   power.setAttribute('aria-pressed', on);
   swapText(document.getElementById('awayPowerText'), on ? 'Turn off' : 'Turn on');
   document.getElementById('awayPage').classList.toggle('off', !on);
-  const ready = on && (tap ? status.listening : status.awayKey);
+  const ready = on && wayReady('away');
   document.getElementById('awayStatus').classList.toggle('ready', ready);
   swapText(document.getElementById('awayStatusText'), !on
     ? 'Off.'
-    : ready ? (tap ? `On. Tap ${keyText(S.away.key)} twice to step away.` : `On. Press ${keys} to step away.`)
-      : tap ? (status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.')
-        : `${keys} is taken by another app. Pick other keys.`);
-  // A shortcut doesn't need Accessibility, so the ask only shows for double-tap.
-  if (!tap) document.querySelector('#awayPage .access')?.classList.remove('open');
-  document.getElementById('awayLede').textContent = tap
-    ? 'Tap the Away key twice to blur your screen and hide the pointer. Tap it twice again to come back.'
-    : 'Press the away keys to blur your screen and hide the pointer. Press them again to come back.';
+    : ready ? `On. ${wayText('away')} to step away.` : wayProblem('away'));
+  // A shortcut doesn't need Accessibility, so the ask only shows for the other two.
+  if (S.away.mode === 'shortcut') document.querySelector('#awayPage .access')?.classList.remove('open');
+  document.getElementById('awayLede').textContent = `${wayVerb('away', 'Away')} to blur your screen and hide the pointer. Do it again to come back.`;
 }
 
 // ---------- the little screen ----------

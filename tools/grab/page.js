@@ -1,25 +1,16 @@
 // The Grab page of the settings window, loaded when Grab is downloaded and dropped when it's removed (toolPage
-// in switcher.js). Shares S, save(), swapText(), status, modeSeg(), dressWell() and shortcutWell() with settings.js.
+// in switcher.js). Shares S, save(), swapText(), status and toolWays() with settings.js.
 toolPage('grab', () => {
   const page = document.getElementById('grabPage');
   const $g = (id) => document.getElementById(id);
   const saveGrab = (patch) => save({ grab: { ...S.grab, ...patch } });
 
   // ---------- its keys ----------
-  const CAPTION = { shortcut: 'Click the keys to change them.', hold: 'Click a key to change it. Hold several to use them together.' };
-  const shortcut = shortcutWell({ tool: 'grab', well: $g('grabWell'), caption: 'grabCaption', label: 'Grab keys', idle: () => CAPTION.shortcut });
-  const heldWell = page.querySelector('[data-which="grabKey"]');
-  KEY_NAMES.grabKey = 'Grab key';
-  OWN_KEY.grabKey = 'grab';
-  CAPTIONS.grabKey = () => CAPTION[S?.grab?.mode] || null;
-  wells.push(heldWell);
-  dressWell(heldWell);
-  const seg = $g('grabMode');
-  modeSeg(seg, () => S.grab?.mode, (mode) => saveGrab({ mode }));
+  const ways = toolWays('grab', 'Grab');
 
   $g('grabPower').addEventListener('click', (e) => {
     e.currentTarget.blur();
-    shortcut.cancel();
+    ways.cancel();
     saveGrab({ enabled: !S.grab.enabled }).then(pollStatus);
   });
   $g('grabDemo').addEventListener('click', () => openDemo('grab'));
@@ -110,17 +101,14 @@ toolPage('grab', () => {
 
   function updateStatusLine() {
     if (!S?.grab) return;
-    const g = S.grab, on = g.enabled !== false, hold = g.mode === 'hold', keys = hold ? keyText(g.key) : Platform.keys(g.keys.symbols);
+    const g = S.grab, on = g.enabled !== false, ready = status.listening && wayReady('grab');
     $g('grabPower').classList.toggle('off', !on);
     $g('grabPower').setAttribute('aria-pressed', on);
     swapText($g('grabPowerText'), on ? 'Turn off' : 'Turn on');
     page.classList.toggle('off', !on);
-    const taken = !hold && status.grabKey === false;
-    $g('grabStatus').classList.toggle('ready', on && status.listening && !taken);
+    $g('grabStatus').classList.toggle('ready', on && ready);
     swapText($g('grabStatusText'), !on ? 'Off. Your keys work as normal.'
-      : !status.listening ? (status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.')
-        : taken ? `${keys} is taken by another app. Pick other keys.`
-          : `On. ${hold ? 'Hold' : 'Press'} ${keys} for your latest files.`);
+      : ready ? `On. ${wayText('grab')} for your latest files.` : wayProblem('grab'));
   }
   let started = false;
   function update() {
@@ -128,15 +116,12 @@ toolPage('grab', () => {
     const g = S.grab;
     if (!started) {
       started = true;
-      shortcut.render(g.keys.symbols, { pop: true });
-      renderKey('grabKey', true);
-      renderSegs();
+      ways.start();
       renderSteppers();
-      $g('grabCaption').textContent = CAPTION[g.mode];
     }
     $g('grabLede').textContent = g.mode === 'hold'
       ? 'Hold the Grab key for a wheel of your latest files. Click the ones you want, or just point at one, and let go. Your next click drops them.'
-      : 'Press the Grab keys for a wheel of your latest files. Click the ones you want, then the key under the wheel. Your next click drops them.';
+      : `${wayVerb('grab', 'Grab')} for a wheel of your latest files. Click the ones you want, then the key under the wheel. Your next click drops them.`;
     page.querySelectorAll('.gorder button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === g.order));
     $g('grabOrderSay').textContent = ORDER_SAY[g.order];
     page.querySelectorAll('[data-flag]').forEach((b) => b.setAttribute('aria-checked', !!g[b.dataset.flag]));
@@ -154,11 +139,7 @@ toolPage('grab', () => {
     gone: () => {
       shows.disconnect();
       removeEventListener('focus', back);
-      shortcut.gone();
-      if (listening === 'grabKey') { stopListening(); scrawl.send('bind:cancel'); }
-      wells.splice(wells.indexOf(heldWell), 1);
-      segs.splice(segs.findIndex((s) => s.seg === seg), 1);
-      delete KEY_NAMES.grabKey; delete OWN_KEY.grabKey; delete CAPTIONS.grabKey;
+      ways.gone();
     },
   };
 });

@@ -358,7 +358,8 @@ document.getElementById('spotifyUnlink').addEventListener('click', async () => {
 // ---------- on / off ----------
 document.getElementById('spinPower').addEventListener('click', (e) => {
   e.currentTarget.blur();
-  saveSpin({ enabled: !S.spin.enabled }).then(updateSpinStatus);
+  spinShortcut.cancel();
+  saveSpin({ enabled: !S.spin.enabled }).then(pollStatus);
 });
 function updateSpinStatus() {
   if (!S?.spin) return;
@@ -368,30 +369,29 @@ function updateSpinStatus() {
   power.setAttribute('aria-pressed', on);
   swapText(document.getElementById('spinPowerText'), on ? 'Turn off' : 'Turn on');
   document.getElementById('spinPage').classList.toggle('off', !on);
-  document.getElementById('spinStatus').classList.toggle('ready', on && status.listening);
+  document.getElementById('spinStatus').classList.toggle('ready', on && status.listening && wayReady('spin'));
   swapText(document.getElementById('spinStatusText'), !on
     ? 'Off.'
-    : status.listening ? `On. ${S.spin.mode === 'double' ? `Tap ${keyText(S.spin.key)}, then tap and hold it` : `Hold ${keyText(S.spin.key)}`} for the music wheel.` : status.trusted ? 'Starting up…' : 'Waiting for Accessibility access.');
+    : status.listening && wayReady('spin') ? `On. ${wayText('spin')} for the music wheel.` : wayProblem('spin'));
 }
 
 function saveSpin(patch) {
   return save({ spin: { ...S.spin, ...patch } });
 }
-// Hold the Spin key, or tap it and then tap and hold.
+const spinShortcut = shortcutWell({ tool: 'spin', well: document.getElementById('spinWell'), caption: 'spinCaption', label: 'Spin keys' });
 modeSeg(document.getElementById('spinMode'), () => S.spin.mode, (mode) => saveSpin({ mode }));
 
 let spinStarted = false;
 function updateSpin() {
   if (!S?.spin) return;
-  document.getElementById('spinLede').textContent = S.spin.mode === 'double'
-    ? 'Tap the Spin key, then tap it again and hold. Slide to a slice or a song, and let go. Back to the middle cancels.'
-    : 'Hold the Spin key, slide to a slice or a song, and let go. Back to the middle cancels.';
+  document.getElementById('spinLede').textContent = `${wayVerb('spin', 'Spin')}${S.spin.mode === 'hold' ? ', slide to a slice or a song, and let go' : ' and click a slice or a song'}. Back to the middle cancels.`;
   renderApps();
   renderSlices();
   if (spinStarted) renderSpinPreview();
   updateSpinStatus();
   if (!spinStarted) {
     spinStarted = true;
+    spinShortcut.render(S.spin.keys.symbols, { pop: true });
     renderSpinPreview(null);
     if (!spinPage.hidden) { checkNow(); loadPlaylists(); }
   }

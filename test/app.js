@@ -503,6 +503,17 @@ async function cueBoard(T, at, set) {
     must(Math.abs(T.settings().cue.call - 0.8) < 0.001, `call is ${T.settings().cue.call}`);
     const b = await js(w, `(() => { const b = ${f}.getBoundingClientRect(); return { x: Math.round(b.x + 15), y: Math.round(b.y + 14) }; })()`);
     await press(w, b); await wait(500); must(T.settings().cue.call > 1.7, `a press near the top gave ${T.settings().cue.call}`);
+    // Scrolling on a fader in steps as small as a trackpad's: past the catch at 100%, both ways, and it stays put after.
+    const h = "strips.get('headphones')", over = await middle(w, `${h}.fader`), was = T.settings().cue.headphones;
+    const scroll = async (deltaY) => { for (let i = 0; i < 30; i++) { w.webContents.sendInputEvent({ type: 'mouseWheel', ...over, deltaX: 0, deltaY, canScroll: true, hasPreciseScrollingDeltas: true }); await wait(16); } await wait(500); return T.settings().cue.headphones; };
+    must(was === 1, `it began at ${was}`);
+    const one = await scroll(4); must(Math.abs(one - 1) > 0.2, `scrolling left it at ${one}`);
+    const back = await scroll(-4); must(Math.abs(back - 1) < 0.02, `scrolling back gave ${back}`);
+    const other = await scroll(-4); must((other - 1) * (one - 1) < 0, `both ways went one way: ${one}, ${other}`);
+    must((one > 1) === !(await view(w)).natural, `up went the wrong way: ${one}`); // 4 is up on a mouse, and down on a Mac that scrolls naturally
+    await wait(1100); must(Math.abs((await js(w, `${h}.v`)) - other) < 0.011, 'the fader moved by itself');
+    console.log(`      scrolling: ${one}, ${back}, ${other}`);
+    await js(w, `${h}.fader.focus()`); await press(w, over); await js(w, `${h}.fader.dispatchEvent(new MouseEvent('dblclick'))`); await wait(400);
     if (process.env.PANE_CUE_NEW && tag === 'mac') { // the first press asks; the engine starts again to see the answer
       await shot(w, 'cue-new', 200);
       await press(w, await middle(w, "strips.get('mic').box.querySelector('.cut')")); must(asked.join() === 'microphone', `asked for ${asked}`);

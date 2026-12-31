@@ -268,7 +268,7 @@ async function cueChecks() {
   });
   await check('cue says no to what isn’t a sound', async () => { fs.writeFileSync(at('not.mp3'), 'hello'); const r = spawnSync(bin('pane-cue'), ['decode', at('not.mp3')], { encoding: 'utf8', timeout: 20000 }); must(/"error"/.test(r.stdout), r.stdout); return r.stdout.trim(); });
   // A pad at half volume beside a microphone at 0.2, then paused, then six at once turned right up.
-  await check('cue mixes', async () => { const r = run('pane-cue', 'mix', plain); must(near(r.pads, 0.25, 0.02) && near(r.mic, 0.2, 0.02) && near(r.at, 1, 0.02) && r.held && r.quiet === 0 && r.over === 0, JSON.stringify(r)); return JSON.stringify(r); });
+  await check('cue mixes', async () => { const r = run('pane-cue', 'mix', plain); must(near(r.pads, 0.25, 0.02) && near(r.mic, 0.2, 0.02) && near(r.at, 1, 0.02) && r.held && r.quiet === 0 && r.over === 0 && r.faders.join() === '0,0.25,1,4,4', JSON.stringify(r)); return JSON.stringify(r); });
   await check('cue finds cables', async () => {
     const vb = 'VB-Audio Virtual Cable', ab = (x) => [`CABLE-${x}`, `VB-Audio Cable ${x}`];
     const outs = [['Speakers', 'Realtek(R) Audio'], ['CABLE Input', vb], ['CABLE In 16ch', vb], ['CABLE-B Input', ab('B')[1]], ['CABLE-A Input', ab('A')[1]], ['Voicemeeter Input', 'VB-Audio Voicemeeter VAIO'], ['Line 1', 'Virtual Audio Cable']];

@@ -57,6 +57,9 @@ func clip(_ url: URL) -> Clip {
         check(near(phones.pads.level, 0.2) && near(call.pads.level, 0.1), "meters follow")
         check(voice.position(on: .headphones) == size && voice.position(on: .call) == size, "each side keeps its place")
 
+        // Faders: silent, half as loud (12 dB down) halfway, as it came, and four times the samples at the top.
+        check([0, 0.5, 1, 2, 9, -1].map(Board.volume) == [0, 0.25, 1, 4, 4, 0], "a fader's place is squared")
+
         // The same sound twice over, and past the top.
         phones.setVoices([Voice(clip: one), Voice(clip: one)])
         check(near(peak(draw(phones)), 0.4), "two at once add up")

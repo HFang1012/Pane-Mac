@@ -774,7 +774,9 @@ namespace PaneApp {
       Volumes = Json.Get(c, "appVolumes") as IDictionary<string, object>; Names = Json.Get(c, "appNames") as IDictionary<string, object>;
       foreach (IDictionary<string, object> s in (Json.Get(c, "sounds") as object[]) ?? new object[0]) Sounds.Add(new KeyValuePair<string, string>(Json.S(s, "id"), Json.S(s, "path")));
     }
-    public static float Loud(double v) { return (float)Math.Max(0, Math.Min(2, v)); }
+    // A fader's place, 0 to 2, as what the samples are multiplied by. Ears hear ratios: halving the samples only sounds
+    // a little quieter. Squared, halfway down sounds about half as loud and the top about twice.
+    public static float Loud(double v) { v = Math.Max(0, Math.Min(2, v)); return (float)(v * v); }
   }
 
   // The whole board: what's playing, what goes into the call, and which devices are open for it. Everything here runs on
@@ -958,7 +960,7 @@ namespace PaneApp {
       double a = Tone(all, 440), b = Tone(all, 660), at = v.At(1) / (double)Mix.Rate;
       v.Paused = true; fixed (float* p = all) { m.Render(p, 480); int was = v.At(1); m.Render(p, 480); m.Input("mic", null); m.Render(p, 480); bool held = v.At(1) == was; double quiet = all.Take(960).Max(x => Math.Abs(x));
         v.Paused = false; strip.Gain = 2; m.Input("mic", null); v.Move(0, 1); m.Voices(Enumerable.Range(0, 6).Select(x => new Voice(v.Clip)).ToArray()); for (int i = 0; i < 20; i++) { m.Render(p, 480); for (int k = 0; k < 960; k++) if (Math.Abs(p[k]) > 1) over++; }
-        return new Obj("pads", a, "mic", b, "at", at, "held", held, "quiet", quiet, "over", over); }
+        return new Obj("pads", a, "mic", b, "at", at, "held", held, "quiet", quiet, "over", over, "faders", new[] { 0, 0.5, 1, 2, 9 }.Select(x => (double)Choices.Loud(x)).ToArray()); }
     }
     static Obj Heard(uint pid) { var s = new Strip(); var i = new Input(pid, s); float most = 0; for (int k = 0; k < 40; k++) { Thread.Sleep(25); most = Math.Max(most, s.Level); } var o = new Obj("beats", i.Beats, "peak", Math.Round(most, 3), "dead", i.Dead); i.Close(); return o; }
     // Pairs a made-up list of devices: [outs, ins], each [label, maker].

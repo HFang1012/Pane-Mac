@@ -170,7 +170,12 @@ final class Board {
         sync()
     }
 
-    private static func volume(_ value: Double) -> Float { Float(min(max(value, 0), 2)) }
+    /// A fader's place, 0 to 2, as what the samples are multiplied by. Ears hear ratios: halving the samples only
+    /// sounds a little quieter. Squared, halfway down sounds about half as loud and the top about twice.
+    nonisolated static func volume(_ value: Double) -> Float {
+        let place = Float(min(max(value, 0), 2))
+        return place * place
+    }
 
     // MARK: Playing
 

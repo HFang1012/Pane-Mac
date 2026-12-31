@@ -5,7 +5,7 @@
 // your headphones and into your call, with your microphone and any apps you pick mixed in. ⌃⌥1 to 9 play the first
 // nine from any app. The call hears it all through a virtual audio cable, which it uses as its microphone: Pane's own
 // (cable.js), or BlackHole if you have that. Windows only takes drivers signed by Microsoft, so there it's one you
-// install yourself: VB-CABLE, or another like it. The keys there are Ctrl+Win+H, and Alt+Shift+1 to 9.
+// install yourself: VB-CABLE, or another like it. The keys there are Ctrl+Win+X, and Alt+Shift+1 to 9.
 //
 // native/pane-cue does the sound (native/cue/, and native/win/PaneCue.cs on Windows). It runs while Cue is on, but opens the microphone, your apps and the
 // cable only while a call is listening. This file keeps it told what you've chosen, keeps the sounds (library.js),
@@ -203,6 +203,8 @@ function start(pane) {
       others: s.brought ? 0 : library.others(older).length,
       oldBoard: !!st?.oldBoard,
       undo: library.waiting(),
+      // Fingers up scrolls down, as Macs come. It's only written down once it's been changed.
+      natural: !Platform.isWin && systemPreferences.getUserDefault('com.apple.swipescrolldirection', 'string') !== '0',
     };
   }
   const windows = () => [pane.window(), board?.win].filter((w) => w && !w.isDestroyed());

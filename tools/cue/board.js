@@ -182,14 +182,15 @@ function stripFor(key, home, { set, cut, pick }) {
   const f = box.querySelector('.fader'), s = { box, fader: f, v: 1 };
   const show = (v) => { s.v = v; f.style.setProperty('--v', v / 2); f.setAttribute('aria-valuenow', Math.round(v * 100)); if (touched === key) setText(box.querySelector('.name'), `${Math.round(v * 100)}%`); };
   s.show = show;
-  let rest = null;
-  const move = (v) => {
+  let rest = null, scrolled = null; // where scrolling has got to, before the catch at 100%: small steps add up and get past it
+  const move = (v, scrolling) => {
     touched = key;
+    if (!scrolling) scrolled = null;
     v = Math.max(0, Math.min(2, v));
     show(Math.abs(v - 1) < 0.045 ? 1 : v); // it catches at 100%
     set(s.v);
     clearTimeout(rest);
-    rest = setTimeout(() => { touched = null; draw(); }, 900);
+    rest = setTimeout(() => { touched = scrolled = null; draw(); }, 900);
   };
   f.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
@@ -203,7 +204,13 @@ function stripFor(key, home, { set, cut, pick }) {
     f.addEventListener('lostpointercapture', () => { f.removeEventListener('pointermove', m); f.classList.remove('drag'); }, { once: true });
   });
   f.addEventListener('dblclick', () => move(1));
-  f.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); move(s.v - e.deltaY / 400); } }, { passive: false });
+  f.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    e.preventDefault();
+    // Fingers up is louder, whichever way your Mac scrolls pages.
+    const up = (V.natural ? e.deltaY : -e.deltaY) / 400;
+    scrolled = Math.max(0, Math.min(2, (scrolled ?? s.v) + up));
+    move(scrolled, true);
+  } }, { passive: false });
   f.addEventListener('keydown', (e) => {
     const by = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1 }[e.key];
     if (by) { e.preventDefault(); move(Math.round((s.v + by) * 10) / 10); }

@@ -28,6 +28,7 @@ namespace PaneApp {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
     [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool draw);
     [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr h, IntPtr r, bool erase);
+    [DllImport("user32.dll")] static extern bool UpdateWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT at, ref Size size, IntPtr src, ref POINT from, int key, ref BLEND b, int f);
@@ -314,12 +315,15 @@ namespace PaneApp {
         Environment.Exit(0); // Pane has gone
       }) { IsBackground = true }.Start();
       // A new picture each time Windows draws the screen, and nothing at all while there's none to show.
+      // It rests as long as the painting took: Windows runs timers last, and on a slow PC nothing would fade, or be lifted back on top.
       new Thread(delegate() {
-        Action again = delegate { if (peek == 0) foreach (var s in shapes.Values) if (s.picture != null) InvalidateRect(s.glass, IntPtr.Zero, false); };
+        Action again = delegate { if (peek == 0) foreach (var s in shapes.Values) if (s.picture != null) { InvalidateRect(s.glass, IntPtr.Zero, false); UpdateWindow(s.glass); } };
+        var took = new System.Diagnostics.Stopwatch();
         while (true) {
           if (!showing) { Thread.Sleep(60); continue; }
           if (DwmFlush() != 0) Thread.Sleep(16);
-          try { ui.EndInvoke(ui.BeginInvoke(again)); } catch { }
+          took.Restart(); try { ui.EndInvoke(ui.BeginInvoke(again)); } catch { }
+          if (took.ElapsedMilliseconds > 8) Thread.Sleep((int)Math.Min(200, took.ElapsedMilliseconds)); // as long again for everything else
         }
       }) { IsBackground = true }.Start();
       var w = new System.Windows.Forms.Timer { Interval = 700 }; w.Tick += delegate { if (shapes.Count > 0) Watch(); }; w.Start();

@@ -32,7 +32,9 @@
 static const CGFloat EDGE = 2;      // how much smaller the picture is than its cover, on every side
 static const CGFloat CELL = 48;     // the smallest square the blur averages, in points
 static const int ROUND = 12;        // and what its colors are rounded to, out of 255
-static const NSInteger COVER_LEVEL = 998, PICTURE_LEVEL = 999; // over every app and the menu bar, under Pane's own layers (1000)
+// Over every app, the menu bar, Pane's other layers (1000 and up) and the Dock's (2006): going to another Space or full
+// screen, the Dock draws a moving copy of the screen up there, and it would show. What you draw with is at 3010 (tools/hide/main.js).
+static const NSInteger COVER_LEVEL = 3000, PICTURE_LEVEL = 3001;
 static BOOL seen = NO;              // --seen, for the tests only: the pictures can be captured too
 
 static void emit(NSDictionary *o) {
@@ -121,7 +123,6 @@ static CGPathRef edgeOf(Shape *s, CGFloat by) CF_RETURNS_RETAINED {
 @property SCStream *stream;
 @property IOSurfaceRef surface; // the latest frame
 @property BOOL fresh, dead;
-@property NSArray<NSNumber *> *panes; // Pane's ordinary windows the picture keeps
 @end
 static dispatch_queue_t frames;
 @implementation Eye
@@ -166,14 +167,12 @@ static dispatch_queue_t frames;
   self.stream = nil;
   if (self.surface) { CFRelease(self.surface); self.surface = NULL; }
 }
-// Everything on the screen but Hide's own windows and Pane's floating ones (they sit over the covers anyway).
-// Pane's settings and other plain windows stay in.
+// Everything on the screen but Hide's own windows: what else Pane has up, drawings and all, is under the covers too.
+// (What you draw shapes with is over them, and out of every capture.)
 - (SCContentFilter *)filter:(SCShareableContent *)c on:(SCDisplay *)d {
-  NSMutableArray *apps = NSMutableArray.array, *keep = NSMutableArray.array, *ids = NSMutableArray.array;
-  for (SCRunningApplication *a in c.applications) if (a.processID == getpid() || a.processID == getppid()) [apps addObject:a];
-  for (SCWindow *w in c.windows) if (w.owningApplication.processID == getppid() && w.windowLayer < COVER_LEVEL && w.onScreen) { [keep addObject:w]; [ids addObject:@(w.windowID)]; }
-  self.panes = [ids sortedArrayUsingSelector:@selector(compare:)];
-  return [[SCContentFilter alloc] initWithDisplay:d excludingApplications:apps exceptingWindows:keep];
+  NSMutableArray *apps = NSMutableArray.array;
+  for (SCRunningApplication *a in c.applications) if (a.processID == getpid()) [apps addObject:a];
+  return [[SCContentFilter alloc] initWithDisplay:d excludingApplications:apps exceptingWindows:@[]];
 }
 - (void)start {
   [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:NO completionHandler:^(SCShareableContent *c, NSError *e) {
@@ -193,16 +192,6 @@ static dispatch_queue_t frames;
       NSError *bad = nil;
       if (![self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:frames error:&bad]) { [self lost:bad]; return; }
       [self.stream startCaptureWithCompletionHandler:^(NSError *x) { if (x) dispatch_async(dispatch_get_main_queue(), ^{ if (!self.dead) [self lost:x]; }); }];
-    });
-  }];
-}
-// Pane's settings window opened or closed: the picture should have it, or stop having it.
-- (void)refilter {
-  if (!self.stream) return;
-  [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:NO completionHandler:^(SCShareableContent *c, NSError *e) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      if (self.dead || !self.stream) return;
-      for (SCDisplay *d in c.displays) if (d.displayID == self.display) [self.stream updateContentFilter:[self filter:c on:d] completionHandler:^(NSError *x) {}];
     });
   }];
 }
@@ -356,15 +345,6 @@ static void settle(void) {
 static void tick(void) {
   for (Eye *e in eyes.allValues) if (e.fresh) { e.fresh = NO; for (Shape *s in shapes.allValues) if (s.display == e.display) paintFog(s, NO); }
 }
-static void checkPane(void) {
-  if (!eyes.count) return;
-  NSMutableArray *ids = NSMutableArray.array;
-  for (NSDictionary *w in CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID)))
-    if ([w[(id)kCGWindowOwnerPID] intValue] == getppid() && [w[(id)kCGWindowLayer] integerValue] < COVER_LEVEL) [ids addObject:w[(id)kCGWindowNumber]];
-  NSArray *now = [ids sortedArrayUsingSelector:@selector(compare:)];
-  for (Eye *e in eyes.allValues) if (e.panes && ![e.panes isEqual:now]) { e.panes = now; [e refilter]; }
-}
-
 static void hear(NSDictionary *o) {
   NSString *op = str(o[@"op"], @"");
   if ([op isEqual:@"look"]) {
@@ -399,7 +379,6 @@ int main(int argc, const char **argv) {
     frames = dispatch_queue_create("frames", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { for (Shape *s in shapes.allValues) place(s); settle(); }];
     NSTimer *a = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) { tick(); }]; a.tolerance = 0.1;
-    NSTimer *b = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t) { checkPane(); }]; b.tolerance = 0.3;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
       char *line = NULL; size_t cap = 0; ssize_t n;
       while ((n = getline(&line, &cap, stdin)) > 0) {

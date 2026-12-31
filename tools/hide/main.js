@@ -167,6 +167,7 @@ function start(pane) {
 
   // ---------- drawing ----------
   let hand = null; // which of TOOLS is in your hand
+  const OVER = 2010; // on a Mac, how far above Pane's other layers (1000) this has to be: the covers are at 3000 (native/pane-hide.m). Windows has no levels
   const layers = new Map(); // display id -> its clear window, which takes the mouse while you draw
   function hold(tool) {
     if (gone || !S().enabled || !TOOLS.includes(tool)) return;
@@ -180,7 +181,7 @@ function start(pane) {
   function spread() {
     for (const d of screen.getAllDisplays()) {
       const w = pane.panel({ ...d.bounds, focusable: false, movable: false, enableLargerThanScreen: true });
-      w.setAlwaysOnTop(true, pane.LEVEL, 0); // under the wheel
+      w.setAlwaysOnTop(true, pane.LEVEL, OVER); // over the covers, under the wheel
       w.setContentProtection(true); // nobody watching sees you drawing, only what's covered
       w.display = d;
       layers.set(d.id, w);
@@ -223,6 +224,7 @@ function start(pane) {
     const win = pane.panel({ ...at, width, height, focusable: false, movable: false, enableLargerThanScreen: true });
     const w = { win, held, mid: { x: at.x + width / 2, y: at.y + s.size + 8 }, R: s.size };
     wheel = w;
+    win.setAlwaysOnTop(true, pane.LEVEL, OVER + 1);
     win.setContentProtection(true);
     win.setIgnoreMouseEvents(true, { forward: true }); // only the ring takes clicks (the page says when)
     win.loadURL(pane.page('wheel.html'));

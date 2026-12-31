@@ -44,7 +44,7 @@ func keep(_ i: CGImage, _ name: String) { // for a look afterwards. GitHub's Mac
 // What's drawn over the covers right now, if anything is: a notification, the Dock, another app's overlay. That isn't a leak.
 func above(_ area: CGRect) -> [String] {
   (CGWindowListCopyWindowInfo([.optionOnScreenOnly], 0) as? [[String: Any]] ?? []).compactMap { w in
-    guard let l = w[kCGWindowLayer as String] as? Int, l >= 998, let a = w[kCGWindowAlpha as String] as? Double, a > 0, let o = w[kCGWindowOwnerName as String] as? String, !o.contains("pane-hide"), let b = CGRect(dictionaryRepresentation: w[kCGWindowBounds as String] as! CFDictionary), b.intersects(area) else { return nil }
+    guard let l = w[kCGWindowLayer as String] as? Int, l >= 3000, let a = w[kCGWindowAlpha as String] as? Double, a > 0, let o = w[kCGWindowOwnerName as String] as? String, !o.contains("pane-hide"), let b = CGRect(dictionaryRepresentation: w[kCGWindowBounds as String] as! CFDictionary), b.intersects(area) else { return nil }
     return "\(o) at \(l), \(Int(b.width))×\(Int(b.height))" }
 }
 var over = Set<String>()
@@ -60,7 +60,7 @@ for (n, s) in [(NSWorkspace.activeSpaceDidChangeNotification, "another Space"), 
 func up() -> String {
   let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], 0) as? [[String: Any]] ?? []
   func n(_ f: (Int, String) -> Bool) -> Int { all.filter { f($0[kCGWindowLayer as String] as? Int ?? 0, $0[kCGWindowOwnerName as String] as? String ?? "") }.count }
-  return "covers up: \(n { l, o in l == 998 && o.contains("pane-hide") }), stripes up: \(n { l, o in l == 900 && o.contains("hide-eye") })"
+  return "covers up: \(n { l, o in l == 3000 && o.contains("pane-hide") }), stripes up: \(n { l, o in l == 900 && o.contains("hide-eye") })"
 }
 func leaked(_ how: String) { note("LEAK in \(how); \(up())") }
 

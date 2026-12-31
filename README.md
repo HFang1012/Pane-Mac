@@ -4,7 +4,7 @@
 
 <h1 align="center">Pane</h1>
 
-<p align="center">Small tools that sit on top of your Mac.</p>
+<p align="center">Small tools that sit on top of your screen, on a Mac or a PC.</p>
 
 <p align="center">
   <a href="https://hfang1012.github.io/Pane-Mac/">Website</a> ·
@@ -13,26 +13,28 @@
 
 ---
 
-Pane is a menu-bar app with six tools, and more you can add. Each one opens from a key or a shortcut, right where you're working, then gets out of the way.
+Pane is an app with six tools, and more you can add. It lives in the menu bar on a Mac, and by the clock on Windows. Each one opens from a key or a shortcut, right where you're working, then gets out of the way.
 
-| Tool | What it does | Opens with (by default) |
-| --- | --- | --- |
-| **Scrawl** | Draw on your screen. Pick a pencil, eraser or color picker from a wheel and mark up anything. | Hold left `⌥` |
-| **Away** | Blur your screen and hide the pointer while you step away, with a note and icon of your own. | `⌃⌘A` |
-| **Spin** | Run your music from a wheel: play, pause, skip, volume, and scroll the queue. Works with Spotify, Apple Music, or any player through the media keys. | Hold right `⌘` |
-| **Jot** | Write a quick note, pick a timer, and it comes back when it's time. Snooze it or mark it done. | Double-tap left `⌃` |
-| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, ⇧-click) to convert, compress, resize or rename them all at once. | Double-tap right `⌥` |
-| **Debug** | A small panel that scores how your Mac is holding up and offers one-click fixes. | `⌃⌘B` |
-| **Plugin** | Click any app to plug into it, then give it more of your Mac or less: processor, memory and network shares, its own volume up to 200%, boosts, a network of its own, Focus mode, and Keep running for windows that should carry on in the background. | `⌃⌘P` |
-| **Pointer** | Swap the Mac's pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes the Mac's mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` |
-| **Grab** | Opens a wheel of your latest edited and downloaded files. Scroll, click the ones you want, and they ride on your pointer until your next click drops them anywhere you could drag a file. Choose where it looks and in what order. | `⌃⌘G` |
-| **Pulse** | An auto clicker with as many profiles as you like. Each clicks (single, double or triple, any button), presses a key, scrolls or types, at a rate from a thousand a second to once a day, at the pointer or at spots you pick in turn. Add randomness, hold each press, wait before starting, stop after a count or a time. A profile's key can be any key, a combo or a mouse side button; press it to start and stop, or hold it to run. The Pulse key turns the whole tool on and off, and Esc stops everything. | `F6` (per profile) |
+| Tool | What it does | On a Mac | On Windows |
+| --- | --- | --- | --- |
+| **Scrawl** | Draw on your screen. Pick a pencil, eraser or color picker from a wheel and mark up anything. | Hold left `⌥` | Hold left `Alt` |
+| **Away** | Blur your screen and hide the pointer while you step away, with a note and icon of your own. | `⌃⌘A` | `Ctrl+Win+A` |
+| **Spin** | Run your music from a wheel: play, pause, skip, volume, and scroll the queue. Works with Spotify, Apple Music, or any player through the media keys. | Hold right `⌘` | Hold right `Ctrl` |
+| **Jot** | Write a quick note, pick a timer, and it comes back when it's time. Snooze it or mark it done. | Double-tap left `⌃` | Double-tap left `Ctrl` |
+| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, Ctrl+click on Windows) to convert, compress, resize or rename them all at once. | Double-tap right `⌥` | Double-tap right `Alt` |
+| **Debug** | A small panel that scores how your computer is holding up and offers one-click fixes. | `⌃⌘B` | `Ctrl+Win+B` |
+| **Plugin** | Click any app to plug into it, then give it more of your computer or less: processor, memory and network shares, its own volume (up to 200% on a Mac), boosts, a network of its own, Focus mode, and Keep running for windows that should carry on in the background. | `⌃⌘P` | `Ctrl+Win+U` |
+| **Pointer** | Swap your pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes your mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` | `Ctrl+Win+I` |
+| **Grab** | Opens a wheel of your latest edited and downloaded files. Scroll, click the ones you want, and they ride on your pointer until your next click drops them anywhere you could drag a file. Choose where it looks and in what order. | `⌃⌘G` | `Ctrl+Win+G` |
+| **Pulse** | An auto clicker with as many profiles as you like. Each clicks (single, double or triple, any button), presses a key, scrolls or types, at a rate from a thousand a second to once a day, at the pointer or at spots you pick in turn. Add randomness, hold each press, wait before starting, stop after a count or a time. A profile's key can be any key, a combo or a mouse side button; press it to start and stop, or hold it to run. The Pulse key turns the whole tool on and off, and Esc stops everything. | `F6` (per profile) | `F6` (per profile) |
 
 Plugin, Pointer, Grab and Pulse aren't in the app to start with: choose **More** in Pane's tool menu to see how they work and download them.
 
 Every key and shortcut can be changed in Pane's settings, and each tool can be turned off on its own. Any tool, including the first six, can also be removed. It unloads, gives its keys back, and waits under **More** until you want it again. Your settings are kept.
 
 ## Install
+
+### On a Mac
 
 Pane needs a Mac with Apple silicon (M1 or newer).
 
@@ -46,13 +48,37 @@ curl -fsSL https://hfang1012.github.io/Pane-Mac/install.sh | sh
 
 Then turn Pane on in **System Settings → Privacy & Security → Accessibility** when it asks. Scrawl, Spin, Debug and Plugin need it to hear their shortcuts, Grab to carry files on your pointer, Jot and Tweak to notice a double-tap, and Plugin and Tweak to see what’s under your pointer. Away works without any extra permissions.
 
-Pane updates itself. An update usually downloads as a small patch (about a megabyte) instead of the whole disk image.
+### On Windows
+
+Pane needs 64-bit Windows 10 or 11.
+
+**One command** (no "Windows protected your PC" prompt). In PowerShell:
+
+```powershell
+irm https://hfang1012.github.io/Pane-Mac/install.ps1 | iex
+```
+
+**Or the regular download:** get `Pane-Setup.exe` from the [latest release](https://github.com/HFang1012/Pane-Mac/releases/latest) and open it. Pane isn't signed by a company Windows knows, so it asks once: choose **More info**, then **Run anyway**. A PC with Smart App Control turned on won't open it at all.
+
+It installs just for you, in `%LOCALAPPDATA%\Programs\Pane`, with no administrator password. There are no permissions to give. Remove it from **Settings → Apps**.
+
+Some things differ on a PC:
+
+- While an app that's running as administrator is in front, Windows keeps its keys to itself, so Pane's shortcuts wait until you switch away.
+- Away and Plugin's Focus mode blur a still picture of the screen, not the live one.
+- An app's own volume goes up to 100%.
+- Plugin's network limits work for Chrome, Edge and other apps built on Chromium.
+- Tweak saves video as H.264, and can't write HEIC or AVIF.
+
+### Updates
+
+Pane updates itself. An update usually downloads as a small patch (about a megabyte) instead of the whole app.
 
 > Pane used to be called Scrawl. Installing Pane replaces an old `Scrawl.app` and keeps its settings and drawings.
 
 ## Development
 
-Pane is an [Electron](https://www.electronjs.org/) app, plus a little native code for things Electron can't do. You'll need Node 22 and Xcode or the Command Line Tools.
+Pane is an [Electron](https://www.electronjs.org/) app, plus a little native code for things Electron can't do. On a Mac you'll need Node 22 and Xcode or the Command Line Tools. On Windows, Node 24 and the Visual Studio C++ build tools; the helpers build with the C# compiler Windows already has.
 
 ```bash
 npm install
@@ -64,11 +90,14 @@ npm start
 
 `npm install` also rebuilds the key hook (see [Native pieces](#native-pieces)).
 
+To see Pane's Windows words and keys on a Mac, start it with `PANE_AS=win32 npm start`.
+
 ### Project layout
 
 | Path | What's there |
 | --- | --- |
 | `main.js` | The main process: settings, shortcuts, key hook, windows, menu bar |
+| `platform.js` | Mac or Windows: each one's keys, key names and words, shared by every window |
 | `tools.js` | The tool list, glyphs, colors and Away's moods, shared by every window |
 | `overlay.*`, `wheel.js` | Scrawl's drawing layer and tool wheel |
 | `away*` | Away's blur screen and its settings |
@@ -78,15 +107,17 @@ npm start
 | `debug*` | Debug's panel and the stats behind it |
 | `tools/` | Tools that are downloaded, one flat folder each (see [Downloadable tools](#downloadable-tools)) |
 | `tools/plugin/` | Plugin's picker, pods and menu; `engine.js` applies each plugin's shares, `proxy.js` gives an app its own network |
-| `tools/mouse/` | Pointer's pictures and page. `state.js` decides which picture shows, `overlay.*` and `player.js` draw it, `library.js` keeps the pictures (`art.js` has the built-in ones), `system.js` is the Mac's mouse settings |
-| `tools/grab/` | Grab's wheel and page; `native/pane-grab.m` finds the files and carries them |
-| `tools/pulse/` | Pulse's profiles page and its badge; `native/pane-pulse.m` does the clicking and owns its keys |
+| `tools/mouse/` | Pointer's pictures and page. `state.js` decides which picture shows, `overlay.*` and `player.js` draw it, `library.js` keeps the pictures (`art.js` has the built-in ones), `system.js` is the computer's mouse settings |
+| `tools/grab/` | Grab's wheel and page; `native/pane-grab.m` (`win/PaneGrab.cs`) finds the files and carries them |
+| `tools/pulse/` | Pulse's profiles page and its badge; `native/pane-pulse.m` (`win/PanePulse.cs`) does the clicking and owns its keys |
 | `toolbox.js` | Downloads, checks, runs and unloads those tools |
 | `settings.*`, `switcher.js`, `more.js` | The settings window, the tool switcher, and the More page |
 | `updater.js`, `update.js`, `app-patch.js` | Self-updates and small binary patches |
 | `native/pane-files.swift` | Tweak's native helper (finding files under the pointer, media edits) |
+| `native/win/` | The Windows helpers in C#, and `Setup.cs`, the installer |
 | `scripts/` | Packaging, signing, icons, the DMG, and native builds |
-| `docs/` | The website, served by GitHub Pages, and `install.sh` |
+| `test/` | Checks for the helpers, the key hook, the installer and Pane itself. The [Windows workflow](.github/workflows/windows.yml) runs them on Windows 10 and 11 |
+| `docs/` | The website, served by GitHub Pages, with `install.sh` and `install.ps1`. `os.js` holds its Mac and Windows words |
 
 ### Native pieces
 
@@ -97,9 +128,15 @@ npm start
 - **Pulse's clicker.** `native/pane-pulse` runs each profile on a thread of its own, sleeping to a deadline between beats, and posts the clicks, keys, scrolls and text. An event tap ahead of every app takes the keys bound to profiles (and the Pulse key), so a plain key never types while Pulse is on; everything it posts is marked so it never sets itself off. When Pane goes, every run lets go of what it's holding and stops.
 - **Grab's drag.** `native/pane-grab` starts an ordinary macOS drag and holds the button for you: an event tap turns plain pointer moves into drag moves until your next click lets go. Apps can't tell it from a drag out of Finder.
 
+On Windows the same helpers are small C# programs in `native/win`, built by `scripts/native.js`:
+
+- **`pane-desk`** answers for Debug, Plugin, Spin and Away: running apps, the processor and memory, sound, music and the front window. Plugin's processor limits are Windows job objects.
+- **`pane-files`** does Tweak's part, with Windows' own media tools for video and sound.
+- **`pane-pointer`, `pane-grab` and `pane-pulse`** match the Mac ones. Anything they change goes back if Pane stops.
+
 ### Downloadable tools
 
-A tool in `tools/<id>/` isn't packed into Pane.app. The app carries only its file list with SHA-256s, sealed by the app's signature. Download on the More page fetches those files from this repo at the running version's tag, and Pane runs them only if every one matches.
+A tool in `tools/<id>/` isn't packed into the app. Pane carries only its file list with SHA-256s, sealed by the app's signature on a Mac. Download on the More page fetches those files from this repo at the running version's tag, and Pane runs them only if every one matches.
 
 | File | What it's for |
 | --- | --- |
@@ -117,9 +154,9 @@ To add one: make its folder, then give it a line in `TOOLS` (`tools.js`, with a 
 npm run release
 ```
 
-That builds `build/Pane.app` and `build/Pane.dmg`. The version comes from your newest git tag.
+That builds `build/Pane.app` and `build/Pane.dmg`. On Windows, `npm run package` builds `build/Pane-Setup.exe`, which installs Pane, updates it and removes it. The version comes from your newest git tag.
 
-Pane is signed with its own long-lived certificate, so an update keeps the permissions you gave the last version. Builds look for it in `~/.pane-signing/` (or `PANE_SIGN_P12` / `PANE_SIGN_PASSWORD`). Without it, the build is signed ad hoc: fine for trying it out, but macOS will ask for permissions again after each build.
+On a Mac, Pane is signed with its own long-lived certificate, so an update keeps the permissions you gave the last version. Builds look for it in `~/.pane-signing/` (or `PANE_SIGN_P12` / `PANE_SIGN_PASSWORD`). Without it, the build is signed ad hoc: fine for trying it out, but macOS will ask for permissions again after each build.
 
 A build looks for its downloadable tools under its own version's tag on GitHub. If `tools/` has changed since that tag, Download says the files don't match until you release.
 
@@ -129,9 +166,9 @@ A build looks for its downloadable tools under its own version's tag on GitHub. 
 npm run ship
 ```
 
-That bumps the patch version, tags it, and pushes. Use `ship:minor` or `ship:major` for bigger steps. The [release workflow](.github/workflows/release.yml) then builds and signs Pane, makes patches from the last few releases, and publishes a GitHub release.
+That bumps the patch version, tags it, and pushes. Use `ship:minor` or `ship:major` for bigger steps. The [release workflow](.github/workflows/release.yml) then builds Pane for the Mac and for Windows side by side, makes patches from the last few releases, and publishes a GitHub release once both are ready.
 
-The release notes are that version's commit titles, and Pane shows them as the changelog in its update prompt. So write commit titles for the people using Pane.
+The release notes are that version's commit titles, and Pane shows them as the changelog in its update prompt. So write commit titles for the people using Pane. A title starting with `CI:` is left out.
 
 ### Other scripts
 

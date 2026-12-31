@@ -118,7 +118,7 @@
   .item .track { height: 8px; margin-top: 4px; }
   .nothing { color: var(--ink-3); font-size: 14px; font-weight: 700; margin-top: 14px; }
 
-  .gh { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+  .gh { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
   .gh .value { font-size: 26px; font-weight: 800; line-height: 1.1; }
   .gh .what { color: var(--ink-2); font-size: 12px; font-weight: 700; }
 
@@ -199,14 +199,14 @@
         <div>
           <div class="label" id="hero-label"><span class="key" style="background: var(--install)"></span>New installs</div>
           <div class="value" id="installs">–</div>
-          <p class="what">People who opened Pane for the first time. Each Mac counts once, never on updates.</p>
+          <p class="what">People who opened Pane for the first time. Each computer counts once, never on updates.</p>
         </div>
         <div class="also" id="existing"></div>
       </section>
       <div class="tiles">
         <section class="card tile"><div class="label"><span class="key" style="background: var(--site)"></span>Site visitors</div><div class="value" id="t-visitors">–</div><div class="what">Different people on the website</div></section>
-        <section class="card tile"><div class="label">Download clicks</div><div class="value" id="t-dmg">–</div><div class="what">“Download Pane.dmg” button</div></section>
-        <section class="card tile"><div class="label">Copied the command</div><div class="value" id="t-copy">–</div><div class="what">The Terminal install, either Copy button</div></section>
+        <section class="card tile"><div class="label">Download clicks</div><div class="value" id="t-dmg">–</div><div class="what" id="t-dmg-what">Pane.dmg and Pane-Setup.exe buttons</div></section>
+        <section class="card tile"><div class="label">Copied the command</div><div class="value" id="t-copy">–</div><div class="what" id="t-copy-what">For Terminal or PowerShell</div></section>
         <section class="card tile"><div class="label">Install rate</div><div class="value" id="t-rate">–</div><div class="what">New installs per site visitor</div></section>
       </div>
     </div>
@@ -239,7 +239,7 @@
     <div class="grid2">
       <section class="card"><h2>Where visitors came from</h2><p class="hint">The page that linked to the site</p><div id="l-referrers"></div></section>
       <section class="card"><h2>Countries</h2><p class="hint">From the visitor’s network, not stored</p><div id="l-countries"></div></section>
-      <section class="card"><h2>Systems</h2><p class="hint">Visitors on a Mac can install right away</p><div id="l-systems"></div></section>
+      <section class="card"><h2>Systems</h2><p class="hint">Visitors on a Mac or PC can install right away</p><div id="l-systems"></div></section>
       <section class="card"><h2>Browsers</h2><p class="hint">What visitors used</p><div id="l-browsers"></div></section>
     </div>
 
@@ -247,7 +247,8 @@
       <h2>GitHub downloads, all time</h2>
       <p class="hint">GitHub counts every download, including bots and repeats, so these run higher than real people.</p>
       <div class="gh">
-        <div><div class="value" id="g-dmg">–</div><div class="what">Pane.dmg downloads</div></div>
+        <div><div class="value" id="g-dmg">–</div><div class="what">Mac, Pane.dmg</div></div>
+        <div><div class="value" id="g-exe">–</div><div class="what">Windows, Pane-Setup.exe</div></div>
         <div><div class="value" id="g-patch">–</div><div class="what">Update patches</div></div>
         <div><div class="value" id="g-latest">–</div><div class="what" id="g-latest-what">Latest release</div></div>
       </div>
@@ -377,17 +378,21 @@
   function render() {
     if (!data) return;
     const ev = data.events;
-    const visitors = data.visitors.total, installs = ev['app/install'].total;
-    const dmg = ev['download-dmg'].total, copies = ev['copy-install-command'].total, existing = ev['app/existing'].total;
+    const both = (...names) => names.reduce((t, n) => t + ev[n].total, 0);
+    const macs = ev['app/install'].total, pcs = ev['app/install-windows'].total;
+    const newDaily = ev['app/install'].daily.map((n, i) => n + ev['app/install-windows'].daily[i]);
+    const visitors = data.visitors.total, installs = macs + pcs, existing = ev['app/existing'].total;
+    const exe = both('download-exe', 'download-exe-section'), downloads = ev['download-dmg'].total + exe;
+    const copiedWin = ev['copy-install-command-windows'].total, copies = ev['copy-install-command'].total + copiedWin;
     const range = days === 365 ? 'the last year' : `the last ${days} days`;
 
     $('#sub').textContent = `${data.site.replace(/^https?:\/\//, '')} · ${range}`;
     $('#installs').textContent = fmt(installs);
-    $('#existing').textContent = existing
-      ? `Plus ${fmt(existing)} ${existing === 1 ? 'person' : 'people'} who already had Pane, counted once when they updated.`
-      : 'People who had Pane before counting started show up here once they update.';
+    $('#existing').textContent = `${fmt(macs)} on a Mac, ${fmt(pcs)} on Windows.${existing ? ` Plus ${fmt(existing)} ${existing === 1 ? 'person' : 'people'} who already had Pane.` : ''}`;
     $('#t-visitors').textContent = fmt(visitors);
-    $('#t-dmg').textContent = fmt(dmg);
+    $('#t-dmg').textContent = fmt(downloads);
+    $('#t-dmg-what').textContent = `${fmt(downloads - exe)} Mac, ${fmt(exe)} Windows`;
+    $('#t-copy-what').textContent = `${fmt(copies - copiedWin)} Mac, ${fmt(copiedWin)} Windows`;
     $('#t-copy').textContent = fmt(copies);
     $('#t-rate').textContent = pct(Math.min(installs, visitors), visitors);
 
@@ -395,11 +400,11 @@
     $('#visitors-hint').textContent = `${fmt(visitors)} in ${range}. Hover a day for its count.`;
     $('#installs-hint').textContent = `${fmt(installs)} in ${range}`;
     drawChart($('#visitors-chart'), { list: data.days, values: data.visitors.daily, color: site, kind: 'line', noun: 'visitors', empty: 'No visits yet in this range' });
-    drawChart($('#installs-chart'), { list: data.days, values: ev['app/install'].daily, color: inst, kind: 'columns', noun: 'installs', empty: 'No installs yet in this range' });
+    drawChart($('#installs-chart'), { list: data.days, values: newDaily, color: inst, kind: 'columns', noun: 'installs', empty: 'No installs yet in this range' });
     drawTable($('#visitors-table'), data.days, data.visitors.daily, 'Visitors');
-    drawTable($('#installs-table'), data.days, ev['app/install'].daily, 'Installs');
+    drawTable($('#installs-table'), data.days, newDaily, 'Installs');
 
-    const tried = dmg + copies;
+    const tried = downloads + copies;
     const steps = [
       { name: 'Visited the site', n: visitors, color: site },
       { name: 'Clicked download or copied the command', n: tried, color: site },
@@ -408,7 +413,7 @@
     $('#funnel').innerHTML = steps.map((s) => `
       <div class="step"><div class="row"><span>${s.name}</span><span class="num">${fmt(s.n)}<small>${visitors ? pct(Math.min(s.n, visitors), visitors) : ''}</small></span></div>
       <div class="track"><i style="background:${s.color}" data-w="${visitors ? Math.min(100, (s.n / visitors) * 100) : 0}"></i></div></div>`).join('')
-      + '<p class="fine">Installs also come from people who never visit, like friends sent the Terminal command, so the last step can run higher.</p>';
+      + '<p class="fine">Installs also come from people who never visit, like friends sent the command, so the last step can run higher.</p>';
     requestAnimationFrame(() => $('#funnel').querySelectorAll('i[data-w]').forEach((b) => { b.style.width = `${b.dataset.w}%`; }));
 
     drawList($('#l-referrers'), data.lists.referrers, site);
@@ -419,9 +424,10 @@
     const gh = data.github;
     if (gh && !gh.error) {
       $('#g-dmg').textContent = fmt(gh.dmg);
+      $('#g-exe').textContent = fmt(gh.exe);
       $('#g-patch').textContent = fmt(gh.patches);
       $('#g-latest').textContent = gh.latest ? gh.latest.version : '–';
-      $('#g-latest-what').textContent = gh.latest ? `Latest release, ${fmt(gh.latest.dmg)} Pane.dmg downloads` : 'Latest release';
+      $('#g-latest-what').textContent = gh.latest ? `Latest release, ${fmt(gh.latest.dmg)} Mac and ${fmt(gh.latest.exe)} Windows downloads` : 'Latest release';
     } else if (!gh) {
       $('#g-latest-what').textContent = 'Loading from GitHub…';
     } else {
@@ -438,7 +444,7 @@
   // to github.io, and localStorage never leaves the browser.
   const SITE = 'https://pane-mac.goatcounter.com';
   const REPO = 'HFang1012/Pane-Mac';
-  const EVENTS = ['app/install', 'app/existing', 'download-dmg', 'copy-install-command', 'github-source'];
+  const EVENTS = ['app/install', 'app/install-windows', 'app/existing', 'download-dmg', 'download-exe', 'download-exe-section', 'copy-install-command', 'copy-install-command-windows', 'github-source'];
   const TOKEN = 'pane-stats-token';
   const DEMO = new URLSearchParams(location.search).has('demo');
   let memToken = ''; // when the browser won't store it (a private window), keep it for this visit
@@ -518,11 +524,12 @@
       if (batch.length < 100) break;
     }
     const sum = (r, test) => r.assets.filter((a) => test(a.name)).reduce((t, a) => t + a.download_count, 0);
-    const isDmg = (n) => n.toLowerCase().endsWith('.dmg');
+    const isDmg = (n) => n.toLowerCase().endsWith('.dmg'), isExe = (n) => n === 'Pane-Setup.exe';
     const data = {
       dmg: releases.reduce((t, r) => t + sum(r, isDmg), 0),
+      exe: releases.reduce((t, r) => t + sum(r, isExe), 0),
       patches: releases.reduce((t, r) => t + sum(r, (n) => n.endsWith('.patch')), 0),
-      latest: releases[0] ? { version: releases[0].tag_name.replace(/^v/, ''), dmg: sum(releases[0], isDmg) } : null,
+      latest: releases[0] ? { version: releases[0].tag_name.replace(/^v/, ''), dmg: sum(releases[0], isDmg), exe: sum(releases[0], isExe) } : null,
     };
     github = { at: Date.now(), data };
     return data;
@@ -540,11 +547,11 @@
     return {
       days: list,
       visitors: ev(visitors),
-      events: { 'app/install': ev(pick(visitors, 0.17)), 'app/existing': ev(list.map((_, i) => (i < 3 ? Math.round(rand() * 6) : 0))), 'download-dmg': ev(pick(visitors, 0.12)), 'copy-install-command': ev(pick(visitors, 0.18)), 'github-source': ev(pick(visitors, 0.05)) },
+      events: { 'app/install': ev(pick(visitors, 0.17)), 'app/install-windows': ev(pick(visitors, 0.08)), 'download-exe': ev(pick(visitors, 0.06)), 'download-exe-section': ev(pick(visitors, 0.04)), 'copy-install-command-windows': ev(pick(visitors, 0.05)), 'app/existing': ev(list.map((_, i) => (i < 3 ? Math.round(rand() * 6) : 0))), 'download-dmg': ev(pick(visitors, 0.12)), 'copy-install-command': ev(pick(visitors, 0.18)), 'github-source': ev(pick(visitors, 0.05)) },
       lists: {
         referrers: named([['(direct)', 120], ['news.ycombinator.com', 64], ['reddit.com', 41], ['github.com', 22], ['x.com', 9]]),
         countries: named([['United States', 110], ['Germany', 31], ['United Kingdom', 24], ['Canada', 18], ['Japan', 11], ['France', 8]]),
-        systems: named([['macOS', 190], ['iOS', 30], ['Windows', 18], ['Linux', 9]]),
+        systems: named([['macOS', 190], ['iOS', 30], ['Windows', 84], ['Linux', 9]]),
         browsers: named([['Safari', 104], ['Chrome', 98], ['Firefox', 25], ['Arc', 14]]),
       },
     };

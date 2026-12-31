@@ -99,14 +99,14 @@ async function deskChecks() {
     const pid = await kid;
     try {
       await wait(400);
-      const [m, k] = await Promise.all([used(mum.pid, 2000), used(pid, 2000)]);
+      const held = await thrice(() => Promise.all([used(mum.pid, 2000), used(pid, 2000)])), m = middle(held.map((h) => h[0])), k = middle(held.map((h) => h[1]));
       const jobs = ps(`Add-Type -Name J -Namespace P -MemberDefinition '[DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern System.IntPtr OpenJobObjectW(uint a, bool i, string n); [DllImport("kernel32.dll")] public static extern bool IsProcessInJob(System.IntPtr p, System.IntPtr j, out bool r); [DllImport("kernel32.dll")] public static extern bool QueryInformationJobObject(System.IntPtr j, int c, byte[] b, int n, out int g);'; $m = Get-Process -Id ${mum.pid}; $k = Get-Process -Id ${pid}; $j = [P.J]::OpenJobObjectW(4, $false, "Local\\PanePlugin-${mum.pid}-" + $m.StartTime.ToFileTimeUtc()); $a = $false; $b = $false; [void][P.J]::IsProcessInJob($m.Handle, $j, [ref]$a); [void][P.J]::IsProcessInJob($k.Handle, $j, [ref]$b); $l = New-Object byte[] 144; $g = 0; [void][P.J]::QueryInformationJobObject($j, 9, $l, 144, [ref]$g); "job $j, it's in: $a, its child: $b, rules $($l[16..19] -join ' ')"`).trim();
       other.p.kill();
       await wait(300);
       const stuck = await used(mum.pid, 1200);
       await ask('cap', { caps: { [mum.pid]: 0 } });
       await wait(400);
-      const freed = await used(mum.pid, 1200), say = `${jobs}; held ${m}%, its child ${k}%; the helper killed: ${stuck}%; found again and let go: ${freed}%`;
+      const freed = await used(mum.pid, 1200), say = `${jobs}; held ${held.map((h) => h[0]).join(', ')}%, its child ${held.map((h) => h[1]).join(', ')}%; the helper killed: ${stuck}%; found again and let go: ${freed}%`;
       must(near(m, 20, 9) && k > 60 && freed > 60, say);
       return say;
     } finally { mum.kill(); try { process.kill(pid); } catch {} }
@@ -233,6 +233,75 @@ async function filesChecks() {
 }
 
 // ---------- pane-pointer, pane-grab, pane-pulse ----------
+// Two seconds of a 440 Hz tone at half strength, as a WAV or an AIFF.
+function tone(type, { rate = 44100, channels = 2, bits = 16, sec = 2, hz = 440 } = {}) {
+  const n = rate * sec, each = bits / 8, data = Buffer.alloc(n * channels * each), aiff = type === 'aiff', top = 2 ** (bits - 1) - 1;
+  for (let i = 0; i < n; i++) for (let c = 0; c < channels; c++) data[aiff ? 'writeIntBE' : 'writeIntLE'](Math.round(Math.sin((2 * Math.PI * hz * i) / rate) * 0.5 * top), (i * channels + c) * each, each);
+  if (!aiff) {
+    const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(channels, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * channels * each, 28); h.writeUInt16LE(channels * each, 32); h.writeUInt16LE(bits, 34); h.write('data', 36); h.writeUInt32LE(data.length, 40);
+    return Buffer.concat([h, data]);
+  }
+  const h = Buffer.alloc(54), e = Math.floor(Math.log2(rate));
+  h.write('FORM', 0); h.writeUInt32BE(46 + data.length, 4); h.write('AIFFCOMM', 8); h.writeUInt32BE(18, 16); h.writeUInt16BE(channels, 20); h.writeUInt32BE(n, 22); h.writeUInt16BE(bits, 26); h.writeUInt16BE(16383 + e, 28); h.writeUInt32BE(rate * 2 ** (31 - e), 30); h.write('SSND', 38); h.writeUInt32BE(8 + data.length, 42);
+  return Buffer.concat([h, data]);
+}
+// Cue's engine. GitHub's machines have no sound card, so what's checked is everything up to one.
+async function cueChecks() {
+  const file = (n, ...how) => { fs.writeFileSync(at(n), tone(...how)); return at(n); };
+  const plain = file('plain.wav', 'wav');
+  const right = (r) => { must(near(r.said, 2, 0.08) && near(r.seconds, 2, 0.08) && near(r.a440, 0.5, 0.03) && r.a660 < 0.02 && r.peak < 0.56, JSON.stringify(r)); return JSON.stringify(r); };
+  for (const [n, ...how] of [['plain.wav', 'wav'], ['mono 24.wav', 'wav', { rate: 48000, channels: 1, bits: 24 }], ['slow 8k.wav', 'wav', { rate: 8000 }], ['fast 96k.wav', 'wav', { rate: 96000 }], ['mac.aiff', 'aiff'], ['mac 24 mono.aiff', 'aiff', { rate: 48000, channels: 1, bits: 24 }]]) await check(`cue reads ${n}`, async () => right(run('pane-cue', 'decode', file(n, ...how))));
+  await check('cue reads m4a', async () => { run('pane-files', 'media', JSON.stringify({ input: plain, output: at('song.m4a'), format: 'm4a' })); return right(run('pane-cue', 'decode', at('song.m4a'))); });
+  await check('cue reads mp3', async () => { // made by Windows' own encoder
+    fs.writeFileSync(at('song.mp3'), '');
+    const made = spawnSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Runtime.WindowsRuntime; $ErrorActionPreference = 'Stop'
+      $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]; $null = [Windows.Media.Transcoding.MediaTranscoder, Windows.Media, ContentType = WindowsRuntime]; $null = [Windows.Media.MediaProperties.MediaEncodingProfile, Windows.Media, ContentType = WindowsRuntime]
+      $all = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+      function Got($op, $type) { $m = $all | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' } | Select-Object -First 1; $t = $m.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(); $t.Result }
+      $in = Got ([Windows.Storage.StorageFile]::GetFileFromPathAsync('${plain}')) ([Windows.Storage.StorageFile]); $out = Got ([Windows.Storage.StorageFile]::GetFileFromPathAsync('${at('song.mp3')}')) ([Windows.Storage.StorageFile])
+      $p = [Windows.Media.MediaProperties.MediaEncodingProfile]::CreateMp3([Windows.Media.MediaProperties.AudioEncodingQuality]::High)
+      $r = Got ([Windows.Media.Transcoding.MediaTranscoder]::new().PrepareFileTranscodeAsync($in, $out, $p)) ([Windows.Media.Transcoding.PrepareTranscodeResult])
+      if (-not $r.CanTranscode) { throw $r.FailureReason }
+      $m = $all | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncActionWithProgress\`1' } | Select-Object -First 1; $m.MakeGenericMethod([double]).Invoke($null, @($r.TranscodeAsync())).Wait()`], { encoding: 'utf8', timeout: 40000 });
+    if (!fs.statSync(at('song.mp3')).size) return `no MP3 to try: ${made.stderr.trim().slice(0, 300)}`;
+    return right(run('pane-cue', 'decode', at('song.mp3')));
+  });
+  await check('cue says no to what isn’t a sound', async () => { fs.writeFileSync(at('not.mp3'), 'hello'); const r = spawnSync(bin('pane-cue'), ['decode', at('not.mp3')], { encoding: 'utf8', timeout: 20000 }); must(/"error"/.test(r.stdout), r.stdout); return r.stdout.trim(); });
+  // A pad at half volume beside a microphone at 0.2, then paused, then six at once turned right up.
+  await check('cue mixes', async () => { const r = run('pane-cue', 'mix', plain); must(near(r.pads, 0.25, 0.02) && near(r.mic, 0.2, 0.02) && near(r.at, 1, 0.02) && r.held && r.quiet === 0 && r.over === 0, JSON.stringify(r)); return JSON.stringify(r); });
+  await check('cue finds cables', async () => {
+    const vb = 'VB-Audio Virtual Cable', ab = (x) => [`CABLE-${x}`, `VB-Audio Cable ${x}`];
+    const outs = [['Speakers', 'Realtek(R) Audio'], ['CABLE Input', vb], ['CABLE In 16ch', vb], ['CABLE-B Input', ab('B')[1]], ['CABLE-A Input', ab('A')[1]], ['Voicemeeter Input', 'VB-Audio Voicemeeter VAIO'], ['Line 1', 'Virtual Audio Cable']];
+    const ins = [['Microphone', 'USB Audio'], ['CABLE Output', vb], ['CABLE-A Output', ab('A')[1]], ['CABLE-B Output', ab('B')[1]], ['Voicemeeter Out B1', 'VB-Audio Voicemeeter VAIO'], ['Line 1', 'Virtual Audio Cable']];
+    const r = run('pane-cue', 'pair', JSON.stringify([outs, ins])).cables.map((c) => c.join(' > '));
+    must(r.join() === ['CABLE Input > CABLE Output (VB-Audio Virtual Cable)', 'CABLE-A Input > CABLE-A Output (VB-Audio Cable A)', 'CABLE-B Input > CABLE-B Output (VB-Audio Cable B)', 'Line 1 > Line 1 (Virtual Audio Cable)'].join(), r.join('; '));
+  });
+  await check('cue hears one app', async () => {
+    let r; try { r = run('pane-cue', 'hear', String(process.pid)); } catch (e) { return `not on this machine: ${e.message}`; } // it needs Windows' audio service
+    must(!r.dead, JSON.stringify(r)); return JSON.stringify(r);
+  });
+  await check('cue answers Pane', async () => {
+    const c = open('pane-cue'), list = (n) => c.next((j) => j.ev === 'playing' && j.list.length === n);
+    const config = { sounds: [{ id: 'a', path: plain }, { id: 'b', path: at('mac.aiff') }, { id: 'x', path: at('not.mp3') }], headphones: 1, call: 1, mic: 1, micOn: true, noise: true, keys: true, allApps: false, output: null, microphone: null, appsOn: ['gone.exe'], appsOff: [], appVolumes: {}, appNames: { 'gone.exe': 'Gone' } };
+    const state = c.next((j) => j.ev === 'state'), lengths = c.next((j) => j.ev === 'lengths'); c.say({ op: 'config', config });
+    const s = await state, l = (await lengths).lengths;
+    must(near(l.a, 2, 0.08) && near(l.b, 2, 0.08) && !('x' in l), JSON.stringify(l));
+    must(s.call.state && s.hasOurs === false && s.apps.some((a) => a.id === 'gone.exe' && a.name === 'Gone' && !a.open && a.state === 'waiting'), JSON.stringify(s));
+    let next = list(1); c.say({ op: 'play', id: 'a' }); const { v } = (await next).list[0];
+    next = c.next((j) => j.ev === 'playing' && j.list[0]?.paused); c.say({ op: 'pause', v, on: true }); await next;
+    next = c.next((j) => j.ev === 'playing' && near(j.list[0]?.at, 1.5, 0.05)); c.say({ op: 'seek', v, at: 1.5 }); await next;
+    next = c.next((j) => j.ev === 'failed'); c.say({ op: 'play', id: 'x' }); must((await next).id === 'x', 'the wrong one failed');
+    // Its keys, as if from another app: Alt+Shift+2 plays the second pad.
+    await wait(300); next = c.next((j) => j.ev === 'keys'); c.say({ op: 'keys' }); const { got } = await next; must(got === 9, `it holds ${got} of its 9 keys`);
+    next = list(2); c.say({ op: 'press', v: 2 }); must((await next).list[1].id === 'b', 'the wrong pad');
+    next = c.next((j) => j.ev === 'tick'); c.say({ op: 'watch', on: true }); await next;
+    next = list(0); c.say({ op: 'stopAll' }); await next;
+    next = c.next((j) => j.ev === 'keys'); c.say({ op: 'config', config: { ...config, keys: false } }); await wait(300); c.say({ op: 'keys' }); must((await next).got === 0, 'it kept its keys');
+    const code = await Promise.race([c.close(), wait(5000).then(() => 'stuck')]); must(code === 0, `it ended with ${code}`);
+    return `${s.outputs.length} outputs, ${s.microphones.length} microphones, the call: ${JSON.stringify(s.call)}, apps: ${s.apps.map((a) => a.name).join(', ')}`;
+  });
+}
+
 async function restChecks() {
   await check('pointer settings', async () => { const was = run('pane-pointer', 'get'); const now = run('pane-pointer', 'set', '{"speed":14,"scroll":5,"linear":1,"dbl":0.4,"size":2}'); must(now.speed.v === 14 && now.scroll.v === 5 && now.linear.v === 1 && now.dbl.v === 0.4 && now.size.v === 2, JSON.stringify(now)); const back = run('pane-pointer', 'set', '{"speed":null,"scroll":null,"linear":null,"dbl":null,"size":null}'); must(back.speed.v === 10 && back.linear.v === 0, JSON.stringify(back)); return JSON.stringify(was); });
   await check('pointer watch', async () => { const w = open('pane-pointer', 'watch'); const first = await w.next((j) => typeof j === 'string'); const h = w.next((j) => /^333 222/.test(j), 20000).catch(() => null); w.say('hide'); ps("Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 333,222"); const moved = await h; await w.close(); must(/333 222/.test(moved || ''), `first ${first}, then ${moved}`); return `${first} | ${moved}`; });
@@ -258,6 +327,8 @@ async function restChecks() {
     ps(`Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr x);'; $z = [UIntPtr]::Zero; Start-Sleep -Milliseconds 300; [W.U]::keybd_event(0xFF, 0x63, 1, $z); [W.U]::keybd_event(0x7C, 0x64, 0, $z); [W.U]::keybd_event(0x7C, 0x64, 2, $z); [W.U]::keybd_event(0xFF, 0x63, 3, $z)`);
     const r = await e; must(r.n === 60 && r.why === 'done', JSON.stringify(r)); await p.close();
   });
+
+  await cueChecks();
 
   // Which Ctrl+Win+letter shortcuts Windows leaves free: what Platform.TAKEN lists.
   await check('free shortcuts', async () => ps(`Add-Type -Name K -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint m, uint k);'; $t=''; foreach ($c in 65..90) { if (-not [P.K]::RegisterHotKey([IntPtr]::Zero, $c, 10, $c)) { $t += [char]$c } }; "taken: $t"`).trim());

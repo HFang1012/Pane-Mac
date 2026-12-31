@@ -526,7 +526,15 @@ async function cueBoard(T, at, set) {
   });
   await step('cue: Esc closes it, and so does its shortcut', async () => {
     await type(w, 'Escape'); await until(() => !find(), 'it to go');
-    w = await open(); pressed.get(T.settings().cue.keys.accelerator)(); await until(() => !find(), 'it to go');
+    // With sounds on it, losing the keyboard closes it: it mustn't do that by itself as it opens.
+    const t0 = Date.now(), seen = [], note = (what) => (e, x) => seen.push(`${Date.now() - t0} ${what} ${path.basename(x.webContents.getURL().split('?')[0]) || x.id}`), got = note('focus'), lost = note('blur');
+    app.on('browser-window-focus', got); app.on('browser-window-blur', lost);
+    try {
+      w = await open(); const { id } = w;
+      await wait(400); must(find()?.id === id && !(await js(w, "document.body.classList.contains('leaving')")), `it closed by itself (${seen.join(', ')})`);
+      pressed.get(T.settings().cue.keys.accelerator)(); await until(() => !find(), `it to go (${seen.join(', ')})`, 4000);
+    } finally { app.off('browser-window-focus', got); app.off('browser-window-blur', lost); }
+    return seen.join(', ');
   });
   await step('cue: its page', async () => {
     await js(set, "showPage('cue', false)"); await shot(set, 'cue-page', 900);

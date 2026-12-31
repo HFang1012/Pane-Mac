@@ -228,7 +228,10 @@ function start(pane) {
     win.loadURL(pane.page('board.html'));
     // It takes the keyboard (1 to 9 play) without making Pane the app you're in.
     win.once('ready-to-show', () => { if (board === b && !win.isDestroyed()) { pane.System.comeForward(win, false); pane.joinSpaces(win); } });
-    win.on('blur', () => { if (board === b && !b.choosing && !S().pinned && library.list().length) close(); }); // a click anywhere else puts it away (an empty one waits, so you can drag sounds in)
+    // A click anywhere else puts it away (an empty one waits, so you can drag sounds in). On Windows the keyboard can
+    // leave for a moment while a window comes to the front, so there it has to have stayed away.
+    const left = () => { if (board === b && !win.isDestroyed() && !(Platform.isWin && win.isFocused()) && !b.choosing && !S().pinned && library.list().length) close(); };
+    win.on('blur', () => { if (Platform.isWin) setTimeout(left, 150); else left(); });
     win.on('closed', () => { if (board === b) { board = null; tell({ op: 'watch', on: testing }); pane.menuChanged(); } });
     ensure();
     tell({ op: 'watch', on: true });

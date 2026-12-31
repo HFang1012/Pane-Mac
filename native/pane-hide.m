@@ -16,7 +16,9 @@
 //   S, a shape:  {"id","kind":"box"|"oval"|"brush","display":<CGDirectDisplayID>,"x","y","w","h",
 //                 "r":<a box's corners>,"pts":[x,y,…],"size":<a brush's width>}   in points, from the main screen's top left
 //
-// Two things here look odd and aren't:
+// Three things here look odd and aren't:
+//   - Both windows are in a Space of their own, over all the others. While you go to another Space, or in or out of full
+//     screen, macOS leaves every ordinary window out of a capture for half a second, whatever its level (test/spaces.swift).
 //   - The picture is 99% opaque and a little smaller than its cover. macOS doesn't draw a window that's fully behind
 //     an opaque one, and in a screenshot it then leaves the picture out too: what you're hiding would show. See
 //     test/hide.js, which checks this against the real thing.
@@ -28,13 +30,12 @@
 #import <QuartzCore/QuartzCore.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <IOSurface/IOSurface.h>
+#import <dlfcn.h>
 
 static const CGFloat EDGE = 2;      // how much smaller the picture is than its cover, on every side
 static const CGFloat CELL = 48;     // the smallest square the blur averages, in points
 static const int ROUND = 12;        // and what its colors are rounded to, out of 255
-// Over every app, the menu bar, Pane's other layers (1000 and up) and the Dock's (2006): going to another Space or full
-// screen, the Dock draws a moving copy of the screen up there, and it would show. What you draw with is at 3010 (tools/hide/main.js).
-static const NSInteger COVER_LEVEL = 3000, PICTURE_LEVEL = 3001;
+static const NSInteger COVER_LEVEL = 3000, PICTURE_LEVEL = 3001; // over every app, the menu bar and Pane's own layers
 static BOOL seen = NO;              // --seen, for the tests only: the pictures can be captured too
 
 static void emit(NSDictionary *o) {
@@ -78,6 +79,24 @@ static void paintFog(Shape *s, BOOL now);
 // The main screen's height turns macOS's bottom-up window positions into top-down ones, and back.
 static CGFloat flipH(void) { return CGDisplayBounds(CGMainDisplayID()).size.height; }
 static NSRect cocoa(CGRect r) { return NSMakeRect(r.origin.x, flipH() - r.origin.y - r.size.height, r.size.width, r.size.height); }
+
+// The Space over the others. macOS has no public way to make one, so it's looked up, and without it they're ordinary windows. At 100 it's
+// over every desktop and full screen app, and under the lock screen.
+static void lift(NSArray<NSWindow *> *windows) {
+  static int conn = 0, space = 0; static int (*add)(int, int, CFArrayRef, int);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    void *sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY);
+    if (!sky) return;
+    int (*mine)(void) = dlsym(sky, "SLSMainConnectionID"), (*make)(int, int, CFDictionaryRef) = dlsym(sky, "SLSSpaceCreate");
+    int (*height)(int, int, int) = dlsym(sky, "SLSSpaceSetAbsoluteLevel"), (*show)(int, CFArrayRef) = dlsym(sky, "SLSShowSpaces");
+    add = dlsym(sky, "SLSSpaceAddWindowsAndRemoveFromSpaces");
+    if (!mine || !make || !height || !show || !add) return;
+    conn = mine(); space = make(conn, 1, NULL);
+    if (space) { height(conn, space, 100); show(conn, (__bridge CFArrayRef)@[@(space)]); }
+  });
+  if (space) add(conn, space, (__bridge CFArrayRef)[windows valueForKey:@"windowNumber"], 7);
+}
 
 static NSPanel *panel(NSInteger level, BOOL shared) {
   NSPanel *w = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 10, 10) styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
@@ -168,7 +187,7 @@ static dispatch_queue_t frames;
   if (self.surface) { CFRelease(self.surface); self.surface = NULL; }
 }
 // Everything on the screen but Hide's own windows: what else Pane has up, drawings and all, is under the covers too.
-// (What you draw shapes with is over them, and out of every capture.)
+// So is what you draw shapes with: over a shape, you see it in the picture.
 - (SCContentFilter *)filter:(SCShareableContent *)c on:(SCDisplay *)d {
   NSMutableArray *apps = NSMutableArray.array;
   for (SCRunningApplication *a in c.applications) if (a.processID == getpid()) [apps addObject:a];
@@ -307,7 +326,7 @@ static void put(NSDictionary *o) {
   Eye *e = eyes[@(s.display)];
   if (e.surface) s.view.contents = (__bridge id)e.surface;
   place(s);
-  if (fresh) { dress(s); [s.cover orderFrontRegardless]; [s.picture orderFrontRegardless]; }
+  if (fresh) { dress(s); [s.cover orderFrontRegardless]; [s.picture orderFrontRegardless]; lift(@[s.cover, s.picture]); }
   else paintFog(s, YES);
 }
 static void drop(NSString *key) {

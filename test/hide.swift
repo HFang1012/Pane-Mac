@@ -140,10 +140,13 @@ Task { @MainActor in
       try? { let m = Process(); m.executableURL = URL(fileURLWithPath: "/usr/bin/open"); m.arguments = ["-a", "Mission Control"]; try m.run() }(); await nap(1.5)
       // Another Space, by way of full screen: the stripes fill it, so there's something to hide wherever the covers are.
       secret.orderOut(nil); app.setActivationPolicy(.regular); app.activate(ignoringOtherApps: true)
-      final class Wide: NSView { override func draw(_ r: NSRect) { NSColor.black.setFill(); bounds.fill(); NSColor.white.setFill(); var x: CGFloat = 0; while x < bounds.width { NSRect(x: x, y: 0, width: 2, height: bounds.height).fill(); x += 4 } } }
+      final class Wide: NSView { var clicks = 0; override func mouseDown(with e: NSEvent) { clicks += 1 }; override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
+        override func draw(_ r: NSRect) { NSColor.black.setFill(); bounds.fill(); NSColor.white.setFill(); var x: CGFloat = 0; while x < bounds.width { NSRect(x: x, y: 0, width: 2, height: bounds.height).fill(); x += 4 } } }
       let full = NSWindow(contentRect: NSRect(x: 0, y: 0, width: D.width, height: D.height - 60), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-      full.collectionBehavior = [.fullScreenPrimary]; full.contentView = Wide(); plain.orderOut(nil); full.makeKeyAndOrderFront(nil)
+      full.collectionBehavior = [.fullScreenPrimary]; let wide = Wide(); full.contentView = wide; plain.orderOut(nil); full.makeKeyAndOrderFront(nil)
       h.tell(["op": "shapes", "shapes": whole]); await nap(1.5)
+      func click(_ x: CGFloat, _ y: CGFloat) async -> Bool { let was = wide.clicks; for t in [CGEventType.leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)?.post(tap: .cghidEventTap); await nap(0.1) }; await nap(0.2); return wide.clicks > was }
+      if await click(X + W + 60, Y + 40) { let through = await click(X + W / 2, Y + 40); say(through, "a click goes through a cover") } else { print("note  this Mac won't take a test click") }
       let area = CGRect(x: X, y: Y, width: W, height: H), o = Out(area), s = SCStream(filter: try await filters()[0].1, configuration: conf, delegate: nil)
       try s.addStreamOutput(o, type: .screen, sampleHandlerQueue: DispatchQueue(label: "s")); try await s.startCapture()
       for k in 0..<4 { note("full screen \(k % 2 == 0 ? "in" : "out")"); full.toggleFullScreen(nil)

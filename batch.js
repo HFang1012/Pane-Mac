@@ -155,7 +155,7 @@ const BatchKind = {
       const W = it.w || it.img.naturalWidth, H = it.h || it.img.naturalHeight;
       if (it.kind === 'image' || (it.kind === 'video' && it.w)) {
         let cv = host.firstChild;
-        if (!cv) { cv = el('canvas'); host.append(cv); }
+        if (cv?.tagName !== 'CANVAS') { cv = el('canvas'); host.replaceChildren(cv); } // a video's picture can come before its size
         drawShaped(it.img, r, W, H, Math.min(1, (320 * 1.0) / Math.max(W, H)), cv, it.kind === 'image' ? r.adj : null);
       } else if (!host.firstChild) { it.img.draggable = false; host.append(it.img); }
     }

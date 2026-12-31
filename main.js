@@ -2665,7 +2665,7 @@ async function openDebug(near, focusApp = null) {
   d.win = w;
   w.setAlwaysOnTop(true, OVERLAY_LEVEL, 1);
   w.loadFile(path.join(__dirname, 'debug.html'));
-  w.webContents.on('did-finish-load', () => w.webContents.setZoomFactor(DEBUG_ZOOM[settings.debug.size]));
+  w.webContents.on('did-finish-load', () => { if (!w.isDestroyed()) w.webContents.setZoomFactor(DEBUG_ZOOM[settings.debug.size]); });
   // It shows once the page has measured itself (debug:fit), so it never appears at a guessed size with its
   // bottom cut off. A moment later regardless, in case that never comes.
   w.once('ready-to-show', () => setTimeout(() => showDebug(d), 1200));

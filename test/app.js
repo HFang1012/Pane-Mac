@@ -13,7 +13,7 @@ const os = require('os');
 const path = require('path');
 
 const WIN = process.platform === 'win32', tag = WIN ? 'win' : process.env.PANE_AS === 'win32' ? 'as-win' : 'mac';
-const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|grab)/.test(a)) || '').split(':');
+const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|grab|fail)/.test(a)) || '').split(':');
 const out = path.join(__dirname, 'out', part && part !== "looks" ? `${tag}-${part}${some ? `-${some.replace(/\W/g, "-")}` : ""}` : tag), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-app-'));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
@@ -279,6 +279,7 @@ async function grabWheel(T, at, set) {
     await shot(w, 'grab-documents', 500);
     const off = await js(w, "[...document.querySelectorAll('#kinds button:disabled')].map((b) => b.dataset.kind).join()");
     must(off === 'sound', `off: ${off}`);
+    await js(w, "only('picture')"); await shot(w, 'grab-one', 600); await js(w, "only('document')"); await wait(300);
     await press(w, await spotOf(w, 'note'));
     await press(w, at2);
     must((await js(w, 'files.length')) === 14 && (await js(w, 'picked.size')) === 1, 'the same key again should show all, and keep what’s picked');
@@ -401,6 +402,9 @@ async function squeeze(T, at) {
     await until(() => js(b, "/\\d/.test($('cest').textContent)"), 'a size');
     await shot(b, 'squeeze-several', 900);
     const got = await js(b, "$('cest').textContent + ' ' + document.querySelector('.compress .note').textContent");
+    // A video's picture can come before its size does.
+    const drew = await until(() => js(b, "(() => { const it = K.items.find((i) => i.img && i.w); if (!it) return null; const w = it.w, tag = () => it.cell.firstChild.firstChild.tagName; it.w = 0; it.cell.firstChild.replaceChildren(); K.paintOne(it); const a = tag(); it.w = w; K.paintOne(it); return `${a} then ${tag()}`; })()"), 'its picture');
+    if (drew !== 'IMG then CANVAS') throw new Error(drew);
     b.destroy();
     return got;
   });
@@ -415,12 +419,13 @@ async function squeeze(T, at) {
 
 try { require('../main.js'); } catch (e) { bad(e.stack); process.exit(1); }
 app.whenReady().then(async () => {
-  try { await look(); } catch (e) { bad(e.stack); }
+  if (part === 'fail') bad('on purpose'); // proves that something wrong ends in an error
+  else try { await look(); } catch (e) { bad(e.stack); }
   const t = Date.now();
   process.on('exit', () => {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
     console.log(wrong.length ? `\n${wrong.length} wrong` : `ok    quit (${Date.now() - t} ms)\n\nall well`);
-    if (wrong.length) process.exitCode = 1;
+    if (wrong.length) process.reallyExit(1); // Electron has settled its own exit code by now
   });
   setTimeout(() => { bad('it didn’t quit'); process.exit(1); }, 6000);
   app.quit();

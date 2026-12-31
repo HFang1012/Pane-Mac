@@ -61,6 +61,8 @@ jobs:
       - name: Files, Debug and Plugin
         if: success() || failure()
         run: |
+          node test/times.js
+          if ($LASTEXITCODE) { exit 1 }
           node test/tweak-pack.js
           if ($LASTEXITCODE) { exit 1 }
           node test/debug-win.js

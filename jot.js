@@ -50,28 +50,55 @@ async function startCompose() {
     b.addEventListener('click', () => { custom = false; pick(m); });
     pills.append(b);
   });
-  // Your own number of minutes.
+  // Or type your own: "45", "1h 30m", "1.5h".
   const own = document.createElement('label');
   own.className = 'pill custom';
   own.setAttribute('role', 'radio');
-  own.innerHTML = '<input id="own" type="number" min="1" max="1440" placeholder="—" aria-label="Minutes"><span>m</span>';
+  own.innerHTML = '<input id="own" type="text" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Other" aria-label="How long, like 45 or 1h 30m">';
   pills.append(own);
   const ownIn = own.querySelector('input');
-  if (custom) ownIn.value = minutes;
-  own.addEventListener('pointerdown', () => { custom = true; requestAnimationFrame(() => ownIn.focus()); });
-  ownIn.addEventListener('focus', () => { custom = true; if (!ownIn.value) ownIn.value = minutes; ownIn.select(); pick(Number(ownIn.value) || minutes); });
-  ownIn.addEventListener('input', () => { const v = Math.round(Number(ownIn.value)); if (v >= 1 && v <= 1440) pick(v); });
-  ownIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !Platform.cmd(e)) { e.preventDefault(); text.focus(); } });
+  if (custom) ownIn.value = Times.shortSpan(minutes);
+  timeField(ownIn, {
+    read: () => Times.readSpan(ownIn.value),
+    take: (v) => pick(v),
+    tidy: () => { ownIn.value = Times.shortSpan(minutes); },
+    step: (by) => { pick(Times.nudge(minutes, by)); ownIn.value = Times.shortSpan(minutes); ownIn.select(); },
+    lost: () => showWhen('try 45 or 1h 30m'),
+    open: () => { custom = true; pick(minutes); },
+  });
+  new ResizeObserver(() => { if (custom && mode === 'in') { thumb.style.transition = 'none'; place(own); requestAnimationFrame(() => { thumb.style.transition = ''; }); } }).observe(own);
+
+  // A field you type a time into. It's read as you type; what it can't read goes back to the last time it could.
+  // Up and down (or scrolling) go in fives, or ones with Shift.
+  function timeField(input, { read, take, tidy, step, lost, open }) {
+    input.addEventListener('focus', () => { open?.(); tidy(); requestAnimationFrame(() => input.select()); });
+    input.addEventListener('input', () => { calm(); const v = read(); if (v != null) take(v); else if (input.value.trim()) lost(); });
+    input.addEventListener('blur', () => { if (input.value.trim() && read() == null) shake(input.parentElement); tidy(); refresh(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !Platform.cmd(e)) { e.preventDefault(); if (read() == null) shake(input.parentElement); else text.focus(); }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step((e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 1 : 5)); }
+    });
+    let turned = 0;
+    input.parentElement.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      turned -= e.shiftKey ? e.deltaX || e.deltaY : e.deltaY;
+      if (Math.abs(turned) >= 24) { const up = turned > 0; turned = 0; step(up ? 5 : -5); }
+    }, { passive: false });
+  }
+  // The one being typed in, if any.
+  const typing = () => [ownIn, atIn].find((i) => i === document.activeElement);
+  const refresh = () => (mode === 'in' ? pick(minutes) : showAt());
 
   function pick(m) {
     minutes = Math.max(1, Math.min(1440, m));
     const sel = custom ? own : pills.querySelector(`.pill[data-min="${minutes}"]`) || own;
     for (const p of pills.querySelectorAll('.pill')) p.setAttribute('aria-checked', p === sel);
-    thumb.style.translate = `${sel.offsetLeft}px 0`;
-    thumb.style.width = `${sel.offsetWidth}px`;
+    if (!custom) ownIn.value = '';
+    place(sel);
     // "at 3:57 PM", rolling in when it changes.
     if (mode === 'in') showWhen(`at ${clock(Date.now() + minutes * 60000)}`);
   }
+  function place(sel) { thumb.style.translate = `${sel.offsetLeft}px 0`; thumb.style.width = `${sel.offsetWidth}px`; }
   function showWhen(next) {
     const when = $('when');
     if (when.textContent !== next) {
@@ -81,28 +108,70 @@ async function startCompose() {
   }
 
   // ---------- or a time of day ----------
-  // "at 4:30 PM": today if that's still ahead, else tomorrow. Up to a day ahead, like the minutes.
+  // Type it any way you like ("430p", "16:30", "tomorrow 9am"). It's the next time the clock says that, unless you
+  // ask for tomorrow.
   let mode = init.lastMode === 'at' ? 'at' : 'in';
-  const atIn = $('atIn');
+  const atIn = $('atIn'), half = $('half');
   const pad = (n) => String(n).padStart(2, '0');
-  const due = () => {
-    const [h, m] = (atIn.value || '').split(':').map(Number);
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
-    const d = new Date(); d.setHours(h, m, 0, 0);
-    if (d.getTime() <= Date.now() + 30000) d.setDate(d.getDate() + 1);
-    return d.getTime();
-  };
+  const H24 = !new Intl.DateTimeFormat([], { hour: 'numeric' }).resolvedOptions().hour12;
+  $('clock').classList.toggle('alone', H24);
+  half.hidden = H24;
+  let picked; // { h, m, day }
   {
-    // Starts on the time you last chose if it fits, else the next quarter hour an hour from now.
+    // Starts on the time you last chose if there is one, else the next quarter hour an hour from now.
     const d = new Date(Date.now() + 60 * 60000);
     d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
-    atIn.value = /^\d\d:\d\d$/.test(init.lastAt || '') ? init.lastAt : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const [h, m] = /^\d\d:\d\d$/.test(init.lastAt || '') ? init.lastAt.split(':').map(Number) : [d.getHours(), d.getMinutes()];
+    picked = { h, m, day: null };
   }
+  const readAt = () => Times.readClock(atIn.value, Date.now(), H24);
+  const tidyAt = () => { atIn.value = H24 ? `${pad(picked.h)}:${pad(picked.m)}` : `${picked.h % 12 || 12}:${pad(picked.m)}`; };
+  const isToday = (t) => new Date(t).getDate() === new Date().getDate();
   function showAt() {
-    const t = due();
-    if (!t) { showWhen('pick a time'); $('atDay').textContent = ''; return; }
+    const t = Times.due(picked, Date.now());
     showWhen(`in ${span(Math.max(1, Math.round((t - Date.now()) / 60000)))}`);
-    $('atDay').textContent = new Date(t).getDate() === new Date().getDate() ? 'Today' : 'Tomorrow';
+    $('atDay').textContent = isToday(t) ? 'Today' : 'Tomorrow';
+    half.textContent = picked.h < 12 ? 'AM' : 'PM';
+  }
+  // Minutes earlier or later, keeping to the day it lands on.
+  function stepAt(by) {
+    const now = Date.now(), d = new Date(Times.due(picked, now)), round = Math.abs(by);
+    d.setMinutes(Times.nudge(d.getMinutes(), round === 1 ? by : Math.sign(by) * round), 0, 0);
+    const t = d.getTime();
+    if (t <= now + 30000 || t > now + 2880 * 60000) { shake($('clock')); return; }
+    picked = { h: d.getHours(), m: d.getMinutes(), day: null };
+    if (!isToday(t) && isToday(Times.due(picked, now))) picked.day = 'tomorrow';
+    tidyAt(); showAt();
+  }
+  timeField(atIn, {
+    read: readAt,
+    take: (v) => { picked = v; showAt(); },
+    tidy: tidyAt,
+    step: (by) => { stepAt(by); if (document.activeElement === atIn) atIn.select(); },
+    lost: () => showWhen('try 4:30 or 9am'),
+  });
+  $('clock').addEventListener('pointerdown', (e) => { if (e.target === $('clock')) { e.preventDefault(); atIn.focus(); } });
+  half.addEventListener('pointerdown', (e) => e.preventDefault()); // the time you're typing keeps the keyboard
+  half.addEventListener('click', () => { picked = { ...picked, h: (picked.h + 12) % 24 }; tidyAt(); showAt(); });
+  $('atDay').addEventListener('pointerdown', (e) => e.preventDefault());
+  $('atDay').addEventListener('click', () => {
+    const now = Date.now(), today = isToday(Times.due(picked, now));
+    picked = { ...picked, day: today ? 'tomorrow' : null };
+    if (!today && !isToday(Times.due(picked, now))) { shake($('atDay')); say('That time has gone by today.', true); }
+    showAt();
+  });
+  // Held down, they keep going.
+  for (const b of document.querySelectorAll('.at .step')) {
+    let t = 0;
+    const stop = () => { clearTimeout(t); t = 0; };
+    b.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      e.preventDefault(); b.setPointerCapture(e.pointerId);
+      const go = (wait) => { stepAt(+b.dataset.by); t = setTimeout(() => go(110), wait); };
+      go(420);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, stop);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stepAt(+b.dataset.by); } });
   }
   function setMode(m) {
     mode = m;
@@ -111,17 +180,15 @@ async function startCompose() {
     pills.hidden = m === 'at';
     $('atRow').hidden = m === 'in';
     if (m === 'in') { thumb.style.transition = 'none'; pick(minutes); requestAnimationFrame(() => { thumb.style.transition = ''; }); }
-    else showAt();
+    else { tidyAt(); showAt(); }
   }
   $('modeIn').addEventListener('click', () => setMode('in'));
   $('modeAt').addEventListener('click', () => { setMode('at'); atIn.focus(); });
-  atIn.addEventListener('input', showAt);
-  atIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !Platform.cmd(e)) { e.preventDefault(); text.focus(); } });
 
   thumb.style.transition = 'none';
   requestAnimationFrame(() => { setMode(mode); requestAnimationFrame(() => { thumb.style.transition = ''; }); });
   // Keep "at 3:57 PM" (or "in 2 hr") honest while the note is open.
-  setInterval(() => (mode === 'in' ? pick(minutes) : showAt()), 15000);
+  setInterval(() => { if (!typing()) refresh(); }, 15000);
 
   // ---------- a screenshot ----------
   let image = null; // { path, url }
@@ -178,14 +245,16 @@ async function startCompose() {
     if (leaving) return;
     const body = text.value.trim();
     if (!body && !image) { shake($('send')); say('Write something first.', true); text.focus(); return; }
-    const at = mode === 'at' ? due() : null;
-    if (mode === 'at' && !at) { shake($('atRow')); say('Pick a time first.', true); atIn.focus(); return; }
+    const field = typing();
+    if (field && (field === atIn ? readAt() : Times.readSpan(field.value)) == null) { shake(field.parentElement); say('That isn’t a time.', true); return; }
+    const at = mode === 'at' ? Times.due(picked, Date.now()) : null;
     leaving = true;
     // The plane glides out of the button (CSS), then the card eases away.
     document.body.classList.add('sent');
     await new Promise((res) => setTimeout(res, 700));
-    scrawl.invoke('jot:send', { text: body, minutes, at, atText: mode === 'at' ? atIn.value : null, image: image?.path || null });
+    scrawl.invoke('jot:send', { text: body, minutes, at, atText: mode === 'at' ? `${pad(picked.h)}:${pad(picked.m)}` : null, image: image?.path || null });
   }
+  $('send').addEventListener('pointerdown', (e) => e.preventDefault()); // what you're typing stays open, so a time it can't read stops here
   $('send').addEventListener('click', send);
 
   // Esc throws the note away. With something written, it asks once first.

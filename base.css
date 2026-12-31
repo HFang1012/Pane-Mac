@@ -219,6 +219,24 @@ html[data-os="win"] ::-webkit-scrollbar-thumb:active { background-color: color-m
   --peach-lip: #C6B08C;
 }
 
+/* Hide's theme: a letter with a line blacked out. Concrete paper, marker ink, highlighter yellow. */
+[data-theme="hide"] {
+  --paper: #DFE2E0;
+  --paper-deep: #CED2D0;
+  --card: #FAFBFA;
+  --card-lip: #D3D7D5;
+  --well: #EDEFEE;
+  --edge: #C3C8C6;
+  --ink: #25262B;
+  --ink-2: #62666B;
+  --accent: #FFD93B;    /* highlighter */
+  --accent-lip: #D6A90F;
+  --accent-soft: #FFF3BF;
+  --accent-ink: #7A5C00;
+  --peach: #A9B0B8;     /* a blur */
+  --peach-lip: #848C96;
+}
+
 /* More's theme: a workshop. Concrete-grey paper, gunmetal ink, tool-handle orange, and the board's enamel blue. */
 [data-theme="more"] {
   --paper: #E7E5E0;

@@ -628,9 +628,9 @@ function asCombo(k) {
   const keys = k?.keys?.length ? k.keys : [{ codes: k.codes, symbol: k.symbol, name: k.name, ...(k.side ? { side: k.side } : {}) }];
   return combo(keys.map((key) => (key.codes.length > 1 && MOD_CODES.has(key.codes[0]) ? keyInfo(key.codes[0]) : key)));
 }
-const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key', grabKey: 'Grab key', mouseKey: 'Pointer key', pluginKey: 'Plugin key', pulseKey: 'Pulse key', cueKey: 'Cue key' };
+const KEY_LABEL = { hotkey: 'wheel key', drawKey: 'draw key', spinKey: 'Spin key', jotKey: 'Jot key', tweakKey: 'Tweak key', awayKey: 'Away key', debugKey: 'Debug key', grabKey: 'Grab key', mouseKey: 'Pointer key', pluginKey: 'Plugin key', pulseKey: 'Pulse key', cueKey: 'Cue key', hideKey: 'Hide key' };
 // Every held key Pane listens for, by name. Spin's, Jot's, Tweak's and Away's live inside their own settings.
-const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug', grabKey: 'grab', mouseKey: 'mouse', pluginKey: 'plugin', pulseKey: 'pulse', cueKey: 'cue' };
+const OWN_KEY = { spinKey: 'spin', jotKey: 'jot', tweakKey: 'tweak', awayKey: 'away', debugKey: 'debug', grabKey: 'grab', mouseKey: 'mouse', pluginKey: 'plugin', pulseKey: 'pulse', cueKey: 'cue', hideKey: 'hide' };
 const toolOf = (which) => OWN_KEY[which] || 'scrawl';
 const keyOf = (which) => (OWN_KEY[which] ? settings[OWN_KEY[which]].key : settings[which]);
 function setKey(which, info) {
@@ -647,7 +647,7 @@ function setShortcut(tool, keys) {
 }
 // A key that's tapped twice, or held a moment, is one modifier on its own: a letter would go off while you type.
 // Held for a wheel it can be any keys, since the wheel is up only as long as they are.
-const WHEEL_KEYS = ['hotkey', 'spinKey', 'grabKey'];
+const WHEEL_KEYS = ['hotkey', 'spinKey', 'grabKey', 'hideKey'];
 const tapped = (which) => which !== 'drawKey' && (!WHEEL_KEYS.includes(which) || way(toolOf(which)).mode === 'double');
 const oneModifier = (k) => k.keys.length === 1 && MOD_CODES.has(k.keys[0].codes[0]);
 // Each tool opens one way: held, double-tapped, or a shortcut. It keeps a key saved for its other ways,

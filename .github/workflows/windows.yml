@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [desk, files, rest]
+        part: [desk, files, rest, hide]
         on: [windows-latest, windows-2022]
     steps:
       - uses: actions/checkout@v7
@@ -36,6 +36,12 @@ jobs:
       - name: Ask
         if: success() || failure()
         run: node test/win-helpers.js ${{ matrix.part }}
+      - uses: actions/upload-artifact@v7
+        if: (success() || failure()) && matrix.part == 'hide'
+        with:
+          name: hide-${{ matrix.on }}
+          path: test/out/*.png
+          retention-days: 7
 
   app:
     name: Pane itself (${{ matrix.on }})

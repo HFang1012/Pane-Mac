@@ -23,7 +23,7 @@ const keyOf = (which) => (OWN_KEY[which] ? S[OWN_KEY[which]]?.key : S[which]);
 // ---------- how a tool opens: a shortcut, a key tapped twice, or a key held ----------
 // Every tool has all three. Scrawl's are at the top of the settings; the rest have their own.
 const way = (tool) => (tool === 'scrawl' ? S && { mode: S.wheelMode, keys: S.wheelKeys, key: S.hotkey } : S?.[tool]);
-const WHEEL_TOOLS = ['scrawl', 'spin', 'grab']; // held, these are up for as long as the key is, so it can be a few keys
+const WHEEL_TOOLS = ['scrawl', 'spin', 'grab', 'hide']; // held, these are up for as long as the key is, so it can be a few keys
 const toolOf = (which) => OWN_KEY[which] || 'scrawl';
 // Keys that are tapped, or held for a moment, take one modifier (the main process says the same).
 const tapped = (which) => which !== 'drawKey' && (!WHEEL_TOOLS.includes(toolOf(which)) || way(toolOf(which))?.mode === 'double');
@@ -37,7 +37,7 @@ function wayCaption(tool) {
   const mode = way(tool)?.mode;
   if (tool === 'pulse') return mode === 'shortcut' ? null : `Turns Pulse on and off. ${WAY_CAPTION[mode]}`; // its page says the rest
   if (mode === 'hold' && WHEEL_TOOLS.includes(tool)) return 'Click a key to change it. Hold several to use them together.';
-  if (mode === 'double' && tool !== 'grab' && WHEEL_TOOLS.includes(tool)) return 'Click the key to change it. Tap it twice, or keep holding the second tap.';
+  if (mode === 'double' && !['grab', 'hide'].includes(tool) && WHEEL_TOOLS.includes(tool)) return 'Click the key to change it. Tap it twice, or keep holding the second tap.';
   return WAY_CAPTION[mode] || null;
 }
 // "Press ⌃⌘J", "Tap left ⌃ twice" or "Hold left ⌃", for status lines.

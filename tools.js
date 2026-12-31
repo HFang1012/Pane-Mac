@@ -18,6 +18,8 @@
   const PL = { ink: '#241F2E', inkLip: '#110E17', teal: '#3FCDBF', tealLip: '#1FA295', rasp: '#F2668B', raspLip: '#CC4069' };
   // Grab: a claw. An orchid claw, an aubergine cap, and a butter-yellow file in its grip.
   const GR = { ink: '#2E1B33', inkLip: '#180B1C', orchid: '#D98BE8', orchidLip: '#AE58C2', butter: '#FFE08A', butterLip: '#DDB548' };
+  // Hide: a letter with a line blacked out. Highlighter yellow and marker black.
+  const HD = { ink: '#25262B', inkLip: '#0E0F12', yellow: '#FFD93B', yellowLip: '#D6A90F' };
   // More: a workshop. Tool-handle orange, and the enamel blue of the board the tools hang on.
   // Pointer: a computer mouse. A meadow-green body and an orchid scroll wheel.
   const SQ = { ink: '#28291B', green: '#6CC04A', greenLip: '#4B9A2D', orchid: '#D58BDB', orchidLip: '#AE5FB6' };
@@ -101,6 +103,16 @@
       return lip(prongs, PL.ink, PL.inkLip, 1.8) + lip(body, PL.teal, PL.tealLip, 3);
     },
   };
+  // Hide: a line of text with a bar over it, as on a letter with the private parts blacked out.
+  GLYPHS.hide = {
+    viewBox: '0 0 60 44',
+    body: () => {
+      const page = '<rect x="10" y="1" width="34" height="39" rx="8.5" stroke="none"/>';
+      const lines = `<g fill="${HD.yellowLip}" stroke="none"><rect x="17" y="8" width="18" height="4.6" rx="2.3"/><rect x="17" y="30.5" width="12" height="4.6" rx="2.3"/></g>`;
+      const bar = '<rect class="bar" x="16" y="15.5" width="38" height="11" rx="4.5" stroke="none"/>';
+      return lip(page, HD.yellow, HD.yellowLip, 3) + lines + lip(bar, HD.ink, HD.inkLip, 2.2);
+    },
+  };
   // Grab: a claw closed around a file.
   GLYPHS.grab = {
     viewBox: '0 0 60 44',
@@ -169,6 +181,7 @@
     { id: 'plugin', name: 'Plugin', blurb: say('Give an app more of your Mac, or less.'), theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: shortcut(isWin ? 'U' : 'P') },
     { id: 'mouse', name: 'Pointer', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: shortcut(isWin ? 'I' : 'M') },
     { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: shortcut('G') },
+    { id: 'hide', name: 'Hide', blurb: 'Blur things for whoever’s watching.', theme: 'hide', bg: '#DFE2E0', source: 'tools/hide/', keys: shortcut('H') },
     { id: 'pulse', name: 'Pulse', blurb: 'Clicks and keys, on repeat.', theme: 'pulse', bg: '#F3E4D4', source: 'tools/pulse/', keys: { symbols: ['F6'], name: 'F6' } },
     // Windows would need an audio cable signed by Microsoft, so this one is only for a Mac.
     { id: 'cue', name: 'Cue', blurb: 'A soundboard for your calls.', theme: 'cue', bg: '#E8E2DB', source: 'tools/cue/', keys: shortcut('C'), macOnly: true },
@@ -237,7 +250,7 @@
 
   const DEFAULT_MESSAGE = 'I’m away from my computer right now.';
 
-  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL, GRAB_COLORS: GR, POINTER_COLORS: SQ, PULSE_COLORS: PU, CUE_COLORS: CU };
+  const api = { TOOLS, MORE, find, MOODS, mood, AWAY_ICONS, awayFor, glyph, DEFAULT_MESSAGE, COLORS: C, SPIN_COLORS: SP, JOT_COLORS: JT, TWEAK_COLORS: TW, DEBUG_COLORS: DB, PLUGIN_COLORS: PL, GRAB_COLORS: GR, POINTER_COLORS: SQ, PULSE_COLORS: PU, CUE_COLORS: CU, HIDE_COLORS: HD };
   if (typeof window !== 'undefined') window.Tools = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

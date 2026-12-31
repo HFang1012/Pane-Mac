@@ -1,0 +1,111 @@
+<div class="page" id="hidePage" data-tool="hide" hidden>
+  <section>
+    <div class="brand rise" style="--d:0ms">
+      <span class="mark" data-glyph="hide"></span>
+      Hide
+      <span class="version"></span>
+    </div>
+    <h1 class="rise" style="--d:60ms">You see it.<br>They don’t.</h1>
+    <p class="lede rise" style="--d:120ms" id="hideLede">Press the Hide keys, pick a shape and drag it over anything private. Whoever’s watching your screen sees a blur there. You still see everything.</p>
+    <button class="demo-btn rise" style="--d:150ms" id="hideDemo"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.2v7.6L9.8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Show me how</button>
+
+    <div class="seg rise" style="--d:150ms" role="radiogroup" aria-label="Open the wheel with" id="hideMode">
+      <span class="seg-thumb"></span>
+      <button role="radio" data-mode="shortcut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg>Shortcut</button>
+      <button role="radio" data-mode="double"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M9 6.5 8 4M12 5.5V3M15 6.5 16 4"/></svg>Double-tap</button>
+      <button role="radio" data-mode="hold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="3"/><path d="M12 3v5M9.5 5.5 12 8l2.5-2.5"/></svg>Hold</button>
+    </div>
+    <div class="keyrow rise" style="--d:160ms" data-for="hideMode">
+      <div class="keyslot" data-mode="shortcut">
+        <button class="keywell" id="hideWell" aria-describedby="hideCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel">Hide keys</span>
+      </div>
+      <div class="keyslot" data-mode="double hold" hidden>
+        <button class="keywell" data-which="hideKey" aria-describedby="hideCaption">
+          <svg class="ants" aria-hidden="true"><rect rx="21"/></svg>
+          <span class="keys"></span>
+        </button>
+        <span class="keylabel" data-way>Tap twice</span>
+      </div>
+    </div>
+    <p class="caption rise" style="--d:200ms" id="hideCaption">Click the keys to change them.</p>
+
+    <div class="collapse access"><div>
+      <div class="callout chunky">
+        <h3>Allow Pane to hear your keys</h3>
+        <p>Hide needs it for its keys, and for Esc. Turn on Pane in Privacy &amp; Security › Accessibility. Already on? Remove it and add it again.</p>
+        <button class="pill access-btn">Open Accessibility settings</button>
+      </div>
+    </div></div>
+    <div class="collapse" id="hideScreen"><div>
+      <div class="callout chunky">
+        <h3>Allow Pane to see your screen</h3>
+        <p>To you, a hidden spot is a live picture of what’s under it. Without this you’d see the blur too. Turn on Pane in Privacy &amp; Security › Screen Recording, then reopen Pane.</p>
+        <button class="pill" id="hideAccess">Open Screen Recording settings</button>
+      </div>
+    </div></div>
+
+    <div class="power rise" style="--d:240ms">
+      <button class="power-btn" id="hidePower" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3.5v8"/><path d="M6.6 6.8a7.5 7.5 0 1 0 10.8 0"/></svg>
+        <span class="swap" id="hidePowerText">Turn off</span>
+      </button>
+      <div class="status" id="hideStatus">
+        <span class="dot"></span><span class="swap" id="hideStatusText">Checking…</span>
+      </div>
+    </div>
+    <label class="login-line rise" style="--d:280ms"><button class="switch login small" role="switch" aria-checked="false" aria-label="Open at login"></button>Open Pane at login</label>
+    <div class="tips chunky rise" style="--d:330ms" aria-label="Good to know">
+      <span class="tips-tag">Good to know</span>
+      <ul>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="3"/><path d="M8.5 20h7"/></svg></span><span><b>Share your whole screen.</b> If you share a single window, the call only gets that window, and nothing over it is hidden.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9.5 5.5 12 3l2.5 2.5M9.5 18.5 12 21l2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5"/></svg></span><span>Shapes stay <b>where you put them</b>. Scroll or move the window underneath and they don’t follow.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></span><span><b>Esc or a right-click</b> puts it down. What you’ve hidden stays hidden, and you can click straight through it.</span></li>
+        <li class="mac"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg></span><span>Your Mac shows its <b>recording icon</b> while something’s hidden. That’s the picture only you see. Nothing is saved or sent.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card chunky rise" style="--d:90ms" aria-label="Hide settings">
+    <div class="head solo">
+      <div>
+        <h2>What they see</h2>
+        <p>The same spot on your screen and on theirs.</p>
+      </div>
+    </div>
+    <div class="screen-wrap">
+      <div class="hpeek" id="hpeek" aria-hidden="true">
+        <figure><div class="hscr"><i></i><i></i><b class="hcov"><s>4929 0142 7781 3306</s></b><i></i></div><figcaption>You</figcaption></figure>
+        <figure><div class="hscr them"><i></i><i></i><b class="hcov"></b><i></i></div><figcaption>Everyone else</figcaption></figure>
+      </div>
+      <button class="try" id="tryHide">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.2v7.6L9.8 6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        Try it
+      </button>
+    </div>
+
+    <div class="rows">
+      <div class="row stack rise" style="--d:260ms">
+        <div><h3>Cover it with</h3><p id="hideLookSay">A soft blur. It’s made of a few average colors, so nothing can be read back out of it.</p></div>
+        <div class="picks hlooks" data-key="look" role="radiogroup" aria-label="Cover it with"><button role="radio" data-v="blur">Blur</button><button role="radio" data-v="blocks">Blocks</button><button role="radio" data-v="solid">A color</button></div>
+      </div>
+      <div class="collapse" id="hideColors"><div>
+        <div class="row stack">
+          <div><h3>Color</h3></div>
+          <div class="hcolors" role="radiogroup" aria-label="Color"></div>
+        </div>
+      </div></div>
+      <div class="row pair rise" style="--d:290ms">
+        <div class="field-mini"><h3>Brush</h3><div class="stepper" data-key="hide.brush" data-values="24,44,72,110" data-labels="Thin,Medium,Thick,Huge"></div></div>
+        <div class="field-mini"><h3>Wheel</h3><div class="stepper" data-key="hide.size" data-values="76,92,108" data-labels="Small,Medium,Large"></div></div>
+      </div>
+      <div class="row rise" style="--d:320ms">
+        <div><h3 id="hideCount">Nothing’s hidden</h3><p id="hideCountSay">What you hide stays, even after Pane reopens.</p></div>
+        <div class="hacts"><button class="pill ghost" id="hidePeek">Check</button><button class="pill ghost" id="hideClear">Clear</button></div>
+      </div>
+    </div>
+  </section>
+</div>

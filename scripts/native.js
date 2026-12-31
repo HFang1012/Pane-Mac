@@ -3,6 +3,7 @@
 //   native/pane-pointer  Pointer's, from native/pane-pointer.m
 //   native/pane-grab     Grab's, from native/pane-grab.m
 //   native/pane-pulse    Pulse's, from native/pane-pulse.m
+//   native/pane-hide    Hide's, from native/pane-hide.m
 //   native/pane-cue      Cue's sound engine, from native/cue/*.swift
 //   native/PaneCable.driver  the virtual audio cable Cue can install, from native/cable/
 //
@@ -27,6 +28,7 @@ const MAC = {
   'pane-pointer': { src: at('pane-pointer.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'IOKit', src, '-o', out]] },
   'pane-grab': { src: at('pane-grab.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'ImageIO', '-framework', 'UniformTypeIdentifiers', src, '-o', out]] },
   'pane-pulse': { src: at('pane-pulse.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'Carbon', src, '-o', out]] },
+  'pane-hide': { src: at('pane-hide.m'), make: (src, out) => ['clang', ['-O2', '-fobjc-arc', '-w', `-mmacosx-version-min=${OLDEST}`, '-framework', 'AppKit', '-framework', 'QuartzCore', '-framework', 'ScreenCaptureKit', '-framework', 'CoreMedia', '-framework', 'CoreVideo', '-framework', 'IOSurface', src, '-o', out]] },
   'pane-cue': {
     src: fs.readdirSync(at('cue')).filter((f) => f.endsWith('.swift')).map((f) => at(`cue/${f}`)),
     make: (src, out) => ['swiftc', ['-O', '-wmo', '-suppress-warnings', '-target', `${ARCH}-apple-macosx${OLDEST}`, ...src, '-o', out]],
@@ -81,7 +83,11 @@ const WIN = {
   'pane-pointer': { src: at('win/PanePointer.cs'), make: csc([]) },
   'pane-grab': { src: at('win/PaneGrab.cs'), make: csc(['System.Windows.Forms.dll', 'System.Drawing.dll']) },
   'pane-pulse': { src: at('win/PanePulse.cs'), make: csc([]) },
+<<<<<<< Updated upstream
   'pane-cue': { src: at('win/PaneCue.cs'), make: csc([]) },
+=======
+  'pane-hide': { src: at('win/PaneHide.cs'), make: csc(['System.Windows.Forms.dll', 'System.Drawing.dll']) },
+>>>>>>> Stashed changes
 };
 const HELPERS = process.platform === 'win32' ? WIN : MAC;
 const EXE = process.platform === 'win32' ? '.exe' : '';

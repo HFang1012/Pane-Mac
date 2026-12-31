@@ -40,6 +40,10 @@ const ABOUT = {
     text: 'A wheel of the files you last edited or downloaded opens at your pointer. Scroll through them, click the ones you want, and they come along on your pointer. Your next click drops them: in a folder, a message, an upload box, anywhere you could drag a file.',
     needs: 'Accessibility, to carry files on your pointer. Access to the folders you want it to look in.',
   },
+  hide: {
+    text: 'Draw a box, an oval or a brush stroke over anything private. Whoever’s watching your screen sees a blur there, or a flat color if you like, while you still see everything and can click straight through. It works in any call or recording that has your whole screen, but not when you share a single window. What you hide stays until you clear it.',
+    needs: 'Accessibility, to hear its keys. Screen Recording, so you can see through what it hides. Nothing is saved or sent.',
+  },
   pulse: {
     text: 'An auto clicker with as many profiles as you need. Each one clicks, presses a key, scrolls or types, at a rate you set: at the pointer or at spots you pick, a little random if you like, stopping after a count or a time. Press a profile’s key to start and stop it, or hold the key to run it. Esc stops everything, and the Pulse key turns the whole tool on and off.',
     needs: 'Accessibility, to click and press keys for you, and to hear its own keys.',

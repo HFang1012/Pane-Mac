@@ -1,12 +1,12 @@
 # Checks the Mac helpers on GitHub's Macs whenever they change. Its Swift is often older than the one Pane is written
 # with, and a release that can't build is found out too late. Then Cue's mixer and its audio cable are run, without
-# installing anything or making a sound. A release is release.yml's job.
+# installing anything or making a sound, and macOS is asked what a screen share gets of something Hide covers. A release is release.yml's job.
 name: Mac
 
 on:
   push:
     branches: [main]
-    paths: ['native/*.*', 'native/cue/**', 'native/cable/**', 'scripts/native.js', 'tools/cue/**', 'test/cue*', 'test/cable.c', '.github/workflows/mac.yml']
+    paths: ['native/*.*', 'native/cue/**', 'native/cable/**', 'scripts/native.js', 'tools/cue/**', 'test/cue*', 'test/cable.c', 'test/hide*', '.github/workflows/mac.yml']
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,16 @@ jobs:
           node-version: 22
       - name: Build
         run: node scripts/native.js --force
+      - name: Is anything Hide covers in a share?
+        run: node test/hide.js
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with:
+          name: hide-${{ matrix.on }}
+          path: test/out/*.png
+          retention-days: 7
       - name: Cue's cable and mixer
+        if: success() || failure()
         run: node test/cue.js
       - name: Cue's sounds
         if: success() || failure()

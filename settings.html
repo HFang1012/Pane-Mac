@@ -1046,6 +1046,20 @@
   .cu-dcall.hears i { animation: cu-dring 560ms ease-out 3; }
   @keyframes cu-dring { from { box-shadow: 0 0 0 0 rgba(203, 115, 80, 0.95); } to { box-shadow: 0 0 0 13px rgba(203, 115, 80, 0); } }
   .cu-dnote { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); pointer-events: none; }
+  /* Hide's demo: your screen, and the same one in the call. */
+  [data-theme="hide"] .stage { --stage-bg: linear-gradient(135deg, #C9CDCB, #E0E2DF 55%, #F6EBB4); --win: #FFFFFF; --bar: #EDEFEE; --line: #D3D7D5; --dark: #25262B; }
+  .hd-scr { position: absolute; display: grid; align-content: center; justify-items: start; gap: 11px; padding: 14px 16px 0; border-radius: 13px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip), 0 12px 24px -8px rgba(37, 38, 43, 0.35); }
+  .hd-scr em { position: absolute; left: 0; right: 0; top: 0; height: 19px; border-radius: 13px 13px 0 0; background: var(--bar); font-style: normal; font-size: 10px; font-weight: 800; line-height: 19px; text-align: center; color: var(--ink-2); }
+  .hd-scr i { height: 6px; width: 90%; border-radius: 3px; background: var(--line); } .hd-scr em + i { width: 45%; background: var(--ink-2); } .hd-scr i:last-child { width: 62%; }
+  .hd-scr b { font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hd-box { position: absolute; border-radius: 6px; background: linear-gradient(90deg, #C9CBD0, #A4A8B0 30%, #B9BCC3 55%, #9EA2AB 78%, #C4C6CC); }
+  .hd-box[data-look="blocks"] { background: linear-gradient(90deg, #C9CBD0 20%, #A4A8B0 20% 40%, #BCBFC6 40% 60%, #989CA6 60% 80%, #C4C6CC 80%); }
+  .hd-box[data-look="solid"] { background: var(--solid); }
+  .hd-box.mine { background: none; box-shadow: inset 0 0 0 2.5px var(--accent), inset 0 0 0 3.5px rgba(37, 38, 43, 0.25); }
+  .hd-wheel { position: absolute; animation: dl-pop 420ms var(--bouncy) both; }
+  .hd-wheel svg { display: block; filter: drop-shadow(0 3px 0 var(--edge)); }
+  .hd-wheel path { fill: var(--card); transition: fill 140ms ease; } .hd-wheel path.on { fill: var(--accent); }
+  .hd-wheel rect { fill: none; stroke: var(--ink); stroke-width: 2.2; }
   /* Pulse's demo: a window with a button that counts its clicks, and the badge at the top while it runs. */
   [data-theme="pulse"] .stage { --stage-bg: linear-gradient(135deg, #EFD3C4, #F3E4D4 55%, #F6E7BE); --win: #FFFFFF; --bar: #F6ECE2; --line: #E8D2BD; --dark: #3A2E2A; }
   .pu-dwin { position: absolute; width: 40%; height: 62%; border-radius: 12px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip), 0 12px 24px -8px rgba(43, 36, 34, 0.35); display: grid; place-items: center; align-content: center; gap: 8px; }

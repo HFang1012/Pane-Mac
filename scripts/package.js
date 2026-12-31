@@ -111,7 +111,7 @@ function sign(app) {
   fs.rmSync(path.join(build, '.tmp'), { recursive: true, force: true });
 
   const Native = require('./native.js');
-  Native.build({ force: true }); // the native helpers (native/pane-files, native/pane-pointer, native/pane-grab, native/pane-pulse, native/pane-cue and its cable; on Windows native/pane-desk too)
+  Native.build({ force: true }); // the native helpers (native/pane-files, native/pane-pointer, native/pane-grab, native/pane-pulse, native/pane-hide, native/pane-cue and its cable; on Windows native/pane-desk too)
   require('./uiohook.js').build(); // the key hook, without mouse-move and scroll events
 
   const arch = process.arch === 'arm64' && !WIN ? 'arm64' : 'x64';
@@ -142,7 +142,7 @@ function sign(app) {
       ...(WIN ? [/^\/assets\/(?!icon\.ico$)/, /\/prebuilds\/(?!win32-x64(\/|$))/] : [/^\/assets(\/|$)/, /\/prebuilds\/(linux|win32)-/]), // the icon is for the taskbar's corner
     ],
     // Native code can't run from inside app.asar: the key hook's .node files and the helpers sit beside it.
-    asar: { unpack: '{**/*.node,**/native/pane-files,**/native/pane-pointer,**/native/pane-grab,**/native/pane-pulse,**/native/pane-cue,**/native/PaneCable.driver/**,**/native/*.exe}' },
+    asar: { unpack: '{**/*.node,**/native/pane-files,**/native/pane-pointer,**/native/pane-grab,**/native/pane-pulse,**/native/pane-hide,**/native/pane-cue,**/native/PaneCable.driver/**,**/native/*.exe}' },
     // The running app reports its version from its own package.json, so stamp the same number there.
     afterCopy: [({ buildPath }) => {
       const file = path.join(buildPath, 'package.json');

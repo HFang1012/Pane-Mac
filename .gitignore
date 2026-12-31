@@ -16,6 +16,7 @@ build/
 native/pane-files
 native/pane-pointer
 native/pane-grab
+native/pane-hide
 native/pane-pulse
 native/pane-cue
 native/PaneCable.driver/

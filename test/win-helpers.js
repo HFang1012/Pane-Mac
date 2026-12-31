@@ -1,5 +1,5 @@
 // Asks each Windows helper real questions, on a real Windows (GitHub's; see .github/workflows/windows.yml).
-//   node test/win-helpers.js [desk] [files] [rest]
+//   node test/win-helpers.js [desk] [files] [rest] [hide]
 const { execFileSync, spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -33,7 +33,7 @@ function run(n, ...args) {
 }
 // A helper that stays open: say(line), and next(test) waits for a line that passes.
 function open(n, ...args) {
-  const p = spawn(bin(n), args, { stdio: ['pipe', 'pipe', 'inherit'] });
+  const p = spawn(path.isAbsolute(n) ? n : bin(n), args, { stdio: ['pipe', 'pipe', 'inherit'] });
   const seen = []; let waiting = [], rest = '';
   p.stdout.on('data', (d) => { rest += d; const l = rest.split('\n'); rest = l.pop(); for (const x of l) { let j = x; try { j = JSON.parse(x); } catch {} seen.push(j); waiting = waiting.filter((w) => !w(j)); } });
   return {
@@ -334,10 +334,51 @@ async function restChecks() {
   await check('free shortcuts', async () => ps(`Add-Type -Name K -Namespace P -MemberDefinition '[DllImport("user32.dll")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint m, uint k);'; $t=''; foreach ($c in 65..90) { if (-not [P.K]::RegisterHotKey([IntPtr]::Zero, $c, 10, $c)) { $t += [char]$c } }; "taken: $t"`).trim());
 }
 
+// ---------- pane-hide: is anything it covers in a capture of the screen? ----------
+async function hideChecks() {
+  const eyeExe = path.join(out, 'win-hide.exe');
+  execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:exe', '/platform:x64', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', `/out:${eyeExe}`, path.join(__dirname, 'win-hide.cs')], { stdio: 'inherit' });
+  const eye = open(eyeExe); await wait(1500);
+  const look = async (r, name = '') => { const got = eye.next((j) => 'turns' in j || j.error, 10000); eye.say(`look ${r.join(' ')} ${name && path.join(out, `hide-${name}.png`)}`.trim()); const j = await got; if (j.error) throw new Error(j.error); return j; };
+  const box = { id: 'a', kind: 'box', x: 260, y: 200, w: 240, h: 120, r: 10 }, inside = [264, 204, 232, 112];
+  const begin = async (...args) => { const h = open('pane-hide', ...args), up = h.next((j) => j.ev === 'ready'); await up; return h; };
+  // Every look at it, several times over, finds none of the stripes.
+  const nothing = async (r, why, name) => { let worst = 0; for (let i = 0; i < 6; i++) { const l = await look(r, i ? '' : name); worst = Math.max(worst, l.turns); await wait(60); } must(worst <= 2, `${why}: the stripes are in it (${worst} turns)`); return worst; };
+  await check('hide: the stripes are there to begin with', async () => { const l = await look(inside, 'bare'); must(l.turns >= 4, JSON.stringify(l)); return JSON.stringify(l); });
+  for (const lookNow of ['blur', 'blocks', 'solid']) await check(`hide: ${lookNow}, nothing of it in a capture`, async () => {
+    const h = await begin(), live = h.next((j) => j.ev === 'live' || j.ev === 'trouble');
+    h.say({ op: 'look', look: lookNow, color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: box });
+    const l = await live; must(l.ev === 'live' && l.on, JSON.stringify(l)); await wait(400);
+    const n = await nothing(inside, 'covered', lookNow), t = await look(inside); must(t.through, 'clicks don’t go through it');
+    if (lookNow === 'blur') must(t.light < 200 && t.dark > 60, `not a blur of the stripes: ${JSON.stringify(t)}`);
+    h.say({ op: 'peek', ms: 600 }); await wait(300); await nothing(inside, 'while you check');
+    h.say({ op: 'drop', id: 'a' }); await wait(300); must((await look(inside)).turns >= 4, 'it stayed after it was taken away');
+    await h.close(); return `${n} turns, ${JSON.stringify(t)}`;
+  });
+  await check('hide: an oval, a brush stroke and boxes over each other', async () => {
+    const h = await begin(); h.say({ op: 'look', look: 'blur', rim: '#FFD93B' });
+    h.say({ op: 'shapes', shapes: [box, { ...box, id: 'b', x: 330, y: 250, w: 200, h: 120 }, { id: 'c', kind: 'oval', x: 300, y: 180, w: 240, h: 200 }, { id: 'd', kind: 'brush', x: 230, y: 360, w: 380, h: 60, size: 60, pts: [260, 390, 420, 390, 580, 390] }] });
+    await wait(700); await nothing([364, 254, 120, 60], 'where they overlap', 'several'); await nothing([260, 372, 320, 36], 'the brush'); await h.close();
+  });
+  await check('hide: dragged about', async () => {
+    const h = await begin(); h.say({ op: 'look', look: 'blur', rim: '#FFD93B' }); h.say({ op: 'set', shape: box }); await wait(500);
+    let worst = 0;
+    for (let i = 0; i < 40; i++) { h.say({ op: 'set', shape: { ...box, x: 260 + i, w: 240 + (i % 9) } }); worst = Math.max(worst, (await look([310, 204, 170, 112])).turns); }
+    must(worst <= 2, `the stripes showed while it moved (${worst} turns)`); await h.close();
+  });
+  await check('hide: you still see what’s under it', async () => { // --seen lets the test see your side of it
+    const h = await begin('--seen'), live = h.next((j) => j.ev === 'live' || j.ev === 'trouble'); h.say({ op: 'look', look: 'solid', color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: box }); await live; await wait(900);
+    const l = await look([270, 210, 220, 100], 'yours'); must(l.turns >= 4 && l.light > 240 && l.dark < 15, JSON.stringify(l)); await h.close(); return JSON.stringify(l);
+  });
+  await check('hide: gone when Pane goes', async () => { const h = await begin(); h.say({ op: 'set', shape: box }); await wait(500); await h.close(); await wait(300); must((await look(inside)).turns >= 4, 'it’s still there'); });
+  await eye.close();
+}
+
 (async () => {
   if (wants('desk')) await deskChecks();
   if (wants('files')) await filesChecks();
   if (wants('rest')) await restChecks();
+  if (wants('hide')) await hideChecks();
   console.log(bad ? `${bad} failed` : 'All good');
   process.exit(bad ? 1 : 0);
 })();

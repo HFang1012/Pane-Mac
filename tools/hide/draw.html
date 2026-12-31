@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-theme="hide">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Hide</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; user-select: none; cursor: crosshair; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+  button:focus { outline: none; }
+  /* A breath of shade over the screen says it's in your hand. It has to be something, or clicks would fall through. */
+  #shade { position: fixed; inset: 0; background: rgba(30, 29, 36, 0.09); animation: in 220ms ease both; }
+  @keyframes in { from { opacity: 0.12; } }
+  .leave #shade, .leave #bar, .leave .shape, .leave #chip { opacity: 0; transition: opacity 180ms ease; }
+  .leave #bar { translate: -50% 26px; }
+
+  /* What's already hidden: corners to pull, and a cross to take it away, once you point at it. */
+  .shape { position: absolute; cursor: move; }
+  .erase .shape, .brush .shape { cursor: inherit; }
+  .shape::before { content: ''; position: absolute; inset: -14px; } /* room to reach its corners */
+  .brush .shape::before, .shape.brushed::before { content: none; }
+  .shape i, .shape .x { position: absolute; opacity: 0; scale: 0.4; transition: opacity 120ms ease, scale 260ms var(--bouncy); }
+  .shape.near i, .shape.near .x { opacity: 1; scale: 1; }
+  .shape i { width: 16px; height: 16px; margin: -8px; border-radius: 6px; background: var(--card); box-shadow: 0 2px 0 var(--accent-lip), inset 0 0 0 3.5px var(--accent); }
+  .shape i[data-c="nw"] { left: 0; top: 0; cursor: nwse-resize; } .shape i[data-c="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+  .shape i[data-c="ne"] { left: 100%; top: 0; cursor: nesw-resize; } .shape i[data-c="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+  .erase .shape i, .erase .shape .x, .brush .shape i { display: none; }
+  .shape .x { left: 50%; top: -15px; margin: -14px; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--card); box-shadow: 0 3px 0 var(--card-lip), 0 6px 14px rgba(30, 29, 36, 0.24); }
+  .shape.low .x { top: 15px; } /* at the top of the screen, inside */
+  .shape .x:hover { background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); }
+  .erase .shape.near { border-radius: 10px; background: rgba(255, 217, 59, 0.3); box-shadow: 0 0 0 3px var(--accent); }
+
+  /* What's in your hand, beside the pointer. */
+  #chip { position: fixed; left: 0; top: 0; margin: 16px 0 0 14px; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; background: var(--card); box-shadow: 0 2px 0 var(--card-lip), 0 5px 12px rgba(30, 29, 36, 0.22); pointer-events: none; opacity: 0; transition: opacity 120ms ease; }
+  #chip.on { opacity: 1; }
+  #dab { position: fixed; left: 0; top: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px rgba(30, 29, 36, 0.5); pointer-events: none; opacity: 0; transition: width 200ms var(--bouncy), height 200ms var(--bouncy), margin 200ms var(--bouncy); }
+  .brush #dab.on { opacity: 1; }
+
+  #bar {
+    position: fixed; left: 50%; bottom: 74px; translate: -50% 0; display: flex; align-items: center; gap: 14px; height: 50px; padding: 0 8px 0 18px; border-radius: 25px; cursor: default; white-space: nowrap;
+    background: var(--card); box-shadow: 0 4px 0 var(--card-lip), 0 14px 30px rgba(30, 29, 36, 0.24); font-size: 13.5px; font-weight: 700; animation: up 420ms var(--bouncy) both;
+  }
+  #bar.top { bottom: auto; top: 54px; }
+  @keyframes up { from { opacity: 0; translate: -50% 26px; } }
+  #bar small { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  #done { height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); font-weight: 800; transition: transform 170ms var(--bouncy), box-shadow 170ms var(--bouncy); }
+  #done:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--accent-lip); }
+  @media (prefers-reduced-motion: reduce) { #bar, #shade { animation: none; } .shape i, .shape .x { transition: none; } }
+</style>
+</head>
+<body>
+  <div id="shade"></div>
+  <div id="shapes"></div>
+  <div id="dab"></div>
+  <div id="chip"></div>
+  <div id="bar"><span id="say"></span><button id="done" type="button">Done</button></div>
+  <script src="icons.js"></script>
+  <script src="draw.js"></script>
+</body>
+</html>

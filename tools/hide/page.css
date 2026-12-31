@@ -1,0 +1,27 @@
+/* The Hide page of the settings window. */
+[data-theme="hide"] .brand .mark svg .bar { transition: transform 420ms var(--bouncy); }
+[data-theme="hide"] .brand:hover .mark svg .bar { transform: translateX(3px); }
+[data-theme="hide"] .tips .ic { color: var(--accent-ink); }
+/* One spot twice: as you see it, and as it's covered for everyone else. */
+.hpeek { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 168px; margin-top: 14px; padding: 14px 14px 46px; border-radius: 22px; background: linear-gradient(135deg, #C9CDCB, #E0E2DF 55%, #F6EBB4); box-shadow: 0 5px 0 var(--card-lip); }
+.hpeek figure { margin: 0; min-width: 0; display: grid; grid-template-rows: 1fr auto; gap: 6px; }
+.hpeek figcaption { font-size: 11.5px; font-weight: 700; text-align: center; }
+.hscr { display: grid; align-content: center; gap: 8px; padding: 0 13px; border-radius: 13px; background: #FFF; }
+.hscr > i { height: 6px; width: 86%; border-radius: 3px; background: var(--edge); }
+.hscr > i:first-child { width: 48%; background: var(--ink-2); }
+.hscr > i:last-child { width: 62%; }
+.hcov { position: relative; display: grid; place-items: center; height: 26px; margin: 0 -5px; border-radius: 7px; overflow: hidden; transition: background 240ms ease; }
+.hcov s { text-decoration: none; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hscr:not(.them) .hcov { box-shadow: inset 0 0 0 2px var(--accent); }
+.hpeek[data-look="blur"] .them .hcov { background: linear-gradient(90deg, #C9CBD0, #A4A8B0 30%, #B9BCC3 55%, #9EA2AB 78%, #C4C6CC); }
+.hpeek[data-look="blocks"] .them .hcov { background: linear-gradient(90deg, #C9CBD0 20%, #A4A8B0 20% 40%, #BCBFC6 40% 60%, #989CA6 60% 80%, #C4C6CC 80%); }
+.hpeek[data-look="solid"] .them .hcov { background: var(--solid); box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.12); }
+.hlooks { width: 100%; margin-top: 7px; }
+.hlooks button { flex: 1; }
+.hcolors { display: flex; gap: 10px; margin-top: 8px; }
+.hcolors button { width: 30px; height: 30px; border-radius: 11px; background: var(--c); box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.14); transition: transform 220ms var(--bouncy), box-shadow 160ms ease; }
+.hcolors button:hover { transform: translateY(-2px); }
+.hcolors button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.14), 0 0 0 3px var(--card), 0 0 0 5.5px var(--ink); }
+.hacts { display: flex; gap: 7px; }
+.hacts .pill { margin-top: 0; }
+.hacts .pill:disabled { opacity: 0.4; pointer-events: none; }

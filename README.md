@@ -20,8 +20,8 @@ Pane is an app with six tools, and more you can add. It lives in the menu bar on
 | **Scrawl** | Draw on your screen. Pick a pencil, eraser or color picker from a wheel and mark up anything. | Hold left `⌥` | Hold left `Alt` |
 | **Away** | Blur your screen and hide the pointer while you step away, with a note and icon of your own. | `⌃⌘A` | `Ctrl+Win+A` |
 | **Spin** | Run your music from a wheel: play, pause, skip, volume, and scroll the queue. Works with Spotify, Apple Music, or any player through the media keys. | Hold right `⌘` | Hold right `Ctrl` |
-| **Jot** | Write a quick note, pick a timer, and it comes back when it's time. Snooze it or mark it done. | Double-tap left `⌃` | Double-tap left `Ctrl` |
-| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, Ctrl+click on Windows) to convert, compress, resize or rename them all at once. Compressing a video shows before and after on the picture and a size that follows the slider, or type the size you want. Open a ZIP to see what's in it and whether it's a zip bomb, without unpacking it. | Double-tap right `⌥` | Double-tap right `Alt` |
+| **Jot** | Write a quick note, pick a timer or type a time (`430p`, `noon`, `tomorrow 9am`, `1h 30m`), and it comes back when it's time. Snooze it or mark it done. | Double-tap left `⌃` | Double-tap left `Ctrl` |
+| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, Ctrl+click on Windows) to convert, compress, resize or rename them all at once. Compressing a video plays all of it before and after at once, under a slider or side by side, with a size that follows the setting, or type the size you want. Open a ZIP to see what's in it and whether it's a zip bomb, without unpacking it. | Double-tap right `⌥` | Double-tap right `Alt` |
 | **Debug** | A small panel that scores how your computer is holding up and offers one-click fixes. | `⌃⌘B` | `Ctrl+Win+B` |
 | **Plugin** | Click any app to plug into it, then give it more of your computer or less: processor, memory and network shares, its own volume (up to 200% on a Mac), boosts, a network of its own, Focus mode, and Keep running for windows that should carry on in the background. | `⌃⌘P` | `Ctrl+Win+U` |
 | **Pointer** | Swap your pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes your mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` | `Ctrl+Win+I` |
@@ -102,8 +102,8 @@ To see Pane's Windows words and keys on a Mac, start it with `PANE_AS=win32 npm 
 | `overlay.*`, `wheel.js` | Scrawl's drawing layer and tool wheel |
 | `away*` | Away's blur screen and its settings |
 | `spin*`, `music.js` | Spin's music wheel and player control |
-| `jot*` | Jot's notes and reminders |
-| `edit.*`, `batch.js`, `target.*`, `tweak-*` | Tweak's file picker and editor |
+| `jot*`, `times.js` | Jot's notes and reminders, and the times you type |
+| `edit.*`, `squeeze.js`, `movie.js`, `batch.js`, `target.*`, `tweak-*` | Tweak's file picker and editor |
 | `debug*` | Debug's panel and the stats behind it |
 | `tools/` | Tools that are downloaded, one flat folder each (see [Downloadable tools](#downloadable-tools)) |
 | `tools/plugin/` | Plugin's picker, pods and menu; `engine.js` applies each plugin's shares, `proxy.js` gives an app its own network |

@@ -570,7 +570,7 @@ namespace PaneApp {
       Outputs = outs.Where(d => !IsCable(d)).ToList(); Mics = ins.Where(d => !IsCable(d)).ToList(); Cables = Pair(outs, ins);
       // A cable's installer often makes the cable the PC's own output. That isn't somewhere you'd hear anything.
       output = Usual(0, Outputs); mic = Usual(1, Mics);
-      ICueDevice d; string id; Quiet = All.GetDefaultAudioEndpoint(0, 0, out d) >= 0 && d.GetId(out id) >= 0 && outs.Any(o => o.Id == id && IsCable(o));
+      ICueDevice usual; string id; Quiet = All.GetDefaultAudioEndpoint(0, 0, out usual) >= 0 && usual.GetId(out id) >= 0 && outs.Any(o => o.Id == id && IsCable(o));
     }
     static Device Pick(string id, string or, List<Device> from) { return from.FirstOrDefault(d => d.Id == id) ?? from.FirstOrDefault(d => d.Id == or) ?? from.FirstOrDefault(); }
     public Device Output(string id) { return Pick(id, output, Outputs); }
@@ -820,7 +820,7 @@ namespace PaneApp {
         case "test": testing = on; Allowed(); Sync(); break;
         case "refresh": Allowed(); Sync(); break;
         // For test/win-helpers.js: which number keys it holds, and one of them pressed.
-        case "keys": if (Environment.GetEnvironmentVariable("PANE_DEBUG") != null) Out.Line(new Obj("ev", "keys", "got", NumberKeys.Got)); break;
+        case "keys": if (Environment.GetEnvironmentVariable("PANE_DEBUG") != null) IO.Line(new Obj("ev", "keys", "got", NumberKeys.Got)); break;
         case "press": if (Environment.GetEnvironmentVariable("PANE_DEBUG") != null) Win.Send(Win.Key(0xA4, true), Win.Key(0xA0, true), Win.Key('0' + v, true), Win.Key('0' + v, false), Win.Key(0xA0, false), Win.Key(0xA4, false)); break;
       }
     }
@@ -839,13 +839,13 @@ namespace PaneApp {
     }
     void Measure() {
       var fresh = c.Sounds.Where(s => measured.Add(s.Key)).ToList(); if (fresh.Count == 0) return;
-      new Thread(delegate() { var l = new Obj(); foreach (var s in fresh) { double n = Clip.Length(s.Value); if (n > 0) l[s.Key] = Math.Round(n, 3); } Out.Line(new Obj("ev", "lengths", "lengths", l)); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
+      new Thread(delegate() { var l = new Obj(); foreach (var s in fresh) { double n = Clip.Length(s.Value); if (n > 0) l[s.Key] = Math.Round(n, 3); } IO.Line(new Obj("ev", "lengths", "lengths", l)); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
     }
 
     // ----- playing -----
     void Play(string id) {
       var s = c == null ? default(KeyValuePair<string, string>) : c.Sounds.FirstOrDefault(x => x.Key == id); if (s.Key == null) return;
-      Clip clip; if (!clips.TryGetValue(id, out clip)) try { clip = new Clip(s.Value); } catch (Exception) { Out.Line(new Obj("ev", "failed", "id", id)); return; }
+      Clip clip; if (!clips.TryGetValue(id, out clip)) try { clip = new Clip(s.Value); } catch (Exception) { IO.Line(new Obj("ev", "failed", "id", id)); return; }
       if (clip.Seconds < 20) clips[id] = clip; // short ones stay in memory, to start at once next time
       playing.Add(new Item { V = ++last, Id = id, Voice = new Voice(clip) });
       Changed();
@@ -856,7 +856,7 @@ namespace PaneApp {
       Sync(); SayPlaying();
     }
     double At(Item x) { int n = Math.Max(report.PhonesRun ? x.Voice.At(0) : 0, report.CallRuns ? x.Voice.At(1) : 0); return Math.Round((report.PhonesRun || report.CallRuns ? n : x.Voice.At(0)) / (double)Mix.Rate, 2); }
-    void SayPlaying() { Out.Line(new Obj("ev", "playing", "list", playing.Select(x => new Obj("v", x.V, "id", x.Id, "at", At(x), "length", Math.Round(x.Voice.Clip.Seconds, 3), "paused", x.Voice.Paused)).ToArray())); }
+    void SayPlaying() { IO.Line(new Obj("ev", "playing", "list", playing.Select(x => new Obj("v", x.V, "id", x.Id, "at", At(x), "length", Math.Round(x.Voice.Clip.Seconds, 3), "paused", x.Voice.Paused)).ToArray())); }
     static double Level(Strip s) { double l = Math.Sqrt(Math.Min(s.Level, 1)); return l < 0.04 ? 0 : Math.Round(l * 50) / 50; } // quiet sounds get more of the meter
     void Tick() {
       // A sound is over once it has ended everywhere it's heard.
@@ -866,7 +866,7 @@ namespace PaneApp {
       var at = new Obj(); foreach (var x in playing) at[x.V.ToString()] = At(x);
       var each = new Obj(); foreach (var s in strips) if (report.Live.Contains(s.Key)) each[s.Key] = Level(s.Value);
       string t = Json.Str(new Obj("ev", "tick", "at", at, "levels", new Obj("headphones", Level(phones), "call", Level(call), "mic", Level(mic), "apps", each)));
-      if (t != lastTick) { lastTick = t; Out.Line(t); }
+      if (t != lastTick) { lastTick = t; IO.Line(t); }
     }
 
     // ----- the call -----
@@ -922,17 +922,17 @@ namespace PaneApp {
         "cable", x == null ? null : new Obj("name", x.Out.Label != "" ? x.Out.Label : x.Out.Name, "ours", false, "quiet", devices.Quiet), "hasOurs", false, "call", Call(x),
         "apps", Rows().Select(a => new Obj("id", a.Id, "name", a.Name, "path", a.Path, "state", StateOf(a), "problem", report.Failed.TryGetValue(a.Id, out problem) ? problem : null, "open", a.Pids.Count > 0, "playing", a.Playing, "hears", a.Hears(x))).ToArray(),
         "micAccess", access, "appAccess", "granted", "micLive", report.MicLive, "micProblem", report.MicProblem, "outputProblem", report.PhonesProblem, "callProblem", report.CallProblem, "oldBoard", false));
-      if (s != lastState) { lastState = s; Out.Line(s); }
+      if (s != lastState) { lastState = s; IO.Line(s); }
     }
   }
 
   static unsafe class PaneCue {
     static int Main(string[] a) {
       System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-      if (a.Length > 1) { try { Out.Line(a[0] == "decode" ? Decode(a[1]) : a[0] == "mix" ? Mixed(a[1]) : a[0] == "hear" ? Heard(uint.Parse(a[1])) : a[0] == "pair" ? Pairs(a[1]) : new Obj("error", "what?")); } catch (Exception e) { Out.Line(new Obj("error", e.Message)); } return 0; }
+      if (a.Length > 1) { try { IO.Line(a[0] == "decode" ? Decode(a[1]) : a[0] == "mix" ? Mixed(a[1]) : a[0] == "hear" ? Heard(uint.Parse(a[1])) : a[0] == "pair" ? Pairs(a[1]) : new Obj("error", "what?")); } catch (Exception e) { IO.Line(new Obj("error", e.Message)); } return 0; }
       var board = new Board();
       new Thread(delegate() {
-        var from = Out.In(); string line;
+        var from = IO.In(); string line;
         while ((line = from.ReadLine()) != null) { var m = Json.Parse(line); if (m != null) board.Do(delegate { board.Hear(m); }); }
         Environment.Exit(0);
       }) { IsBackground = true }.Start();

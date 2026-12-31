@@ -192,6 +192,8 @@ jobs:
       - name: Write the changelog
         env:
           GH_TOKEN: ${{ github.token }}
+          # Taken back out before it was ever in a release (7941a14), so there's nothing to tell anyone.
+          UNDONE: "- Cue: its board stays open on Windows when it's just come up"
         run: |
           out=" $(gh release list --limit 50 --exclude-drafts --json tagName -q '.[].tagName' | tr '\n' ' ') "
           prev=""
@@ -199,7 +201,7 @@ jobs:
             case "$out" in *" $t "*) prev=$t; break ;; esac
           done
           range="${prev:+$prev..}$TAG"
-          git log --no-merges --format='- %s' "$range" | grep -v -E '^- (Release [0-9]|CI: )' > notes.md || true
+          git log --no-merges --format='- %s' "$range" | grep -v -E '^- (Release [0-9]|CI: )' | grep -v -x -F -e "$UNDONE" > notes.md || true
           [ -s notes.md ] || echo '- Small fixes and improvements' > notes.md
           cat notes.md
 

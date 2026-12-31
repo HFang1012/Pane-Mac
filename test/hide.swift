@@ -1,5 +1,5 @@
 // What a screen share gets of something Hide covers, asked of macOS itself. Built and run by test/hide.js.
-//   hide-eye <pane-hide> <folder for pictures>   →   one line for each check: "ok …" or "FAIL …"
+//   hide-eye <pane-hide> <folder for pictures> [mission]   →   one line for each check: "ok …" or "FAIL …"
 // A small window of moving black and white stripes stands in for something private, up over every app for a few seconds. If a capture has
 // any stripes in it where the shapes are, it leaks. (Stripes are the hardest thing to hide: every pixel's an edge.)
 import AppKit
@@ -62,6 +62,7 @@ let whole = [shape("a", "box", X - 6, Y - 6, W + 12, H + 12)]
 let pile = [shape("a", "box", X - 6, Y - 6, W + 12, H + 12), shape("b", "box", X + 40, Y + 20, 160, 110), shape("c", "oval", X + 60, Y + 10, 180, 150), shape("d", "box", X + 20, Y + 30, 220, 120)]
 let brush = [shape("e", "brush", X - 60, Y + 20, W + 120, 140, ["size": 140, "pts": [X + 10, Y + 90, X + 100, Y + 90, X + 200, Y + 90, X + W - 10, Y + 90]])]
 
+let mission = CommandLine.arguments.count > 3 // Mission Control, which takes over the screen: only on GitHub's Macs
 func nap(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
 Task { @MainActor in
   do {
@@ -72,11 +73,12 @@ Task { @MainActor in
       return [("all but no windows", SCContentFilter(display: d, excludingWindows: [])), ("all but no apps", SCContentFilter(display: d, excludingApplications: [], exceptingWindows: [])),
               ("every app", SCContentFilter(display: d, including: c.applications, exceptingWindows: [])), ("every window", SCContentFilter(display: d, including: c.windows))]
     }
-    secret.orderFrontRegardless(); await nap(0.4)
+    secret.orderFrontRegardless()
     let mid = CGRect(x: X + 14, y: Y + 34, width: W - 28, height: H - 68)
-    say(edges(try await shot(try await filters()[0].1), mid).lines > 3, "the stripes are there to be seen")
+    var there = false; for _ in 0..<10 where !there { await nap(0.4); there = edges(try await shot(try await filters()[0].1), mid).lines > 3 }
+    say(there, "the stripes are there to be seen")
 
-    for (name, list, area) in [("a box", whole, CGRect(x: X, y: Y, width: W, height: H)), ("four on top of each other", pile, CGRect(x: X, y: Y, width: W, height: H)), ("a brush line", brush, mid)] {
+    for (name, list, area) in mission ? [] : [("a box", whole, CGRect(x: X, y: Y, width: W, height: H)), ("four on top of each other", pile, CGRect(x: X, y: Y, width: W, height: H)), ("a brush line", brush, mid)] {
       for mode in name == "a box" ? ["blur", "blocks", "solid"] : ["blur"] {
         let h = Hide([]); h.tell(["op": "look", "look": mode, "color": "#20242C"]); h.tell(["op": "shapes", "shapes": list]); await nap(1.1)
         say(h.heard.contains("\"on\":true"), "\(name), \(mode): your picture of it is on")
@@ -96,6 +98,7 @@ Task { @MainActor in
         h.end()
       }
     }
+    if !mission {
     // The picture you get, captured too for once: it has to be the same as what it covers.
     secret.orderFrontRegardless()
     let h = Hide(["--seen"]); h.tell(["op": "look", "look": "solid", "color": "#C02020"]); h.tell(["op": "shapes", "shapes": whole]); await nap(1.2)
@@ -104,8 +107,9 @@ Task { @MainActor in
     h.tell(["op": "drop", "id": "a"]); await nap(0.6)
     say(edges(try await shot(try await filters()[0].1), mid).lines > 3, "taken away, it's gone")
     h.end()
+    }
     // Mission Control shrinks every window and moves it out from under what's covering it. Only on GitHub's Macs: it takes over the screen.
-    if ProcessInfo.processInfo.environment["CI"] != nil {
+    if mission {
       secret.orderFrontRegardless()
       let plain = NSWindow(contentRect: NSRect(x: 420, y: 200, width: 500, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
       plain.contentView = Stripes(frame: NSRect(x: 0, y: 0, width: 500, height: 320)); plain.orderFrontRegardless()

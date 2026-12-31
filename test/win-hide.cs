@@ -12,6 +12,9 @@ using System.Windows.Forms;
 static class Eye {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr w);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr w, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, uint how);
   class Stripes : Form {
     int shift;
     public Stripes() {
@@ -25,7 +28,11 @@ static class Eye {
   }
   static string Look(Rectangle r, string file, IntPtr mine) {
     using (var b = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppRgb)) {
-      using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+      using (var g = Graphics.FromImage(b)) {
+        IntPtr screen = GetDC(IntPtr.Zero), to = g.GetHdc();
+        bool ok = BitBlt(to, 0, 0, r.Width, r.Height, screen, r.X, r.Y, 0x40CC0020); // SRCCOPY with CAPTUREBLT, so layered windows are in it
+        g.ReleaseHdc(to); ReleaseDC(IntPtr.Zero, screen); if (!ok) throw new Exception("no capture");
+      }
       if (file != "") b.Save(file, ImageFormat.Png);
       int most = 0, light = 0, dark = 255;
       for (int y = 1; y < r.Height; y += 7) {

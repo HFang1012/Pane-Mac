@@ -56,7 +56,7 @@
   #hub:active { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--edge); }
 
   /* The key under the wheel: an arrow on each side to turn it, and the middle to take the files. */
-  #key { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; display: flex; gap: 2px; animation: up 380ms var(--bouncy) 100ms backwards; }
+  #key { position: absolute; left: 50%; bottom: 52px; translate: -50% 0; display: flex; gap: 2px; animation: up 380ms var(--bouncy) 100ms backwards; }
   #key button { height: 34px; background: var(--card); box-shadow: 0 4px 0 var(--edge); display: grid; place-items: center; transition: transform 200ms var(--bouncy), box-shadow 200ms var(--bouncy), background 140ms ease, color 140ms ease; }
   #key button:hover:not(:disabled) { background: var(--accent-soft); }
   #key button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
@@ -70,6 +70,37 @@
   #done.ready { background: var(--accent); box-shadow: 0 4px 0 var(--accent-lip); color: var(--ink) !important; }
   #done.ready:hover { background: var(--accent-hot) !important; }
   #done.ready:active { box-shadow: 0 1px 0 var(--accent-lip) !important; }
+
+  /* Under that, the kinds: click one to see only those. */
+  #kinds { position: absolute; left: 50%; bottom: 10px; translate: -50% 0; display: flex; gap: 1px; padding: 3px; border-radius: 13px; background: var(--card); box-shadow: 0 3px 0 var(--edge); animation: up 380ms var(--bouncy) 160ms backwards; }
+  #kinds button { position: relative; z-index: 1; width: 32px; height: 24px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-2); transition: background 140ms ease, color 140ms ease, opacity 140ms ease; }
+  #kinds svg { width: 15px; height: 15px; transition: transform 260ms var(--bouncy); }
+  #kinds button:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--accent-soft); color: var(--ink); }
+  #kinds button:active:not(:disabled) svg { transform: scale(0.84); }
+  #kinds button[aria-pressed="true"] { color: var(--ink); }
+  #kinds button:disabled { opacity: 0.3; cursor: default; }
+  #kinds i { position: absolute; left: 3px; top: 3px; width: 32px; height: 24px; border-radius: 10px; background: var(--accent); transition: transform 320ms var(--bouncy); }
+
+  /* A file's details, over the wheel. A click anywhere puts them away. */
+  #more-info { position: absolute; left: 50%; top: 50%; width: 266px; max-height: calc(100% - 16px); translate: -50% -50%; padding: 10px 10px 11px; border-radius: 22px; background: var(--card); box-shadow: 0 4px 0 var(--card-lip), 0 14px 30px rgba(46, 27, 51, 0.3);
+    visibility: hidden; opacity: 0; transform: scale(0.3); transition: transform 150ms cubic-bezier(.5, 0, .9, .4), opacity 130ms ease, visibility 0s 150ms; }
+  .info #more-info { visibility: visible; opacity: 1; transform: none; transition: transform 340ms var(--bouncy), opacity 110ms ease; }
+  #ring, #key, #kinds { transition: opacity 180ms ease; }
+  .info #ring, .info #key, .info #kinds { opacity: 0.35; }
+  .info #label { opacity: 0; }
+  #more-info .shot { height: 128px; border-radius: 14px; background: var(--well); display: grid; place-items: center; overflow: hidden; }
+  #more-info .shot img { display: block; max-width: 232px; max-height: 112px; border-radius: 4px; filter: drop-shadow(0 2px 4px rgba(46, 27, 51, 0.22)); }
+  #more-info h2 { margin: 9px 4px 1px; font-size: 14px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  #more-info p { margin: 0 4px; font-size: 12px; font-weight: 700; line-height: 1.4; color: var(--accent-ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #more-info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 7px 4px 0; font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+  #more-info dt { color: var(--ink-2); font-weight: 600; }
+  #more-info dd { margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #more-info .acts { display: flex; gap: 5px; margin-top: 10px; }
+  #more-info .acts button { flex: 1 1 auto; height: 30px; padding: 0 9px; border-radius: 11px; background: var(--well); box-shadow: 0 3px 0 var(--edge); font-size: 12px; font-weight: 800; white-space: nowrap; transition: transform 180ms var(--bouncy), box-shadow 180ms var(--bouncy), background 140ms ease; }
+  #more-info .acts button:hover { background: var(--accent-soft); }
+  #more-info .acts button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+  #more-info .acts .main { background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); }
+  #more-info .acts .main:hover { background: var(--accent-hot); }
 
   @keyframes up { from { opacity: 0; transform: translateY(6px) scale(0.8); } }
   @keyframes hub { from { transform: scale(0.2); } }
@@ -93,6 +124,14 @@
     <button class="turn" id="less" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
     <button id="done"><span>Grab</span></button>
     <button class="turn" id="more" aria-label="More"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+  </div>
+  <div id="kinds" role="group" aria-label="Show only"></div>
+  <div id="more-info" role="dialog" aria-label="Details">
+    <div class="shot"></div>
+    <h2></h2>
+    <p></p>
+    <dl></dl>
+    <div class="acts"><button class="main" data-act="grab">Grab it</button><button data-act="open">Open</button><button data-act="folder"></button></div>
   </div>
   <script src="wheel.js"></script>
 </body>

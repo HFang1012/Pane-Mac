@@ -3,6 +3,7 @@
 //   PANE_AS=win32 npx electron test/app.js     the same, with Windows' keys, words and looks
 //   … test/app.js looks, or … test/app.js ways  only the windows, or only the ways each tool opens
 //   … test/app.js squeeze                      only a video being compressed (PANE_TEST_CLIP: another video to use)
+//   … test/app.js grab                         only Grab's wheel: its kinds and a file's details
 //   … test/app.js ways:jot,spin,wheels          only those, to run several at once (`wheels`: a wheel that stays, dots, the pages)
 // On Windows (GitHub's; .github/workflows/windows.yml) it's all real: windows show, and files are really saved.
 const electron = require('electron');
@@ -12,8 +13,8 @@ const os = require('os');
 const path = require('path');
 
 const WIN = process.platform === 'win32', tag = WIN ? 'win' : process.env.PANE_AS === 'win32' ? 'as-win' : 'mac';
-const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze)/.test(a)) || '').split(':');
-const out = path.join(__dirname, 'out', some ? `${tag}-${some.replace(/\W/g, '-')}` : tag), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-app-'));
+const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|grab)/.test(a)) || '').split(':');
+const out = path.join(__dirname, 'out', part && part !== "looks" ? `${tag}-${part}${some ? `-${some.replace(/\W/g, "-")}` : ""}` : tag), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-app-'));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 Object.assign(process.env, { SCRAWL_TEST: '1', PANE_USER_DATA: path.join(dir, 'data'), PANE_NO_COUNT: '1' });
@@ -205,6 +206,7 @@ async function look() {
     await wait(800);
     return got.join(' ');
   });
+  if (part === 'grab') { await grabWheel(T, at, set); return; }
   if (part === 'squeeze') { await squeeze(T, at); return; }
   if (part !== 'looks') await ways(T, set);
   if (part === 'ways') return;
@@ -228,6 +230,7 @@ async function look() {
     });
   }
   await squeeze(T, at);
+  await grabWheel(T, at, set);
   const W = global.__scrawlTest.winUI;
   if (W) {
     await step('tray menu', async () => { W.test.openPop(); const p = await until(() => W.test.pop()?.open && W.test.pop(), 'the menu'); await shot(p.win, 'tray', 700); W.test.closePop(); });
@@ -235,6 +238,82 @@ async function look() {
   }
   await step('away', async () => { T.showAway(true); const w = await until(() => T.awayWins()[0], 'Away'); await shot(w.win || w, 'away', 2500); T.hideAway(); await wait(900); });
   for (const [id, w] of T.overlays) if (w?.webContents) await step(`overlay ${id}`, async () => { await loaded(w); });
+}
+
+// Grab's wheel, on a folder of its own: only one kind at a time, and a double-click for a file's details.
+async function grabWheel(T, at, set) {
+  const js = (w, code) => w.webContents.executeJavaScript(code, true);
+  const dir = at('Grab these'), ipc = electron.ipcMain;
+  fs.mkdirSync(path.join(dir, 'Trip'), { recursive: true });
+  for (let i = 0; i < 10; i++) fs.writeFileSync(path.join(dir, `note ${i}.txt`), `Note ${i}\n`.repeat(20));
+  fs.copyFileSync(path.join(__dirname, '..', 'docs', 'icon.png'), path.join(dir, 'A picture with quite a long name, longer than one line of it.png'));
+  fs.copyFileSync(path.join(__dirname, 'clip.mp4'), path.join(dir, 'clip.mp4'));
+  fs.writeFileSync(path.join(dir, 'Trip', 'inside.zip'), 'x');
+  await js(set, `saveGrabTest = (p) => save({ grab: { ...S.grab, ...p } }), saveGrabTest({ mode: 'shortcut', folders: true, places: [...S.grab.places.map((p) => ({ ...p, on: false })), { path: ${JSON.stringify(dir)}, on: true }] }).then(() => 1)`);
+  const find = () => BrowserWindow.getAllWindows().find((w) => /grab.*wheel\.html/.test(w.webContents.getURL()));
+  const open = async () => {
+    ipc.emit('grab:try', { sender: set.webContents });
+    const w = await until(find, 'the wheel');
+    await until(() => js(w, "!!window.document && typeof files !== 'undefined' && !!files?.length"), 'its files');
+    await wait(500);
+    return w;
+  };
+  // Real presses, at the middle of file `name`'s slice.
+  const spotOf = (w, name) => js(w, `(() => { const i = files.findIndex((f) => f.name.includes(${JSON.stringify(name)})), b = ring.getBoundingClientRect(), a = (i - pos) * step; return { x: Math.round(b.left + R + mid * Math.sin(a)), y: Math.round(b.top + R - mid * Math.cos(a)) }; })()`);
+  const press = async (w, p, times = 1) => {
+    w.webContents.sendInputEvent({ type: 'mouseMove', ...p });
+    for (let n = 1; n <= times; n++) { for (const type of ['mouseDown', 'mouseUp']) w.webContents.sendInputEvent({ type, ...p, button: 'left', clickCount: n }); await wait(60); }
+    await wait(250);
+  };
+  const isOpen = (w) => js(w, "document.body.classList.contains('info')");
+  let w;
+  await step('grab: only one kind', async () => {
+    w = await open();
+    await shot(w, 'grab', 300);
+    const all = await js(w, 'files.length');
+    must(all === 14, `${all} files`);
+    const at2 = await js(w, "(() => { const b = document.querySelector('#kinds [data-kind=document]').getBoundingClientRect(); return { x: Math.round(b.x + 16), y: Math.round(b.y + 12) }; })()");
+    await press(w, at2);
+    const docs = await js(w, "files.every((f) => f.kind === 'document') && files.length");
+    must(docs === 10, `${docs} documents`);
+    await shot(w, 'grab-documents', 500);
+    const off = await js(w, "[...document.querySelectorAll('#kinds button:disabled')].map((b) => b.dataset.kind).join()");
+    must(off === 'sound', `off: ${off}`);
+    await press(w, await spotOf(w, 'note'));
+    await press(w, at2);
+    must((await js(w, 'files.length')) === 14 && (await js(w, 'picked.size')) === 1, 'the same key again should show all, and keep what’s picked');
+    return `${all}, ${docs}`;
+  });
+  await step('grab: a double-click shows details', async () => {
+    const got = [];
+    for (const [name, want] of [['picture', /PNG picture, .+, 256 × 256/], ['clip', /MP4 video, .+, 320 × 240, 0:02/], ['Trip', /Folder, 1 item$/], ['note 9', /TXT document, .+/]]) {
+      await js(w, `turn(files.findIndex((f) => f.name.includes('${name}')) - 2)`); await wait(700);
+      await press(w, await spotOf(w, name), 2);
+      must(await isOpen(w), `${name}: no details`);
+      await until(() => js(w, "!!document.querySelector('#more-info dd').title.includes('Grab these') && !!document.querySelector('#more-info .shot img')"), `${name}’s facts`);
+      const p = await js(w, "document.querySelector('#more-info p').textContent");
+      must(want.test(p), `${name}: ${p}`);
+      const fits = await js(w, "(() => { const b = card.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth && [...document.querySelectorAll('#more-info .acts button')].every((x) => x.scrollWidth <= x.clientWidth && x.getBoundingClientRect().right < b.right - 6); })()");
+      must(fits, `${name}: it doesn’t fit`);
+      await shot(w, `grab-details-${name.replace(/\W/g, '')}`, 450);
+      must((await js(w, 'picked.size')) === 1, 'it changed what’s picked');
+      if (name === 'Trip') { key(K.Escape, true); key(K.Escape, false); await wait(250); must(!w.isDestroyed() && !(await isOpen(w)), 'Esc should only close the details'); }
+      else { await press(w, { x: 8, y: 200 }); must(!(await isOpen(w)), 'a click left them open'); must((await js(w, 'picked.size')) === 1, 'that click did something else too'); }
+      got.push(p);
+    }
+    return got.join(' | ');
+  });
+  await step('grab: Esc closes the wheel, and a kind can be left off it', async () => {
+    key(K.Escape, true); key(K.Escape, false);
+    await until(() => !find(), 'the wheel to go');
+    await js(set, "saveGrabTest({ hide: ['document'] }).then(() => 1)");
+    w = await open();
+    must((await js(w, 'files.length')) === 4 && !(await js(w, "!!document.querySelector('#kinds [data-kind=document]')")), 'documents still there');
+    key(K.Escape, true); key(K.Escape, false);
+    await until(() => !find(), 'the wheel to go');
+    await js(set, "showPage('grab', false)"); await shot(set, 'grab-page', 900);
+    await js(set, "saveGrabTest({ hide: [] }).then(() => 1)");
+  });
 }
 
 // A video being compressed: the size follows the slider, the types, a size you type, before and after on the picture,

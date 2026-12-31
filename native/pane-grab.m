@@ -6,6 +6,7 @@
 //   pane-grab carry '<json>'    Puts files on the pointer: a real macOS drag, with no button held. [path, …] in.
 //                               Prints {"on":true} once they're there, and {"end":"dropped"|"cancelled"} when it's
 //                               over. Writing "cancel" to stdin (or closing it) puts them back.
+//   pane-grab about <path>      Prints how big a picture is or how many pages a PDF has: {"w","h"} or {"pages"}.
 //   pane-grab trusted           Prints {"trusted":bool}: whether carry is allowed to work.
 //
 // How carry works. macOS ends a drag when the mouse button comes up, so Grab holds the button for you: it
@@ -89,6 +90,21 @@ static void list(NSDictionary *o) {
   }];
   if (all.count > max) all = [all subarrayWithRange:NSMakeRange(0, max)];
   emit(@{ @"files": all, @"unreadable": unreadable });
+}
+
+// ---------- about ----------
+static void about(NSString *path) {
+  NSURL *u = [NSURL fileURLWithPath:path];
+  if ([path.pathExtension.lowercaseString isEqual:@"pdf"]) {
+    CGPDFDocumentRef d = CGPDFDocumentCreateWithURL((__bridge CFURLRef)u);
+    emit(d ? @{ @"pages": @(CGPDFDocumentGetNumberOfPages(d)) } : @{});
+    return;
+  }
+  CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)u, NULL);
+  NSDictionary *p = src ? CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src, 0, NULL)) : nil;
+  NSNumber *w = p[(id)kCGImagePropertyPixelWidth], *h = p[(id)kCGImagePropertyPixelHeight];
+  BOOL side = [p[(id)kCGImagePropertyOrientation] intValue] > 4; // a phone's photo, stored lying down
+  emit(w && h ? @{ @"w": side ? h : w, @"h": side ? w : h } : @{});
 }
 
 // ---------- carry ----------
@@ -321,8 +337,9 @@ int main(int argc, const char **argv) {
     id o = parse(argc > 2 ? argv[2] : NULL);
     if ([cmd isEqual:@"list"] && [o isKindOfClass:NSDictionary.class]) list(o);
     else if ([cmd isEqual:@"carry"] && [o isKindOfClass:NSArray.class]) carry(o);
+    else if ([cmd isEqual:@"about"] && argc > 2) about(@(argv[2]));
     else if ([cmd isEqual:@"trusted"]) emit(@{ @"trusted": @(AXIsProcessTrusted()) });
-    else { fprintf(stderr, "usage: pane-grab list '<json>' | carry '[path, …]' | trusted\n"); return 2; }
+    else { fprintf(stderr, "usage: pane-grab list '<json>' | carry '[path, …]' | about <path> | trusted\n"); return 2; }
   }
   return 0;
 }

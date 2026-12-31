@@ -185,7 +185,7 @@ async function filesChecks() {
       try { await Movie.ask(exe, ['media', JSON.stringify({ input: clip, output: out, format: 'mp4', start: 0, end: 2, codec, videoBits: 60000, maxSide: 200, mute: true })]); }
       catch (e) { if (codec === 'h264') throw e; return `not on this computer: ${e.message}`; }
       const p = run('pane-files', 'probe', out), c = frame(out, 0.5, `z-${codec}.png`), mark = { h264: 'avc1', hevc: 'hvc1', av1: 'av01' }[codec];
-      must(p.w <= 200 && p.w > 150 && !p.aRate && c.c === 'rgb.', JSON.stringify([p, c]));
+      must(p.w === 150 && p.h === 112 && !p.aRate && c.c === 'rgb.', JSON.stringify([p, c]));
       must(box(out).includes(mark), `not ${mark}`);
       return JSON.stringify([p, c, fs.statSync(out).size]);
     });
@@ -220,6 +220,7 @@ async function restChecks() {
   await check('pointer watch', async () => { const w = open('pane-pointer', 'watch'); const first = await w.next((j) => typeof j === 'string'); const h = w.next((j) => /^333 222/.test(j), 20000).catch(() => null); w.say('hide'); ps("Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 333,222"); const moved = await h; await w.close(); must(/333 222/.test(moved || ''), `first ${first}, then ${moved}`); return `${first} | ${moved}`; });
 
   await check('grab list', async () => { fs.mkdirSync(at('in')); fs.writeFileSync(at('in\\new.txt'), 'x'); const r = run('pane-grab', 'list', JSON.stringify({ dirs: [dir, at('gone')], depth: 2, order: 'recent', max: 5 })); must(r.files.some((f) => f.name === 'new.txt') && r.unreadable.length === 1, JSON.stringify(r).slice(0, 600)); });
+  await check('grab about', async () => { const r = run('pane-grab', 'about', path.join(__dirname, '..', 'docs', 'icon.png')), n = run('pane-grab', 'about', at('in\\new.txt')); must(r.w === 256 && r.h === 256 && !n.w, JSON.stringify([r, n])); return JSON.stringify(r); });
   await check('grab carry, put back', async () => { const g = open('pane-grab', 'carry', JSON.stringify([at('in\\new.txt')])); await g.next((j) => j.on || j.error || j.end, 6000).then((j) => must(j.on, JSON.stringify(j))); const e = g.next((j) => j.end || j.error); g.say('cancel'); const r = await e; must(r.end === 'cancelled', JSON.stringify(r)); });
 
   await check('pulse', async () => {

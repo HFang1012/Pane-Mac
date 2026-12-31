@@ -28,6 +28,15 @@ toolPage('grab', () => {
     if (S.grab.order !== b.dataset.v) saveGrab({ order: b.dataset.v });
   });
   page.querySelectorAll('[data-flag]').forEach((b) => b.addEventListener('click', () => { b.blur(); saveGrab({ [b.dataset.flag]: !S.grab[b.dataset.flag] }); }));
+  // Kinds: any of them, but never none.
+  page.querySelector('.gkinds').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    b.blur();
+    const k = b.dataset.kind, hide = S.grab.hide || [];
+    if (!hide.includes(k) && hide.length === 4) { b.animate([{ translate: '0' }, { translate: '-4px' }, { translate: '3px' }, { translate: '0' }], { duration: 260 }); return; }
+    saveGrab({ hide: hide.includes(k) ? hide.filter((x) => x !== k) : [...hide, k] });
+  });
   $g('grabAdd').addEventListener('click', async (e) => {
     e.currentTarget.blur();
     const got = await scrawl.invoke('grab:folder');
@@ -71,7 +80,7 @@ toolPage('grab', () => {
   let peekKey = '', peeking = 0;
   async function peek(again = false) {
     if (page.hidden || !S?.grab) return;
-    const key = JSON.stringify([S.grab.places, S.grab.inside, S.grab.folders, S.grab.order]);
+    const key = JSON.stringify([S.grab.places, S.grab.inside, S.grab.folders, S.grab.order, S.grab.hide]);
     if (key === peekKey && !again) return;
     peekKey = key;
     const mine = ++peeking;
@@ -125,6 +134,7 @@ toolPage('grab', () => {
     page.querySelectorAll('.gorder button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === g.order));
     $g('grabOrderSay').textContent = ORDER_SAY[g.order];
     page.querySelectorAll('[data-flag]').forEach((b) => b.setAttribute('aria-checked', !!g[b.dataset.flag]));
+    page.querySelectorAll('.gkinds button').forEach((b) => b.setAttribute('aria-pressed', !(g.hide || []).includes(b.dataset.kind)));
     renderPlaces();
     updateStatusLine();
     peek();

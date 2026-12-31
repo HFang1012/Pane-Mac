@@ -24,3 +24,9 @@
 .gplace .switch[aria-checked="true"] { background: var(--accent); }
 .gplace .gx { width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-2); -webkit-app-region: no-drag; }
 .gplace .gx:hover { background: var(--card); color: var(--ink); }
+/* The kinds of file that can be on the wheel: each on or off. */
+.gkinds { display: flex; gap: 5px; margin-top: 7px; }
+.gkinds button { flex: 1 1 auto; height: 34px; padding: 0 6px; border-radius: 12px; background: var(--well); color: var(--ink-2); font-size: 12px; font-weight: 700; transition: background 160ms ease, color 160ms ease, transform 200ms var(--bouncy), box-shadow 200ms var(--bouncy); }
+.gkinds button:hover { background: var(--accent-soft); }
+.gkinds button[aria-pressed="true"] { background: var(--accent); color: var(--ink); box-shadow: inset 0 -3px 0 var(--accent-lip); }
+.gkinds button:active { transform: scale(0.95); }

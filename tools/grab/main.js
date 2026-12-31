@@ -18,7 +18,17 @@ const ORDERS = ['recent', 'edited', 'added', 'name', 'size'];
 const COUNTS = [6, 8, 10];
 const SIZES = [106, 126, 146]; // small, medium, large: the ring's outer radius, px. Bigger than Scrawl's and Spin's: there are pictures to make out
 const DEPTH = 4; // how far "look inside folders" goes
-const MOST = 240; // files on the wheel, at most
+const MOST = 240; // files of one kind on the wheel, at most
+// What a file is, by its ending. Anything else, and folders, is 'other'.
+const KINDS = ['picture', 'video', 'sound', 'document', 'other'];
+const ENDS = {
+  picture: 'png jpg jpeg jpe gif webp heic heif avif tif tiff bmp svg ico icns psd ai raw dng cr2 cr3 nef arw jxl',
+  video: 'mp4 mov m4v avi mkv webm mpg mpeg wmv flv 3gp mts m2ts',
+  sound: 'mp3 wav m4a aac flac aif aiff caf ogg opus wma mid midi',
+  document: 'pdf doc docx rtf rtfd odt txt md pages xls xlsx csv tsv numbers ods ppt pptx key odp epub html htm',
+};
+const KIND_OF = new Map(Object.entries(ENDS).flatMap(([k, l]) => l.split(' ').map((e) => [e, k])));
+const kindOf = (f) => (!f.folder && KIND_OF.get(path.extname(f.name).slice(1).toLowerCase())) || 'other';
 
 const home = (name) => { try { return app.getPath(name); } catch { return path.join(os.homedir(), name[0].toUpperCase() + name.slice(1)); } };
 const START = ['downloads', 'desktop', 'documents'].map(home);
@@ -29,6 +39,7 @@ const defaults = {
   places: START.map((p) => ({ path: p, on: true })), // where it looks
   inside: true, // folders inside those, too
   folders: false, // folders themselves can be grabbed
+  hide: [], // KINDS that stay off the wheel
   order: 'recent', // ORDERS: newest first by edited or downloaded, only edited, only downloaded; A to Z; biggest first
   count: 8, // files on the wheel at once
   size: 126,
@@ -49,6 +60,8 @@ function clean(x) {
   out.places = [...START.map((p) => given.find((g) => g.path === p) || { path: p, on: true }), ...given.filter((g) => !START.includes(g.path))].slice(0, 12);
   out.inside = out.inside !== false;
   out.folders = !!out.folders;
+  out.hide = KINDS.filter((k) => Array.isArray(out.hide) && out.hide.includes(k));
+  if (out.hide.length === KINDS.length) out.hide = [];
   out.enabled = out.enabled !== false;
   return out;
 }
@@ -56,27 +69,30 @@ function clean(x) {
 function start(pane) {
   let gone = false; // taken out of Pane
   const S = () => pane.settings();
-  let wheel = null; // { win, held, closing }
+  let wheel = null; // { win, held, closing, detail: a file's details are open }
   let carrying = null; // the helper, while files are on the pointer
   let files = []; // what the last look found, so the wheel opens full
   let filesFor = ''; // the settings that look was made with
 
   // ---------- finding files ----------
-  const lookKey = () => JSON.stringify([S().places, S().inside, S().folders, S().order]);
+  const lookKey = () => JSON.stringify([S().places, S().inside, S().folders, S().order, S().hide]);
   let looking = null;
   function look() {
     const key = lookKey();
     if (looking?.key === key) return looking.done;
     const s = S();
-    const ask = { dirs: s.places.filter((p) => p.on).map((p) => p.path), depth: s.inside ? DEPTH : 1, folders: s.folders, order: s.order, max: MOST };
+    const ask = { dirs: s.places.filter((p) => p.on).map((p) => p.path), depth: s.inside ? DEPTH : 1, folders: s.folders, order: s.order, max: MOST * 20 };
     const done = new Promise((resolve) => {
       execFile(pane.helperPath('pane-grab'), ['list', JSON.stringify(ask)], { maxBuffer: 16 * 1024 * 1024, timeout: 12000, windowsHide: true }, (err, out) => {
         if (looking?.key === key) looking = null;
         let got = null;
         try { got = JSON.parse(out); } catch {}
         if (!got?.files) { console.warn('Grab couldn’t list files:', err?.message || 'no answer'); resolve(files); return; }
-        if (key === lookKey()) { files = got.files; filesFor = key; }
-        resolve(got.files);
+        // Counted by kind, so a hundred new documents don't push out the pictures you filter to.
+        const count = {};
+        const kept = got.files.filter((f) => { f.kind = kindOf(f); return !s.hide.includes(f.kind) && (count[f.kind] = (count[f.kind] || 0) + 1) <= MOST; });
+        if (key === lookKey()) { files = kept; filesFor = key; }
+        resolve(kept);
       });
     });
     looking = { key, done };
@@ -86,7 +102,7 @@ function start(pane) {
   const places = () => new Map(S().places.map((p) => [p.path, path.basename(p.path) || p.path]));
   const view = (list) => {
     const known = places();
-    return list.map((f) => ({ path: f.path, name: f.name, where: known.get(f.dir) || path.basename(f.dir) || f.dir, downloads: f.dir === START[0] || f.dir.startsWith(START[0] + path.sep), size: f.size, edited: f.edited, added: f.added, folder: !!f.folder }));
+    return list.map((f) => ({ path: f.path, name: f.name, where: known.get(f.dir) || path.basename(f.dir) || f.dir, downloads: f.dir === START[0] || f.dir.startsWith(START[0] + path.sep), size: f.size, edited: f.edited, added: f.added, folder: !!f.folder, kind: f.kind }));
   };
 
   // ---------- pictures ----------
@@ -106,10 +122,22 @@ function start(pane) {
     return made;
   }
 
+  // More about one file, for its details: a bigger picture, and how big, long or full it is.
+  const ask = (helper, ...args) => new Promise((resolve) => execFile(pane.helperPath(helper), args, { timeout: 5000, windowsHide: true }, (_err, out) => { try { resolve(JSON.parse(String(out).trim().split('\n').pop())); } catch { resolve({}); } }));
+  async function details(f) {
+    const facts = f.folder ? fs.promises.readdir(f.path).then((l) => ({ items: l.filter((n) => !n.startsWith('.')).length }), () => ({}))
+      : f.kind === 'video' || f.kind === 'sound' ? ask('pane-files', 'probe', f.path)
+        : f.kind === 'picture' || /\.pdf$/i.test(f.name) ? ask('pane-grab', 'about', f.path) : {};
+    const big = nativeImage.createThumbnailFromPath(f.path, { width: 480, height: 480 }).then((i) => (i.isEmpty() ? null : i.toDataURL()), () => null);
+    const { w, h, duration, pages, items } = await facts;
+    const dir = path.dirname(f.path), house = os.homedir();
+    return { picture: (await big) || (await thumb(f.path, f.edited)), w, h, duration, pages, items, dir: !Platform.isWin && (dir === house || dir.startsWith(house + path.sep)) ? `~${dir.slice(house.length)}` : dir };
+  }
+
   // ---------- the wheel ----------
   const { trusted } = pane;
   function box(size) {
-    return { width: Math.max(size * 2 + 24, 290), height: 58 + size * 2 + 68, hub: 58 + size }; // the label, the ring, the key
+    return { width: Math.max(size * 2 + 24, 290), height: 58 + size * 2 + 108, hub: 58 + size }; // the label, the ring, the key, the kinds
   }
   function open(held = false) {
     if (gone || !S().enabled || wheel) return;
@@ -121,7 +149,7 @@ function start(pane) {
     const keep = (v, lo, hi) => Math.round(Math.max(lo, Math.min(v, Math.max(lo, hi))));
     const at = { x: keep(p.x - b.width / 2, area.x, area.x + area.width - b.width), y: keep(p.y - b.hub, area.y, area.y + area.height - b.height) };
     const win = pane.panel({ ...at, width: b.width, height: b.height, focusable: false, movable: false, enableLargerThanScreen: true });
-    const w = { win, held, closing: false };
+    const w = { win, held, closing: false, detail: false };
     wheel = w;
     // Only the wheel takes clicks; the clear corners of its window let them through (the page says which is which).
     win.setIgnoreMouseEvents(true, { forward: true });
@@ -145,6 +173,7 @@ function start(pane) {
     if (wheel) close();
     else open();
   }
+  const known = (e, p) => (mine(e) && files.find((f) => f.path === p)) || null;
   const mine = (e) => wheel && !wheel.win.isDestroyed() && e.sender === wheel.win.webContents;
 
   // ---------- carrying ----------
@@ -177,15 +206,24 @@ function start(pane) {
     if (!mine(e)) return null;
     const s = S();
     // What was found last time shows at once, while it looks again.
-    return { size: s.size, count: s.count, order: s.order, held: wheel.held, trusted: trusted(), files: filesFor === lookKey() ? view(files) : null, anywhere: s.places.some((p) => p.on) };
+    return { size: s.size, count: s.count, order: s.order, held: wheel.held, trusted: trusted(), kinds: KINDS.filter((k) => !s.hide.includes(k)), reveal: Platform.isWin ? 'Show in folder' : 'Show in Finder', files: filesFor === lookKey() ? view(files) : null, anywhere: s.places.some((p) => p.on) };
   });
   pane.ipc.handle('grab:thumb', (e, p, edited) => (mine(e) && files.some((f) => f.path === p) ? thumb(p, edited) : null));
+  pane.ipc.handle('grab:details', (e, p) => { const f = known(e, p); return f && details(f); });
+  pane.ipc.on('grab:detail', (e, on) => { if (mine(e)) wheel.detail = !!on; });
+  // From a file's details: open it, or show it in its folder.
+  pane.ipc.on('grab:go', (e, p, where) => {
+    const f = known(e, p);
+    if (!f) return;
+    close();
+    if (where === 'folder') shell.showItemInFolder(f.path); else shell.openPath(f.path).then((err) => { if (err) console.warn('Grab couldn’t open it:', err); });
+  });
   pane.ipc.on('grab:solid', (e, on) => { if (mine(e)) wheel.win.setIgnoreMouseEvents(!on, { forward: true }); });
   pane.ipc.on('grab:exit', (e) => { if (mine(e)) close(); });
   pane.ipc.on('grab:finish', (e, paths) => {
     if (!mine(e) || !Array.isArray(paths)) return;
-    const known = new Set(files.map((f) => f.path));
-    const want = paths.filter((p) => known.has(p));
+    const found = new Set(files.map((f) => f.path));
+    const want = paths.filter((p) => found.has(p));
     close();
     if (want.length) carry(want);
   });
@@ -216,7 +254,11 @@ function start(pane) {
     busy: () => !!wheel || !!carrying,
     // With files on the pointer, ⌥ and ⌘ (Ctrl and Shift) are the drag's (copy, move), and no wheel of Pane's.
     ownsKeys: () => !!carrying,
-    escape: () => { if (!wheel) return false; close(); return true; },
+    escape: () => {
+      if (!wheel) return false;
+      if (wheel.detail && !wheel.win.isDestroyed()) { wheel.detail = false; wheel.win.webContents.send('grab:undetail'); } else close();
+      return true;
+    },
     changed: () => { if (!S().enabled) { close(); putBack(); } },
     menu: () => [carrying ? { label: 'Put Files Back', click: putBack } : { label: 'Grab Files…', enabled: S().enabled, click: () => open() }],
     stop: async () => { gone = true; close(); putBack(); thumbs.clear(); files = []; },

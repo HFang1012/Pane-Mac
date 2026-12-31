@@ -57,6 +57,7 @@
         <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></span><span><b>Esc or a right-click</b> puts the files back where they were.</span></li>
         <li><span class="ic"><svg class="mac" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h5l6 9h5"/><path d="M14 8h6"/></svg><svg class="win" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="11" height="11" rx="3"/><path d="M9 19.5h7.5a3 3 0 0 0 3-3V9"/></svg></span><span class="mac">It’s a real drag: into another folder on your Mac files <b>move</b>. Hold <b>⌥</b> as you click to copy.</span><span class="win">It’s a real drag: into another folder on the same drive files <b>move</b>. Hold <b>Ctrl</b> as you click to copy.</span></li>
         <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/></svg></span><span><b>Scroll</b> over the wheel to turn it, or use the arrows under it.</span></li>
+        <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.5v4M12 8h.01"/></svg></span><span><b>Double-click</b> a file for its details. Any click puts them away.</span></li>
       </ul>
     </div>
   </section>
@@ -80,6 +81,10 @@
       <div class="row stack rise" style="--d:260ms">
         <div><h3>Order</h3><p id="grabOrderSay">Newest first, edited or downloaded.</p></div>
         <div class="picks gorder" data-key="order" role="radiogroup" aria-label="Order"><button role="radio" data-v="recent">Latest</button><button role="radio" data-v="edited">Edited</button><button role="radio" data-v="added">Downloaded</button><button role="radio" data-v="name">Name</button><button role="radio" data-v="size">Size</button></div>
+      </div>
+      <div class="row stack rise" style="--d:275ms">
+        <div><h3>Kinds</h3><p>What can be on the wheel. The keys under it show just one.</p></div>
+        <div class="gkinds" role="group" aria-label="Kinds"><button data-kind="picture">Pictures</button><button data-kind="video">Videos</button><button data-kind="sound">Sounds</button><button data-kind="document">Documents</button><button data-kind="other">Others</button></div>
       </div>
       <div class="row pair rise" style="--d:290ms">
         <div class="field-mini"><h3>Files</h3><div class="stepper" data-key="grab.count" data-values="6,8,10"></div></div>

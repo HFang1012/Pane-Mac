@@ -3,6 +3,7 @@
 //   list '<json>'    Your recent files. "Added" is when Windows created the file where it is, which for a download or
 //                    a copy is when it landed.
 //   carry '<json>'   Puts files on the pointer: a real Windows drag, with no button held.
+//   about <path>     How big a picture is: {"w","h"}, or {} when Windows can't read it.
 //   trusted          Always yes: Windows has no permission for this.
 //
 // How carry works. Windows ends a drag when the button comes up, so Grab holds the button for you: it presses on a
@@ -27,8 +28,21 @@ namespace PaneApp {
       string cmd = a.Length > 0 ? a[0] : "";
       if (cmd == "list" && a.Length > 1) { Find(Json.Parse(a[1])); return 0; }
       if (cmd == "carry" && a.Length > 1) return Carry.Run(Json.List(a[1]).Select(delegate(object o) { return (string)o; }).ToList());
+      if (cmd == "about" && a.Length > 1) { About(a[1]); return 0; }
       if (cmd == "trusted") { IO.Line(new Obj("trusted", true)); return 0; }
       return 2;
+    }
+
+    // ---------- about ----------
+    static void About(string path) {
+      try {
+        using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var i = Image.FromStream(s, false, false)) {
+          bool side = false; // a phone's photo, stored lying down
+          try { side = BitConverter.ToUInt16(i.GetPropertyItem(0x112).Value, 0) > 4; } catch { }
+          IO.Line(new Obj("w", side ? i.Height : i.Width, "h", side ? i.Width : i.Height));
+        }
+      } catch { IO.Line(new Obj()); }
     }
 
     // ---------- list ----------

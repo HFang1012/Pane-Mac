@@ -11,6 +11,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let O = null; // how main.js set it up: size, count, order, held, trusted…
 let files = null; // null until the first look comes back
+let every = null, kind = null; // all of them, and the one kind shown (null: all). `files` is what's left
+let info = null; // the file whose details are open
 let R = 0, r = 0, step = 0, depth = 0, mid = 0; // mid: how far out the pictures sit
 let pos = 0, goal = 0; // where the ring is, and where it's turning to
 let hot = null; // the file under the pointer (its path), 'hub', or null
@@ -130,7 +132,10 @@ function label() {
   const f = files?.find((x) => x.path === hot);
   let name = null, sub = '';
   if (!O.trusted) { name = ['Grab needs Accessibility', '']; sub = 'To carry files on your pointer'; }
-  else if (f) { name = split(f); sub = `${f.where}, ${O.order === 'size' && !f.folder ? big(f.size) : when(f)}`; }
+  else if (overKind != null) {
+    const n = (every || []).filter((x) => !overKind || x.kind === overKind).length;
+    name = [KINDS[overKind][0], '']; sub = n ? `${n} file${n === 1 ? '' : 's'}` : 'None here';
+  } else if (f) { name = split(f); sub = `${f.where}, ${O.order === 'size' && !f.folder ? big(f.size) : when(f)}`; }
   else if (files && !files.length) { name = ['No files here', '']; sub = O.anywhere ? 'Add a folder on Grab’s page in Pane' : 'Its folders are off on Grab’s page in Pane'; }
   $('label').classList.toggle('show', !!name);
   if (!name) return; // the old words stay while it fades
@@ -169,6 +174,7 @@ function move(now) {
 let settle = 0;
 addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (info) { if (Math.abs(e.deltaY) + Math.abs(e.deltaX) > 12) away(); return; }
   const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
   turn(goal + d / 70);
   clearTimeout(settle);
@@ -190,27 +196,30 @@ for (const [id, dir] of [['less', -1], ['more', 1]]) {
 
 // ---------- the pointer ----------
 const mouse = { x: -1, y: -1 };
+let overKind = null;
 let solid = null;
 function under() {
   if (mouse.x < 0) return;
+  if (info) { if (solid !== true) { solid = true; scrawl.send('grab:solid', true); } return; } // any click puts the details away
   const e = document.elementFromPoint(mouse.x, mouse.y);
   const i = e?.dataset?.i;
   const now = i != null ? files[i]?.path : e?.closest?.('#hub') ? 'hub' : null;
-  if (now !== hot) { hot = now; markAll(); label(); }
+  const only = e?.closest?.('#kinds button')?.dataset.kind ?? null;
+  if (now !== hot || only !== overKind) { hot = now; overKind = only; markAll(); label(); }
   // The disc and the key are the wheel's; around them, clicks go to whatever is underneath.
   const c = ring.getBoundingClientRect();
-  const on = Math.hypot(mouse.x - (c.left + R), mouse.y - (c.top + R)) <= R + depth || !!e?.closest?.('#key');
+  const on = Math.hypot(mouse.x - (c.left + R), mouse.y - (c.top + R)) <= R + depth || !!e?.closest?.('#key, #kinds');
   if (on !== solid) { solid = on; scrawl.send('grab:solid', on); }
 }
 addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; under(); });
-document.documentElement.addEventListener('mouseleave', () => { mouse.x = mouse.y = -1; if (hot) { hot = null; markAll(); label(); } });
+document.documentElement.addEventListener('mouseleave', () => { mouse.x = mouse.y = -1; if (hot || overKind != null) { hot = overKind = null; markAll(); label(); } });
 
 // A slice presses in as the button goes down, and stays in once it's picked.
 let downOn = null;
 const press = (i, on) => { const s = slots.get(Number(i)); for (const e of [s?.face, s?.chip]) e?.classList.toggle('down', on); };
 addEventListener('pointerdown', (e) => {
   const i = e.target.dataset?.i;
-  if (e.button !== 0 || i == null) return;
+  if (e.button !== 0 || i == null || info) return;
   downOn = i;
   press(i, true);
 });
@@ -226,6 +235,114 @@ addEventListener('pointerup', (e) => {
   markAll();
   doneKey();
 });
+
+// ---------- the kinds ----------
+const line = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const KINDS = {
+  '': ['Everything', line('<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>'), 'file'],
+  picture: ['Pictures', line('<rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="m4.5 16.5 4.5-4 3.5 3 3-2.5 4.5 4"/>'), 'picture'],
+  video: ['Videos', line('<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><path d="m10.3 9.4 4.4 2.6-4.4 2.6z" fill="currentColor"/>'), 'video'],
+  sound: ['Sounds', line('<path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>'), 'sound'],
+  document: ['Documents', line('<path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M9.5 12.5h5.5M9.5 16h5.5"/>'), 'document'],
+  other: ['Everything else', line('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/>'), 'file'],
+};
+function kindKeys() {
+  const box = $('kinds'), list = ['', ...O.kinds];
+  box.hidden = O.kinds.length < 2;
+  if (!box.children.length) {
+    box.append(document.createElement('i'));
+    for (const k of list) {
+      const b = document.createElement('button');
+      b.dataset.kind = k; b.innerHTML = KINDS[k][1]; b.setAttribute('aria-label', KINDS[k][0]);
+      b.addEventListener('click', () => only(k || null));
+      box.append(b);
+    }
+  }
+  for (const b of box.querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', b.dataset.kind === (kind || ''));
+    b.disabled = !!b.dataset.kind && !every?.some((f) => f.kind === b.dataset.kind);
+  }
+  box.firstChild.style.transform = `translateX(${list.indexOf(kind || '') * 33}px)`;
+}
+// Shows one kind, or all of them. What you've picked stays picked, shown or not.
+function only(k) {
+  if (!every || over) return;
+  kind = k === kind ? null : k; // again: back to all
+  files = kind ? every.filter((f) => f.kind === kind) : every;
+  for (const s of [...slots.values()]) dropSlot(s);
+  cancelAnimationFrame(frame); frame = 0;
+  pos = goal = 0;
+  ring.classList.add('enter');
+  draw(); kindKeys(); label();
+}
+
+// ---------- a file's details ----------
+// Double-click one. The two clicks pick it and let it go again, so what's picked stays as it was.
+const card = $('more-info');
+const time = (s) => { const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const date = (t) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit' });
+// The end of a long path is what tells you where it is.
+function near(p) {
+  const cut = p.includes('\\') ? '\\' : '/', parts = p.split(cut);
+  let out = parts.pop();
+  while (parts.length && out.length + parts.at(-1).length < 26) out = parts.pop() + cut + out;
+  return parts.length ? `…${cut}${out}` : out;
+}
+function words(f, d) {
+  const end = split(f)[1].slice(1).toUpperCase(), what = f.folder ? 'Folder' : `${end ? `${end} ` : ''}${KINDS[f.kind][2]}`;
+  const facts = [what[0].toUpperCase() + what.slice(1), f.folder ? null : big(f.size)];
+  if (d?.items != null) facts.push(`${d.items} item${d.items === 1 ? '' : 's'}`);
+  if (d?.w && d.h) facts.push(`${Math.round(d.w)} × ${Math.round(d.h)}`);
+  if (d?.duration > 0) facts.push(time(d.duration));
+  if (d?.pages) facts.push(`${d.pages} page${d.pages === 1 ? '' : 's'}`);
+  card.querySelector('p').textContent = facts.filter(Boolean).join(', ');
+  const rows = [['Where', d?.dir || f.where], [f.downloads ? 'Downloaded' : 'Added', date(f.added)], ['Edited', date(f.edited)]];
+  card.querySelector('dl').replaceChildren(...rows.flatMap(([a, b]) => { const t = document.createElement('dt'), v = document.createElement('dd'); t.textContent = a; v.title = b; v.textContent = a === 'Where' ? near(b) : b; return [t, v]; }));
+}
+async function picture(url, f) {
+  if (!url) return;
+  const img = new Image();
+  img.alt = ''; img.src = url;
+  await img.decode().catch(() => {});
+  if (info === f) card.querySelector('.shot').replaceChildren(img);
+}
+function look(f, x, y) {
+  if (info || over) return;
+  info = f;
+  hot = null; markAll();
+  card.querySelector('h2').textContent = f.name;
+  card.querySelector('.shot').replaceChildren();
+  card.querySelector('[data-act="folder"]').textContent = O.reveal;
+  words(f, null);
+  // It grows out of the slice you clicked.
+  card.style.transformOrigin = `${x - (innerWidth - card.offsetWidth) / 2}px ${y - (innerHeight - card.offsetHeight) / 2}px`;
+  document.body.classList.add('info');
+  scrawl.send('grab:detail', true);
+  under();
+  // The small picture is already here; the rest follows in a blink.
+  let full = false;
+  scrawl.invoke('grab:thumb', f.path, f.edited).then((url) => { if (!full) picture(url, f); });
+  scrawl.invoke('grab:details', f.path).then((d) => { if (!d || info !== f) return; full = true; words(f, d); picture(d.picture, f); });
+}
+function away() {
+  if (!info) return;
+  info = null;
+  document.body.classList.remove('info');
+  scrawl.send('grab:detail', false);
+  under();
+}
+addEventListener('dblclick', (e) => { const f = files?.[e.target.dataset?.i]; if (f && e.button === 0) look(f, e.clientX, e.clientY); });
+addEventListener('pointerdown', (e) => { if (info && !e.target.closest('.acts button')) { e.preventDefault(); e.stopImmediatePropagation(); away(); swallow = true; } }, true);
+let swallow = false; // the click that put them away does nothing else
+addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopImmediatePropagation(); } }, true);
+card.querySelector('.acts').addEventListener('click', (e) => {
+  const act = e.target.closest('button')?.dataset.act, f = info;
+  if (!act || !f || over) return;
+  if (act !== 'grab') { over = true; scrawl.send('grab:go', f.path, act); return; }
+  if (!O.trusted) { scrawl.send('perm:open'); scrawl.send('grab:exit'); return; }
+  finish([...new Set([...picked.keys(), f.path])]);
+});
+scrawl.on('grab:undetail', away);
 
 // ---------- finishing ----------
 let over = false;
@@ -244,16 +361,20 @@ done.addEventListener('click', () => {
 scrawl.on('grab:release', () => {
   if (over) return;
   const f = files?.find((x) => x.path === hot);
+  if (info) hot = null; // reading its details isn't pointing at it
   if (hot === 'hub' || !O?.trusted) { over = true; scrawl.send('grab:exit'); } else finish(picked.size ? [...picked.keys()] : f ? [f.path] : []);
 });
 scrawl.on('grab:leave', () => { over = true; document.body.classList.add('leave'); });
 
 // ---------- files ----------
 function show(list) {
-  const same = files && list.length === files.length && list.every((f, i) => f.path === files[i].path && f.edited === files[i].edited);
+  const same = every && list.length === every.length && list.every((f, i) => f.path === every[i].path && f.edited === every[i].edited);
   if (same) return;
   const first = !files;
-  files = list;
+  every = list;
+  if (kind && !list.some((f) => f.kind === kind)) kind = null;
+  files = kind ? list.filter((f) => f.kind === kind) : list;
+  kindKeys();
   // Anything picked that's gone meanwhile is let go of.
   for (const p of picked.keys()) if (!list.some((f) => f.path === p)) picked.delete(p);
   for (const s of [...slots.values()]) dropSlot(s);
@@ -267,5 +388,6 @@ scrawl.invoke('grab:init').then((o) => {
   if (!o) return;
   O = o;
   layOut();
+  kindKeys();
   if (waiting || o.files) show(waiting || o.files); else { draw(); label(); doneKey(); }
 });

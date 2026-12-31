@@ -239,7 +239,8 @@ const BatchKind = {
       const ext = known ? t : it.def;
       return { ext, end: ENDING.test(f.end) ? f.end : it.end, turns: ext !== it.own, chosen: known };
     }
-    return { ext: f.v, end: f.v === it.own ? it.end : f.v, turns: f.v !== it.own, chosen: true };
+    const odd = f.v === 'jpg' && !/^jpe?g$/i.test(it.end); // a .jfif is a JPEG already, so asking for JPEG is asking for the usual ending
+    return { ext: f.v, end: f.v === it.own && !odd ? it.end : f.v, turns: f.v !== it.own, chosen: true, odd };
   },
   // Does saving change what's inside it? A type Pane can't write only turns into another if something else does.
   inside(it) {
@@ -265,7 +266,7 @@ const BatchKind = {
     if (n.find) s = s.split(n.find).join(n.to);
     return `${n.before}${s}${n.after}`.trim() || it.stem;
   },
-  endOf(it) { return it.kind === 'other' ? it.end : this.inside(it) || this.format[it.kind]?.v === OTHER ? this.target(it).end : it.end; },
+  endOf(it) { return it.kind === 'other' ? it.end : this.inside(it) || this.format[it.kind]?.v === OTHER || this.target(it).odd ? this.target(it).end : it.end; },
   nameOf(it, i) { const e = this.endOf(it); return `${this.stemOf(it, i)}${e ? `.${e}` : ''}`; },
   changes(it, i) { return !it.missing && (this.inside(it) || this.nameOf(it, i) !== it.name); },
   // Words with every step done to them, in order.

@@ -1787,6 +1787,7 @@ function setJotEnabled(on) {
 // them, ⌘A for all; files already selected in Finder come along. Return, or a click on one of them, opens them together.
 // The file under the pointer comes from native/pane-files, which reads Finder through Accessibility.
 const TweakFiles = require('./tweak-files.js');
+const TweakZip = require('./tweak-zip.js');
 const Movie = require('./movie.js');
 let target = null; // { wins: Map(displayId -> BrowserWindow), helper, hit, asks, poll, picks, press }
 const editors = new Set(); // Tweak's editor windows
@@ -2366,6 +2367,15 @@ ipcMain.handle('tweak:measure', async (e, job) => {
   try {
     await Movie.measure(helperPath(), { ...base, input: w.filePath }, steps, { fps, quick, signal, tell: (m) => { if (!signal.aborted && !w.isDestroyed()) w.webContents.send('tweak:measured', { key, ...m }); } });
   } catch (err) { if (!signal.aborted) console.warn('Measuring failed:', err.message); }
+});
+// Whether the ZIP in this window is a zip bomb. It's unpacked in memory, counted and thrown away; closing the window stops it.
+ipcMain.handle('tweak:zipCheck', async (e) => {
+  const w = editorFor(e);
+  if (!w) return null;
+  const signal = startTrying(w, 'zip'), file = w.filePath;
+  let told = 0;
+  const onProgress = (v) => { if (Date.now() - told < 60 || w.isDestroyed()) return; told = Date.now(); w.webContents.send('tweak:zipChecking', v); };
+  try { return await TweakZip.check(file, { signal, onProgress, free: await TweakZip.freeBy(file) }); } catch (err) { return signal.aborted ? null : { error: err.message }; }
 });
 ipcMain.handle('tweak:sample', async (e, job) => {
   const w = editorFor(e);

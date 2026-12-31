@@ -471,6 +471,23 @@
   .kbar i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--well); overflow: hidden; }
   .kbar b { display: block; height: 100%; border-radius: 3px; background: var(--act); transition: width 600ms var(--smooth); }
   .kbar.k-image b { background: #E4789A; } .kbar.k-video b { background: #5567E3; } .kbar.k-audio b { background: #B9A5F4; } .kbar.k-other b { background: var(--edge); }
+  /* a ZIP: colored squares for the kinds, and the verdict */
+  .zi { flex: none; width: 16px; height: 16px; border-radius: 5px; background: var(--edge); }
+  .zi:has(svg) { background: none; color: var(--act-ink); } .zi svg { width: 16px; height: 16px; display: block; }
+  .zi.k-image { background: #E4789A; } .zi.k-video { background: #5567E3; } .zi.k-audio { background: #B9A5F4; } .zi.k-text { background: var(--act-lip); }
+  .verdict { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--well); font-size: 13px; line-height: 1.25; transition: background 240ms ease, color 240ms ease; }
+  .verdict b { font-weight: 800; }
+  .verdict .vi { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--card); box-shadow: 0 2px 0 var(--card-lip); transition: background 240ms ease; }
+  .verdict .vi svg { width: 17px; height: 17px; }
+  .verdict.pop .vi { animation: vpop 420ms var(--bouncy); }
+  @keyframes vpop { from { transform: scale(0.6) rotate(-10deg); } }
+  [data-level="ok"] .verdict { background: var(--act-soft); } [data-level="ok"] .vi { background: var(--act); box-shadow: 0 2px 0 var(--act-lip); }
+  [data-level="careful"] .verdict { background: #FCEBCB; } [data-level="careful"] .vi { background: #F5C566; box-shadow: 0 2px 0 #CF9A33; }
+  [data-level="bomb"] .verdict { background: #F7D3DC; color: #7A2440; } [data-level="bomb"] .vi { background: #7A2440; color: #FFE3EA; box-shadow: 0 2px 0 #4E1328; }
+  .vbar { height: 6px; border-radius: 3px; background: var(--well); overflow: hidden; }
+  .vbar i { display: block; width: 4%; height: 100%; border-radius: 3px; background: var(--act-lip); transition: width 200ms ease; }
+  .group[data-level]:not([data-level="checking"]) .vbar { display: none; }
+  .vwhy { display: grid; gap: 6px; } .vwhy:empty { display: none; }
   .pickrow { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; }
   .pickrow .pt { width: 52px; height: 52px; object-fit: contain; opacity: 0; transition: opacity 200ms ease; }
   .pickrow b { display: block; font-size: 12.5px; overflow-wrap: anywhere; }

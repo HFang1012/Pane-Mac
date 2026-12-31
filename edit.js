@@ -42,6 +42,7 @@ const I = {
   cols: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15M15 4.5v15"/>',
   gallery: '<rect x="3.5" y="4" width="17" height="11" rx="2.5"/><rect x="3.5" y="17.5" width="4" height="3" rx="1"/><rect x="10" y="17.5" width="4" height="3" rx="1"/><rect x="16.5" y="17.5" width="4" height="3" rx="1"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
+  zip: '<path d="M4 8.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5"/><rect x="3" y="4" width="18" height="4.5" rx="1.5"/><path d="M12 8.5v3M10 14h4"/>',
   folder: '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.5l2 2.5H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17z"/>',
 };
 const icon = (k, w = 2.2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
@@ -1682,6 +1683,20 @@ const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { dateStyle
 const KIND_NAME = { image: 'Pictures', video: 'Videos', audio: 'Sounds', text: 'Text and documents', other: 'Other files' };
 const VIEWS = [['icons', 'grid', 'Icons'], ['list', 'list', 'List'], ['columns', 'cols', 'Columns'], ['gallery', 'gallery', 'Gallery']];
 
+// How many files of each kind, as bars.
+function kindBars(g, counts) {
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) { g.append(el('p', 'note', 'No files, only folders.')); return; }
+  const max = rows[0][1];
+  for (const [k, n] of rows) {
+    const r = el('div', `kbar k-${k}`, '<span class="kl"></span><span class="kn"></span><i><b></b></i>');
+    r.querySelector('.kl').textContent = KIND_NAME[k] || k;
+    r.querySelector('.kn').textContent = n.toLocaleString();
+    r.querySelector('b').style.width = `${Math.max(4, (n / max) * 100)}%`;
+    g.append(r);
+  }
+}
+
 const DirKind = {
   noSave: true,
   async init() {
@@ -1888,7 +1903,7 @@ const DirKind = {
       pv.append(thumbImg(last, 512, 'big'), el('b'), el('small'));
       pv.children[1].textContent = last.name;
       pv.children[2].textContent = [last.label, fmtSize(last.size)].filter(Boolean).join(', ');
-      pv.append(button(last.ok ? 'Tweak it' : 'Open it here', () => go(last.path), 'tbtn sm go'));
+      pv.append(button(last.kind === 'zip' ? 'Look inside' : last.ok ? 'Tweak it' : 'Open it here', () => go(last.path), 'tbtn sm go'));
       row.append(pv);
     }
   },
@@ -1938,16 +1953,8 @@ const DirKind = {
       $('fAll').textContent = `${s.files.toLocaleString()}${more} file${s.files === 1 ? '' : 's'}, ${s.folders.toLocaleString()}${more} folder${s.folders === 1 ? '' : 's'}`;
       $('fSize').textContent = `${fmtSize(s.bytes) || '0 bytes'}${s.partial ? ' or more' : ''}`;
       kinds.querySelector('.note').remove();
-      const rows = Object.entries(s.kinds).sort((a, b) => b[1] - a[1]);
-      if (!rows.length) { kinds.append(el('p', 'note', 'No files, only folders.')); return; }
-      const max = rows[0][1];
-      for (const [k, n] of rows) {
-        const r = el('div', `kbar k-${k}`, '<span class="kl"></span><span class="kn"></span><i><b></b></i>');
-        r.querySelector('.kl').textContent = KIND_NAME[k] || k;
-        r.querySelector('.kn').textContent = n.toLocaleString();
-        r.querySelector('b').style.width = `${Math.max(4, (n / max) * 100)}%`;
-        kinds.append(r);
-      }
+      kindBars(kinds, s.kinds);
+      if (!s.files) return;
       if (s.partial) kinds.append(el('p', 'note', 'A big folder: Pane stopped counting partway.'));
     });
     this.pickG = group('Picked');
@@ -1976,7 +1983,7 @@ const DirKind = {
     dl.children[1].textContent = fmtDate(e.mtime);
     dl.children[3].textContent = fmtDate(e.ctime);
     g.append(dl);
-    g.append(button(e.dir ? `${icon('folder')}<span>Open this folder</span>` : e.ok ? `${icon('crop')}<span>Tweak it</span>` : `<span>Open it here</span>`, () => go(e.path), 'tbtn go'));
+    g.append(button(e.dir ? `${icon('folder')}<span>Open this folder</span>` : e.kind === 'zip' ? `${icon('zip')}<span>Look inside</span>` : e.ok ? `${icon('crop')}<span>Tweak it</span>` : `<span>Open it here</span>`, () => go(e.path), 'tbtn go'));
   },
   cmdKeys(e) {
     if (e.key !== 'a') return false;
@@ -2001,6 +2008,134 @@ const DirKind = {
     return true;
   },
 };
+
+// ============ ZIPs ============
+// A ZIP opens to show what's in it, folder by folder, without unpacking anything. On the right, whether it's a zip
+// bomb: the main process unpacks it in memory, counts what comes out and throws it away (tweak-zip.js).
+const VERDICT = { checking: ['Checking for a zip bomb…', 'zip'], ok: ['Not a zip bomb', 'check'], unsure: ['Couldn’t check all of it', 'warn'], careful: ['Not a zip bomb, but be careful', 'warn'], bomb: ['Zip bomb. Don’t unpack it', 'warn'] };
+const fmtHuge = (n) => { let i = 0; if (n < 1073741824) return fmtSize(n); n /= 1073741824; while (n >= 1000 && i < 2) { n /= 1024; i++; } return `${n.toFixed(n < 10 ? 1 : 0)} ${['GB', 'TB', 'PB'][i]}`; };
+const ZipKind = {
+  noSave: true,
+  async init() {
+    state = {};
+    // The index is one long list of paths; folders are put together from them (many ZIPs don't list theirs).
+    this.root = { name: F.name, dirs: new Map(), files: [] };
+    for (const e of F.zip.entries) {
+      const parts = e.name.split('/').filter((p) => p && p !== '.'), last = e.dir ? null : parts.pop();
+      let at = this.root;
+      for (const p of parts) { if (!at.dirs.has(p)) at.dirs.set(p, { name: p, up: at, dirs: new Map(), files: [] }); at = at.dirs.get(p); }
+      if (last) at.files.push({ ...e, name: last });
+    }
+    stage.classList.add('foldery');
+    stage.innerHTML = `<div class="fbar"><button class="ibtn" id="fup">${icon('up')}</button><div class="crumbs" id="crumbs"></div></div><div class="fview v-list" id="fview"></div><div class="fstatus" id="fstatus"></div>`;
+    $('fup').addEventListener('click', (e) => { e.currentTarget.blur(); this.up(); });
+    this.open(this.root);
+    this.panel();
+  },
+  apply() {},
+  info() { return null; },
+  up() { if (this.here.up) this.open(this.here.up); else go(F.dir); },
+  // Everything under a folder in it, added up.
+  sum(d) { if (!d.sum) { d.sum = { size: 0, packed: 0 }; for (const x of [...d.files, ...[...d.dirs.values()].map((k) => this.sum(k))]) { d.sum.size += x.size; d.sum.packed += x.packed; } } return d.sum; },
+  open(d) {
+    this.here = d; this.sel = null;
+    $('fup').title = d.up ? 'Up a folder' : 'Up to the folder it’s in';
+    const crumbs = $('crumbs'), path = [];
+    crumbs.innerHTML = '';
+    for (let x = d; x; x = x.up) path.unshift(x);
+    path.forEach((x, i) => {
+      if (i) crumbs.append(el('span', 'sep', icon('chev')));
+      const b = button('', () => { if (x !== this.here) this.open(x); }, x === d ? 'crumb here' : 'crumb');
+      b.textContent = x.up ? x.name : F.name;
+      crumbs.append(b);
+    });
+    const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    const all = [...[...d.dirs.values()].sort(byName), ...d.files.slice().sort(byName)];
+    this.rows = all.slice(0, 3000);
+    const v = $('fview');
+    v.innerHTML = ''; v.scrollTop = 0;
+    v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter');
+    if (!all.length) v.append(el('div', 'fempty', `${icon('zip', 1.8)}<b>Nothing in here</b>`));
+    else {
+      const t = el('div', 'table');
+      t.append(el('div', 'tr th', '<span>Name</span><span>Date Modified</span><span>Size</span><span>Kind</span>'));
+      for (const e of this.rows) {
+        const r = el('button', 'tr'), nm = el('span', 'nm', e.dirs ? `<i class="zi">${icon('folder')}</i>` : `<i class="zi k-${e.kind}"></i>`);
+        nm.append(el('span'));
+        nm.lastChild.textContent = e.name;
+        r.append(nm, el('span', '', e.dirs ? '—' : fmtDate(e.mtime)), el('span', '', fmtHuge(e.dirs ? this.sum(e).size : e.size)), el('span'));
+        r.lastChild.textContent = e.dirs ? 'Folder' : e.locked ? `${e.label}, locked` : e.label;
+        r.title = e.name;
+        r.addEventListener('click', () => this.pick(e));
+        r.addEventListener('dblclick', () => this.enter(e));
+        t.append(r);
+      }
+      v.append(t);
+    }
+    this.count = all.length;
+    this.status();
+  },
+  enter(e) { if (e.dirs) this.open(e); else toast('Unpack the ZIP first to tweak what’s in it.'); },
+  pick(e) {
+    this.sel = e;
+    [...$('fview').querySelectorAll('.tr:not(.th)')].forEach((r, i) => r.classList.toggle('on', this.rows[i] === e));
+    this.status();
+  },
+  status() {
+    const e = this.sel, s = e && (e.dirs ? this.sum(e) : e);
+    $('fstatus').textContent = plural(this.count, 'item') + (this.count > this.rows.length ? ' (showing the first 3,000)' : '') + (e ? `  ·  ${e.name}: ${fmtHuge(s.size)}, squeezed to ${fmtHuge(s.packed)}` : '');
+  },
+  panel() {
+    const z = F.zip, card = group('Zip bomb check');
+    card.append(el('div', 'verdict', '<span class="vi"></span><b></b>'), el('div', 'vbar', '<i></i>'), el('div', 'vwhy'));
+    const g = group('This ZIP'), dl = el('dl', 'facts');
+    const fact = (k, v) => { dl.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd></dd>`); dl.lastChild.textContent = v; return dl.lastChild; };
+    const n = `${z.files.toLocaleString()} ${z.files === 1 ? 'file' : 'files'}`;
+    fact('Holds', z.folders ? `${n}, ${plural(z.folders, 'folder')}` : n);
+    fact('Size', fmtHuge(F.size));
+    const to = fact('Unpacks to', fmtHuge(z.bytes));
+    fact('Modified', fmtDate(F.mtime));
+    const where = fact('Where', F.dir);
+    where.classList.add('where'); where.title = Platform.say('Show in Finder');
+    where.addEventListener('click', () => scrawl.send('tweak:reveal', F.path));
+    g.append(dl);
+    if (z.more) g.append(el('p', 'note', 'It holds so many files that only the first ones are listed.'));
+    const counts = {};
+    for (const e of z.entries) if (!e.dir) counts[e.kind] = (counts[e.kind] || 0) + 1;
+    kindBars(group('What’s inside'), counts);
+    endingCard();
+    this.say(card, 'checking');
+    const mine = this.checking = {};
+    this.bar = card.querySelector('.vbar i');
+    scrawl.invoke('tweak:zipCheck').then((r) => {
+      if (!r || K !== this || this.checking !== mine) return;
+      this.checking = null;
+      if (r.error) { this.say(card, 'unsure', [r.error]); return; }
+      to.textContent = fmtHuge(r.top);
+      if (r.zips && r.bytes > r.top * 1.5) { const dt = el('dt', '', 'With ZIPs in it'), dd = el('dd'); dd.textContent = fmtHuge(r.bytes); to.after(dt, dd); }
+      this.say(card, r.level, r.why.length ? r.why : ['Tweak unpacked all of it in memory and counted. This looks for zip bombs, not viruses.']);
+    });
+  },
+  say(card, level, why = []) {
+    const [title, i] = VERDICT[level], v = card.querySelector('.verdict');
+    card.dataset.level = level;
+    v.querySelector('.vi').innerHTML = icon(i, 2.6);
+    v.querySelector('b').textContent = title;
+    v.classList.remove('pop'); void v.offsetWidth; v.classList.add('pop');
+    const w = card.querySelector('.vwhy');
+    w.innerHTML = '';
+    for (const s of why) { const p = el('p', 'note'); p.textContent = s; w.append(p); }
+  },
+  keys(e) {
+    if (e.key === 'Enter' && this.sel) { this.enter(this.sel); return true; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || !this.rows.length) return false;
+    const i = this.rows.indexOf(this.sel);
+    this.pick(this.rows[i < 0 ? 0 : clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, this.rows.length - 1)]);
+    $('fview').querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+    return true;
+  },
+};
+scrawl.on('tweak:zipChecking', (v) => { if (K === ZipKind && ZipKind.checking) ZipKind.bar.style.width = `${Math.round(v * 100)}%`; });
 
 // Tweak something else in this window (one path, or several to edit together): keep this one's new name first, then open that.
 async function go(p) {
@@ -2066,7 +2201,7 @@ function renamed(r) {
   document.title = r.name;
   const m = K?.v || K?.a;
   if (m) { const t = m.currentTime, playing = !m.paused; m.src = F.url; m.addEventListener('loadedmetadata', () => { m.currentTime = t; if (playing) m.play(); }, { once: true }); }
-  if (!F.ok || isDir) $('ext').textContent = F.ext ? `.${F.ext}` : '';
+  if (!F.ok || K?.noSave) $('ext').textContent = F.ext ? `.${F.ext}` : '';
   changed();
 }
 
@@ -2205,6 +2340,7 @@ function describeSave() {
   let what;
   if (mode === 'copy') what = `Saves <b></b> beside the original.`;
   else if (same) what = `Saves over <b></b>.${F.prefs.trash ? Platform.say(' The old version goes to the Trash.') : ''}`;
+  else if (fmt() === F.own && !(K.dirty ? K.dirty() : JSON.stringify(state) !== base)) what = 'Renames it to <b></b>. Nothing inside changes.';
   else what = `<b></b> takes the place of ${F.name}${F.prefs.trash ? Platform.say(', which goes to the Trash') : ''}.`;
   $('what').innerHTML = what + (note ? ` ${note}` : '') + (K?.info?.() ? ` <span>${K.info()}</span>` : '');
   $('what').querySelector('b').textContent = mode === 'copy' ? (same ? `${F.stem} copy.${ending()}` : name) : name;
@@ -2228,7 +2364,7 @@ async function save() {
       if (mode === 'copy') {
         r = await scrawl.invoke('tweak:copy', { stem: F.stem, ext: end });
         if (r?.ok) toast(`Saved ${r.name} · ${fmtSize(r.size)}`, r.path); else toast(r?.error || 'Couldn’t copy it.', null, true);
-      } else if (end !== F.own && end !== F.ext) {
+      } else if (end.toLowerCase() !== F.ext) { // a .jfif saved as .jpg is only a new name
         r = await scrawl.invoke('tweak:rename', { stem: F.stem, ext: end });
         if (r?.ok) { renamed(r); toast(`Saved ${r.name}`, r.path); await start(true); } else toast(r?.error || 'Couldn’t rename it.', null, true);
       } else {
@@ -2319,16 +2455,8 @@ addEventListener('drop', async (e) => {
 
 // ---------- go ----------
 // (Several files at once have a module of their own: BatchKind, in batch.js.)
-const KINDS = { image: ImageKind, video: VideoKind, audio: AudioKind, text: TextKind, rich: TextKind, dir: DirKind };
-// A file Tweak can't edit can still be renamed, given another ending, and looked at.
-function aboutFile() {
-  const g = group('About it');
-  const dl = el('dl', 'facts');
-  const rows = [['Kind', F.label], ['Size', fmtSize(F.size)], ['Created', fmtDate(F.ctime)], ['Modified', fmtDate(F.mtime)], ['Where', F.dir]];
-  for (const [k, v] of rows) { dl.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd></dd>`); dl.lastChild.textContent = v || '—'; }
-  dl.lastChild.classList.add('where');
-  dl.lastChild.addEventListener('click', () => scrawl.send('tweak:reveal', F.path));
-  g.append(dl);
+const KINDS = { image: ImageKind, video: VideoKind, audio: AudioKind, text: TextKind, rich: TextKind, dir: DirKind, zip: ZipKind };
+function endingCard() {
   const eg = group('Ending');
   eg.append(el('p', 'note', 'Gives it a different ending. What’s inside stays as it is.'));
   const row = el('div', 'row');
@@ -2344,6 +2472,17 @@ function aboutFile() {
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go2.click(); });
   row.append(inp, go2);
   eg.append(row);
+}
+// A file Tweak can't edit can still be renamed, given another ending, and looked at.
+function aboutFile() {
+  const g = group('About it');
+  const dl = el('dl', 'facts');
+  const rows = [['Kind', F.label], ['Size', fmtSize(F.size)], ['Created', fmtDate(F.ctime)], ['Modified', fmtDate(F.mtime)], ['Where', F.dir]];
+  for (const [k, v] of rows) { dl.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd></dd>`); dl.lastChild.textContent = v || '—'; }
+  dl.lastChild.classList.add('where');
+  dl.lastChild.addEventListener('click', () => scrawl.send('tweak:reveal', F.path));
+  g.append(dl);
+  endingCard();
   if (F.kind === 'dir') return;
   let level = 6;
   const cc = compressCard({ estimate: async () => (await scrawl.invoke('tweak:zipEstimate', { level }))?.size ?? null });
@@ -2389,11 +2528,11 @@ async function start(keepToast = false) {
   document.title = F.name;
   $('ending').value = ''; $('ending').hidden = true;
   if (!F.ok) { showProblem(F.label, F.why); return; }
-  if (F.kind === 'dir') {
+  if (F.kind === 'dir' || F.kind === 'zip') { // nothing in these to save
     $('savebar').hidden = true;
     $('undo').disabled = $('redo').disabled = true;
-    K = DirKind;
-    try { await K.init(); } catch (err) { K = null; showProblem('Can’t open this folder', err.message); return; }
+    K = KINDS[F.kind];
+    try { await K.init(); } catch (err) { K = null; showProblem(F.kind === 'dir' ? 'Can’t open this folder' : 'Can’t open this file', err.message); return; }
     changed();
     return;
   }

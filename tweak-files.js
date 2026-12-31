@@ -16,19 +16,21 @@ const { pipeline } = require('stream/promises');
 
 const Pack = require('./tweak-pack.js');
 const Movie = require('./movie.js');
+const Zip = require('./tweak-zip.js');
 const WIN = process.platform === 'win32';
 // What Windows can't open or write. (HEIC opens with Microsoft's free extension, but nothing free writes it.)
 const only = (list, not) => (WIN ? list.filter((x) => !not.includes(x)) : list);
 
-const IMAGE = only(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'avif', 'ico', 'icns', 'psd', 'tga', 'jp2'], ['psd', 'tga', 'jp2']);
-const BROWSER_IMAGE = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'ico']; // the editor can read these as they are
+const JPEG = ['jpg', 'jpeg', 'jfif', 'jpe', 'pjpeg', 'pjp']; // one kind of picture under many endings
+const IMAGE = only(['png', ...JPEG, 'gif', 'webp', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'avif', 'ico', 'icns', 'psd', 'tga', 'jp2'], ['psd', 'tga', 'jp2']);
+const BROWSER_IMAGE = ['png', ...JPEG, 'gif', 'webp', 'bmp', 'avif', 'ico']; // the editor can read these as they are
 const VIDEO = ['mp4', 'mov', 'm4v', '3gp'];
 const AUDIO = ['mp3', 'm4a', 'wav', 'aiff', 'aif', 'caf', 'aac', 'flac'];
 const RICH = only(['rtf', 'doc', 'docx', 'odt', 'webarchive', 'wordml'], ['doc', 'webarchive']);
 const TEXT = ['txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'html', 'htm', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'rb', 'go', 'rs',
   'java', 'kt', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'sh', 'zsh', 'bash', 'xml', 'svg', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',
   'log', 'sql', 'env', 'gitignore', 'plist', 'tex', 'srt', 'vtt', 'lua', 'r', 'dart', 'vue', 'svelte', 'scss', 'less'];
-const NOT_YET = { webm: 'WebM video', mkv: 'MKV video', avi: 'AVI video', pdf: 'PDF', zip: 'archive', dmg: 'disk image', pages: 'Pages document', key: 'Keynote deck', numbers: 'Numbers sheet',
+const NOT_YET = { webm: 'WebM video', mkv: 'MKV video', avi: 'AVI video', pdf: 'PDF', dmg: 'disk image', pages: 'Pages document', key: 'Keynote deck', numbers: 'Numbers sheet',
   ...(WIN ? { doc: 'Word 97 document', webarchive: 'web archive', psd: 'Photoshop file', tga: 'TGA picture', jp2: 'JPEG 2000 picture' } : {}) };
 
 // What the "Save as" menu offers for each kind. Video can also become just its sound.
@@ -41,14 +43,16 @@ const FORMATS = {
 const TEXTUTIL_OUT = WIN ? { rtf: 'rtf', docx: 'docx', odt: 'odt' } : { rtf: 'rtf', docx: 'docx', doc: 'doc', odt: 'odt', webarchive: 'webarchive', wordml: 'wordml' };
 const SIPS_OUT = WIN ? { icns: 'icns', tiff: 'tiff', tif: 'tiff', gif: 'gif', bmp: 'bmp', ico: 'ico', pdf: 'pdf' } : { icns: 'icns', heic: 'heic', avif: 'avif', tiff: 'tiff', tif: 'tiff', gif: 'gif', bmp: 'bmp', ico: 'ico', pdf: 'pdf', jp2: 'jp2', psd: 'psd', tga: 'tga' };
 const LABEL = {
-  png: 'PNG image', jpg: 'JPEG image', jpeg: 'JPEG image', webp: 'WebP image', heic: 'HEIC photo', heif: 'HEIF photo', avif: 'AVIF image',
+  png: 'PNG image', ...Object.fromEntries(JPEG.map((e) => [e, 'JPEG image'])), webp: 'WebP image', heic: 'HEIC photo', heif: 'HEIF photo', avif: 'AVIF image',
   tiff: 'TIFF image', tif: 'TIFF image', gif: 'GIF', bmp: 'Bitmap', ico: 'Icon', icns: 'Mac icon', psd: 'Photoshop file', pdf: 'PDF',
   mp4: 'MP4 video', mov: 'QuickTime movie', m4v: 'M4V video', '3gp': '3GP video',
   mp3: 'MP3 audio', m4a: 'M4A audio', wav: 'WAV audio', aiff: 'AIFF audio', aif: 'AIFF audio', caf: 'CAF audio', aac: 'AAC audio', flac: 'FLAC audio',
   txt: 'Plain text', md: 'Markdown', markdown: 'Markdown', json: 'JSON', csv: 'CSV table', tsv: 'TSV table', html: 'Web page', htm: 'Web page',
   css: 'Stylesheet', js: 'JavaScript', ts: 'TypeScript', py: 'Python', xml: 'XML', svg: 'SVG drawing', yaml: 'YAML', yml: 'YAML',
-  rtf: 'Rich text', doc: 'Word 97 document', docx: 'Word document', odt: 'OpenDocument text', webarchive: 'Web archive',
+  rtf: 'Rich text', doc: 'Word 97 document', docx: 'Word document', odt: 'OpenDocument text', webarchive: 'Web archive', zip: 'ZIP archive',
 };
+// The type a file is saved as when it stays what it is.
+const ownOf = (ext) => (JPEG.includes(ext) ? 'jpg' : ext === 'tif' ? 'tiff' : ext);
 
 // Files a folder keeps for the computer, not for you.
 const isHidden = (name) => name.startsWith('.') || (WIN && /^(desktop\.ini|thumbs\.db|\$.*|ntuser.*)$/i.test(name));
@@ -77,16 +81,23 @@ function looksLikeText(file) {
   } catch { return false; }
 }
 
-// { kind: image|video|audio|text|rich|dir|other, label, ok, why }
-function kindOf(file, { dir = false } = {}) {
-  const ext = extOf(file);
-  if (dir) return { kind: 'dir', ext: '', label: 'Folder', ok: true };
+// What an ending alone says a file is, or null.
+function byExt(ext) {
   if (IMAGE.includes(ext)) return { kind: 'image', ext, label: LABEL[ext] || `${ext.toUpperCase()} image`, ok: true };
   if (VIDEO.includes(ext)) return { kind: 'video', ext, label: LABEL[ext] || 'Video', ok: true };
   if (AUDIO.includes(ext)) return { kind: 'audio', ext, label: LABEL[ext] || 'Audio', ok: true };
   if (RICH.includes(ext)) return { kind: 'rich', ext, label: LABEL[ext] || 'Document', ok: true };
+  if (ext === 'zip') return { kind: 'zip', ext, label: LABEL.zip, ok: true };
   if (NOT_YET[ext]) return { kind: 'other', ext, label: NOT_YET[ext], ok: false, why: `Tweak can’t edit a ${NOT_YET[ext]} yet` };
   if (TEXT.includes(ext)) return { kind: 'text', ext, label: LABEL[ext] || `${ext.toUpperCase()} file`, ok: true };
+  return null;
+}
+// { kind: image|video|audio|text|rich|zip|dir|other, label, ok, why }
+function kindOf(file, { dir = false } = {}) {
+  const ext = extOf(file);
+  if (dir) return { kind: 'dir', ext: '', label: 'Folder', ok: true };
+  const known = byExt(ext);
+  if (known) return known;
   try { if (fs.statSync(file).size > 20 * 1024 * 1024) return { kind: 'other', ext, label: 'File', ok: false, why: 'Too big to open as text' }; } catch {}
   if (looksLikeText(file)) return { kind: 'text', ext, label: ext ? `${ext.toUpperCase()} file` : 'Text', ok: true };
   return { kind: 'other', ext, label: ext ? `${ext.toUpperCase()} file` : 'File', ok: false, why: 'Tweak can’t edit this kind of file' };
@@ -105,7 +116,7 @@ function run(cmd, args, opts = {}) {
 }
 const tmpFile = (ext) => path.join(os.tmpdir(), `pane-tweak-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.${ext}`);
 
-const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon' };
+const MIME = { png: 'image/png', ...Object.fromEntries(JPEG.map((e) => [e, 'image/jpeg'])), gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon' };
 
 // Pictures that can hold more than one frame: an animation's frames, an icon's sizes, a TIFF's pages.
 const MULTI_READ = ['gif', 'png', 'webp', 'tif', 'tiff', 'icns', 'ico', 'heic', 'heif', 'avif'];
@@ -126,6 +137,9 @@ async function readFrames(file, helper) {
   } catch { return null; } finally { fsp.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 
+// Kinds as they're counted: documents are text, and what Tweak can't edit is "other".
+const groupOf = (kind) => (kind === 'rich' ? 'text' : ['image', 'video', 'audio', 'text'].includes(kind) ? kind : 'other');
+
 // Everything the editor needs to show a file.
 async function load(file, { helper } = {}) {
   const st = await fsp.stat(file);
@@ -135,6 +149,11 @@ async function load(file, { helper } = {}) {
     ok: k.ok, why: k.why || null, size: st.size, mtime: st.mtimeMs, ctime: st.birthtimeMs, url: require('url').pathToFileURL(file).href,
   };
   if (!k.ok || k.kind === 'dir') return info;
+  if (k.kind === 'zip') {
+    info.zip = await Zip.peek(file);
+    for (const e of info.zip.entries) { const t = e.dir ? null : byExt(extOf(e.name)); e.kind = groupOf(t?.kind); e.label = t?.label || (extOf(e.name) ? `${extOf(e.name).toUpperCase()} file` : 'File'); }
+    return info;
+  }
   if (k.kind === 'image' && WIN && k.ext === 'icns') {
     info.image = `data:image/png;base64,${Pack.icnsPictures(await fsp.readFile(file)).pop().bytes.toString('base64')}`;
     Object.assign(info, await readFrames(file).then((m) => (m ? { frames: m.frames, loop: 0, partialFrames: false, frameCount: m.count } : null)));
@@ -162,7 +181,7 @@ async function load(file, { helper } = {}) {
   }
   info.formats = FORMATS[k.kind === 'rich' ? 'text' : k.kind].slice();
   // The file's own type is always offered (a .ts stays a .ts), first among its kind.
-  const own = k.ext === 'jpeg' ? 'jpg' : k.ext === 'tif' ? 'tiff' : k.ext;
+  const own = ownOf(k.ext);
   if (own && !info.formats.includes(own) && (k.kind === 'text' || k.kind === 'rich' || SIPS_OUT[own] || ['png', 'jpg', 'webp'].includes(own))) info.formats.unshift(own);
   info.own = own;
   return info;
@@ -174,8 +193,8 @@ async function meta(files, { helper } = {}) {
     let st = null;
     try { st = await fsp.stat(file); } catch { return { path: file, name: path.basename(file), stem: stem(file), end: '', kind: 'other', label: 'Missing', missing: true, size: 0 }; }
     const isDir = st.isDirectory(), k = kindOf(file, { dir: isDir }), base = path.basename(file);
-    const own = k.ext === 'jpeg' ? 'jpg' : k.ext === 'tif' ? 'tiff' : k.ext;
-    const kind = k.kind === 'rich' ? 'text' : k.kind === 'dir' ? 'other' : k.kind;
+    const own = ownOf(k.ext);
+    const kind = groupOf(k.kind);
     const canWrite = kind === 'text' || (FORMATS[kind] || []).includes(own) || (kind === 'image' && !!SIPS_OUT[own]);
     return {
       path: file, mtime: st.mtimeMs, name: base, stem: isDir ? base : stem(file), end: isDir ? '' : extOfName(base), ext: k.ext, own, kind, rich: k.kind === 'rich', dir: isDir,
@@ -290,8 +309,7 @@ async function dirStats(dir, { maxEntries = 40000, maxMs = 2500 } = {}) {
       if (e.isSymbolicLink()) return;
       s.files++;
       try { s.bytes += (await fsp.stat(p)).size; } catch {}
-      const k = kindOf(p).kind;
-      const key = k === 'rich' ? 'text' : k;
+      const key = groupOf(kindOf(p).kind);
       s.kinds[key] = (s.kinds[key] || 0) + 1;
     }));
   }

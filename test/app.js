@@ -4,6 +4,7 @@
 //   … test/app.js looks, or … test/app.js ways  only the windows, or only the ways each tool opens
 //   … test/app.js squeeze                      only a video being compressed (PANE_TEST_CLIP: another video to use)
 //   … test/app.js grab                         only Grab's wheel: its kinds and a file's details
+//   … test/app.js zips                         only a JFIF picture, and ZIPs with the zip bomb check
 //   … test/app.js jot                          only typing Jot's times
 //   … test/app.js ways:jot,spin,wheels          only those, to run several at once (`wheels`: a wheel that stays, dots, the pages)
 // On Windows (GitHub's; .github/workflows/windows.yml) it's all real: windows show, and files are really saved.
@@ -14,7 +15,7 @@ const os = require('os');
 const path = require('path');
 
 const WIN = process.platform === 'win32', tag = WIN ? 'win' : process.env.PANE_AS === 'win32' ? 'as-win' : 'mac';
-const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|grab|jot|fail)/.test(a)) || '').split(':');
+const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|zips|grab|jot|fail)/.test(a)) || '').split(':');
 const out = path.join(__dirname, 'out', part && part !== "looks" ? `${tag}-${part}${some ? `-${some.replace(/\W/g, "-")}` : ""}` : tag), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-app-'));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
@@ -83,6 +84,10 @@ async function sample() {
   fs.copyFileSync(path.join(__dirname, 'clip.mp4'), at('clip.mp4'));
   fs.writeFileSync(at('A folder/inside.txt'), 'x');
   await require('../tweak-pack.js').writeWords(at('letter.docx'), 'Dear you,\nA letter.', 'docx');
+  fs.writeFileSync(at('photo.jfif'), electron.nativeImage.createFromPath(at('picture.png')).toJPEG(90));
+  const Pack = require('../tweak-pack.js'), zeros = Buffer.alloc(110 * 1024 * 1024);
+  await Pack.zip(at('things.zip'), [...['picture.png', 'note.txt', 'clip.mp4'].map((n) => ({ name: n, file: at(n) })), { name: 'Letters/2026/letter.docx', file: at('letter.docx') }], 6);
+  await Pack.zip(at('bomb.zip'), Array.from({ length: 10 }, (_, i) => ({ name: `${i}.bin`, data: zeros })), 9);
 }
 
 // ---------- every tool, all three ways ----------
@@ -216,6 +221,7 @@ async function look() {
   });
   if (part === 'jot') { await jotTimes(T); return; }
   if (part === 'grab') { await grabWheel(T, at, set); return; }
+  if (part === 'zips') { await picturesAndZips(T, at); return; }
   if (part === 'squeeze') { await squeeze(T, at); return; }
   if (part !== 'looks') await ways(T, set);
   if (part === 'ways') return;
@@ -238,6 +244,7 @@ async function look() {
       win.destroy();
     });
   }
+  await picturesAndZips(T, at);
   await squeeze(T, at);
   await grabWheel(T, at, set);
   await jotTimes(T);
@@ -382,6 +389,38 @@ async function grabWheel(T, at, set) {
     await js(set, "showPage('grab', false)"); await shot(set, 'grab-page', 900);
     await js(set, "saveGrabTest({ hide: [] }).then(() => 1)");
   });
+}
+
+// A picture ending in .jfif, and ZIPs: what's in them and whether they're bombs.
+async function picturesAndZips(T, at) {
+  const edit = async (f) => { const had = new Set(T.tweak.editors); T.tweak.open(Array.isArray(f) ? f : at(f)); const w = await until(() => [...T.tweak.editors].find((x) => !had.has(x)), 'the editor'); await loaded(w); return w; };
+  await step('tweak photo.jfif, saved as .jpg', async () => {
+    const w = await edit('photo.jfif'), was = fs.readFileSync(at('photo.jfif'));
+    await until(() => js(w, 'F?.kind === "image" && !!K && $("ext").textContent === ".jpg"'), 'the picture');
+    await shot(w, 'tweak-photo-jfif', 900);
+    await js(w, 'save()');
+    must(!fs.existsSync(at('photo.jfif')) && fs.readFileSync(at('photo.jpg')).equals(was), 'it wasn’t just renamed');
+    w.destroy();
+  });
+  await step('tweak several .jfif, saved as JPEG', async () => {
+    for (const n of ['a.jfif', 'b.jfif']) fs.copyFileSync(at('photo.jpg'), at(n));
+    const w = await edit([at('a.jfif'), at('b.jfif')]);
+    await until(() => js(w, 'F?.batch && !!K?.items?.length'), 'the pictures');
+    await js(w, "setFormat('jpg')");
+    await js(w, 'save()');
+    await until(() => fs.existsSync(at('a.jpg')) && fs.existsSync(at('b.jpg')), 'the .jpg files');
+    must(!fs.existsSync(at('a.jfif')), 'the .jfif stayed');
+    w.destroy();
+  });
+  for (const [f, level] of [['things.zip', 'ok'], ['bomb.zip', 'bomb']]) {
+    await step(`tweak ${f}`, async () => {
+      const w = await edit(f), said = await until(() => js(w, 'document.querySelector("[data-level]:not([data-level=checking])")?.dataset.level'), 'the verdict');
+      must(said === level, `it said ${said}`);
+      if (level === 'ok') { must(await js(w, 'ZipKind.enter(ZipKind.rows[0]); ZipKind.enter(ZipKind.rows[0]); ZipKind.rows[0].name') === 'letter.docx', 'its folders didn’t open'); await shot(w, 'tweak-zip-inside', 900); await js(w, 'ZipKind.open(ZipKind.root)'); }
+      await shot(w, `tweak-${f.replace('.', '-')}`, 900);
+      w.destroy();
+    });
+  }
 }
 
 // A video being compressed: the size follows the slider, the types, a size you type, before and after on the picture,

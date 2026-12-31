@@ -65,6 +65,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node test/tweak-pack.js
           if ($LASTEXITCODE) { exit 1 }
+          node test/tweak-zip.js
+          if ($LASTEXITCODE) { exit 1 }
           node test/debug-win.js
           if ($LASTEXITCODE) { exit 1 }
           node test/tools-win.js

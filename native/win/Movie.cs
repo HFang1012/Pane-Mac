@@ -130,7 +130,15 @@ namespace PaneApp {
         reader.SetStreamSelection(ALL, false); reader.SetStreamSelection(VIDEO, true);
         reader.SetCurrentMediaType(VIDEO, IntPtr.Zero, Type(Video, Rgb, out t));
         int stride, fw, fh; Layout(reader, out stride, out fw, out fh);
-        if (from > 0.001) { var at = new PROPLONG { vt = 20, v = (long)(from * SECOND) }; reader.SetCurrentPosition(ref None, ref at); }
+        // Windows 10 counts an edit list the wrong way, and says each picture comes later than it does.
+        long late = 0; double first = FirstPicture(input);
+        if (first >= 0) {
+          uint w0, f0; long t0; IMFSample one = null;
+          for (int n = 0; n < 40 && one == null; n++) { int h0 = reader.ReadSample(VIDEO, 0, out w0, out f0, out t0, out one); if (h0 < 0 || (f0 & 3) != 0) break; if (one != null) late = t0 - (long)(first * SECOND); }
+          Drop(one);
+          if (late < SECOND / 200 || late > SECOND) late = 0;
+        }
+        if (from > 0.001 || first >= 0) { var at = new PROPLONG { vt = 20, v = (long)(from * SECOND) + late }; reader.SetCurrentPosition(ref None, ref at); }
 
         MFCreateAttributes(out a, 3); a.SetUINT32(ref Hardware, hardware ? 1 : 0); a.SetGUID(ref Container, ref Mpeg4);
         MFCreateSinkWriterFromURL(output, IntPtr.Zero, a, out writer);
@@ -144,7 +152,7 @@ namespace PaneApp {
         IMFAttributes how = null;
         if (tuned) {
           MFCreateAttributes(out how, 5);
-          how.SetUINT32(ref RateMode, 2); how.SetUINT32(ref MeanRate, (int)bits); how.SetUINT32(ref KeyEvery, fps * 10); { var bt = Environment.GetEnvironmentVariable("PANE_BETWEEN"); how.SetUINT32(ref Between, bt == null ? 2 : int.Parse(bt)); } how.SetUINT32(ref Care, 80);
+          how.SetUINT32(ref RateMode, 2); how.SetUINT32(ref MeanRate, (int)bits); how.SetUINT32(ref KeyEvery, fps * 10); how.SetUINT32(ref Between, 2); how.SetUINT32(ref Care, 80);
         }
         writer.SetInputMediaType(video, n, how);
         if (sound != null) {
@@ -166,6 +174,7 @@ namespace PaneApp {
           int hr = reader.ReadSample(VIDEO, 0, out which, out flags, out time, out got);
           if (hr < 0) Marshal.ThrowExceptionForHR(hr);
           if ((flags & 0x20) != 0) Layout(reader, out stride, out fw, out fh);
+          time -= late;
           if (got == null) { if ((flags & 3) != 0) break; continue; }
           try {
             if (time >= end) break;
@@ -198,6 +207,47 @@ namespace PaneApp {
         if (sound != null) Play(writer, audio, sound, heard, long.MaxValue / 2);
         writer.DoFinalize();
       } finally { Drop(writer); Drop(reader); }
+    }
+    // When the first picture of an MP4 or MOV with an edit list comes, in seconds; -1 for a file without one.
+    static double FirstPicture(string path) {
+      try {
+        byte[] b = null;
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+          var h = new byte[16];
+          for (long at = 0; at + 8 <= f.Length;) {
+            f.Position = at; if (f.Read(h, 0, 16) < 8) return -1;
+            long size = U32(h, 0); if (size == 1) size = U32(h, 8) << 32 | U32(h, 12); else if (size == 0) size = f.Length - at;
+            if (size < 8) return -1;
+            if (Name(h, 4) == "moov") { if (size > 200000000) return -1; b = new byte[size]; f.Position = at; for (int n = 0; n < b.Length;) { int got = f.Read(b, n, b.Length - n); if (got <= 0) return -1; n += got; } break; }
+            at += size;
+          }
+        }
+        if (b == null) return -1;
+        int stop = b.Length;
+        for (int trak = 8; trak + 8 <= stop; trak += Math.Max(8, (int)U32(b, trak))) {
+          if (Name(b, trak + 4) != "trak") continue;
+          int hdlr = Box(b, trak, "mdia", "hdlr"), mdhd = Box(b, trak, "mdia", "mdhd"), elst = Box(b, trak, "edts", "elst"), ctts = Box(b, trak, "mdia", "minf", "stbl", "ctts");
+          if (hdlr < 0 || Name(b, hdlr + 16) != "vide") continue;
+          if (elst < 0 || mdhd < 0 || U32(b, elst + 12) != 1) return -1;
+          bool wide = b[elst + 8] == 1;
+          long starts = wide ? U32(b, elst + 24) << 32 | U32(b, elst + 28) : (int)U32(b, elst + 20), speed = U32(b, mdhd + (b[mdhd + 8] == 1 ? 28 : 20));
+          if (starts < 0 || speed == 0) return -1;
+          long shown = ctts >= 0 && U32(b, ctts + 12) > 0 ? (int)U32(b, ctts + 20) : 0;
+          return Math.Max(0, shown - starts) / (double)speed;
+        }
+      } catch (Exception x) { if (x is OutOfMemoryException) throw; }
+      return -1;
+    }
+    static long U32(byte[] b, int at) { return (long)b[at] << 24 | (long)b[at + 1] << 16 | (long)b[at + 2] << 8 | b[at + 3]; }
+    static string Name(byte[] b, int at) { return System.Text.Encoding.ASCII.GetString(b, at, 4); }
+    static int Box(byte[] b, int at, params string[] names) {
+      foreach (var name in names) {
+        int end = Math.Min(b.Length, at + (int)U32(b, at)), found = -1;
+        for (int x = at + 8; x + 8 <= end; x += Math.Max(8, (int)U32(b, x))) if (Name(b, x + 4) == name) { found = x; break; }
+        if (found < 0) return -1;
+        at = found;
+      }
+      return at;
     }
     static void Layout(IMFSourceReader r, out int stride, out int w, out int h) {
       IMFMediaType now; r.GetCurrentMediaType(VIDEO, out now);

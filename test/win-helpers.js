@@ -180,10 +180,16 @@ async function filesChecks() {
     await check('files media squeeze', async () => { media({ input: clip, output: at('s.mov'), format: 'mov', quality: 0.1 }); must(fs.readFileSync(at('s.mov')).toString('latin1', 4, 12) === 'ftypqt  ', 'not a MOV'); return `${fs.statSync(clip).size} → ${fs.statSync(at('s.mov')).size}`; });
     // What Pane's Compress card asks for (squeeze.js, movie.js): a type, a rate, a longest side, and a size to fit in.
     const Movie = require('../movie.js'), exe = path.join(__dirname, '..', 'native', 'pane-files.exe'), box = (f) => fs.readFileSync(f).toString('latin1');
-    for (const [name, ops, env] of [['b2 low', { codec: 'h264', videoBits: 21000 }], ['b2 high', { codec: 'h264', videoBits: 900000 }], ['b0 low', { codec: 'h264', videoBits: 21000 }, { PANE_BETWEEN: '0' }], ['b0 high', { codec: 'h264', videoBits: 900000 }, { PANE_BETWEEN: '0' }], ['b1', { codec: 'h264', videoBits: 300000 }, { PANE_BETWEEN: '1' }], ['plain', {}]]) await check(`TRACE ${name}`, async () => {
-      const go = (o, e) => { const r = spawnSync(bin('pane-files'), ['media', JSON.stringify(o)], { encoding: 'utf8', env: { ...process.env, PANE_TRACE: '1', ...e } }); return r.stderr.trim().slice(0, 330) + ' … ' + r.stderr.trim().slice(-50); };
-      console.log('in ', go({ input: clip, output: at('tr.mp4'), format: 'mp4', start: 0, end: 0.6666666, mute: true, ...ops }, env));
-      console.log('out', go({ input: at('tr.mp4'), output: at('tr2.mp4'), format: 'mp4', start: 0, end: 5, mute: true }), JSON.stringify(run('pane-files', 'probe', at('tr.mp4'))));
+    // The clip's white square is at 119 in its first frame and one further along in each after it.
+    const square = (f, s) => { run('pane-files', 'frame', f, String(s), at('sq.png')); return +ps(`Add-Type -AssemblyName System.Drawing; $b=New-Object Drawing.Bitmap '${at('sq.png')}'; $n=0; $s=0; for ($x=0; $x -lt $b.Width; $x++) { if ($b.GetPixel($x, [int]($b.Height/2)).G -gt 200) { $n++; $s+=$x } }; [Math]::Round($s/[Math]::Max(1,$n),1); $b.Dispose()`); };
+    await check('files each frame at its own time', async () => {
+      const go = (o) => { const r = spawnSync(bin('pane-files'), ['media', JSON.stringify(o)], { encoding: 'utf8', env: { ...process.env, PANE_TRACE: '1' } }); const l = r.stderr.trim().split(' '); return `${l.slice(0, 4)}…${l.slice(-2)}`; };
+      const got = [`frames ${[0, 0.51, 1.51].map((t) => square(clip, t))}`];
+      for (const [name, start, ops] of [['whole', 0, { codec: 'h264', videoBits: 900000 }], ['later', 1, { codec: 'h264', videoBits: 900000 }], ['copied', 1, {}]]) {
+        const f = at('sq.mp4');
+        got.push(`${name}: in ${go({ input: clip, output: f, format: 'mp4', start, end: start + 0.6666666, mute: true, ...ops })}, out ${go({ input: f, output: at('sq2.mp4'), format: 'mp4', start: 0, end: 5, mute: true, codec: 'h264', videoBits: 900000 })}`);
+      }
+      console.log(got.join('\n'));
     });
     for (const codec of ['h264', 'hevc', 'av1']) await check(`files compress ${codec}`, async () => {
       const out = at(`z-${codec}.mp4`);

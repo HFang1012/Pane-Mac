@@ -144,7 +144,7 @@ namespace PaneApp {
         IMFAttributes how = null;
         if (tuned) {
           MFCreateAttributes(out how, 5);
-          how.SetUINT32(ref RateMode, 2); how.SetUINT32(ref MeanRate, (int)bits); how.SetUINT32(ref KeyEvery, fps * 10); how.SetUINT32(ref Between, 2); how.SetUINT32(ref Care, 80);
+          how.SetUINT32(ref RateMode, 2); how.SetUINT32(ref MeanRate, (int)bits); how.SetUINT32(ref KeyEvery, fps * 10); { var bt = Environment.GetEnvironmentVariable("PANE_BETWEEN"); how.SetUINT32(ref Between, bt == null ? 2 : int.Parse(bt)); } how.SetUINT32(ref Care, 80);
         }
         writer.SetInputMediaType(video, n, how);
         if (sound != null) {
@@ -157,6 +157,7 @@ namespace PaneApp {
         }
         writer.BeginWriting();
 
+        bool trace = Environment.GetEnvironmentVariable("PANE_TRACE") != null;
         bool swap = (s.Turn + s.Upright) % 180 != 0;
         int[] cols = Edges(s, true, swap), rows = Edges(s, false, swap);
         long begin = (long)(from * SECOND), end = (long)(to * SECOND), step = SECOND / fps, last = -1, heard = 0, said = 0;
@@ -177,6 +178,11 @@ namespace PaneApp {
             got.ConvertToContiguousBuffer(out inb);
             MFCreateMemoryBuffer(s.OutW * s.OutH * 4, out outb);
             inb.Lock(out p, out max, out len); outb.Lock(out q, out max, out len);
+            if (trace) { // where the moving square is in this frame
+              byte* row = (byte*)p + (long)Math.Abs(stride) * (fh / 2); long sum = 0, n2 = 0;
+              for (int x = 0; x < fw; x++) if (row[x * 4 + 1] > 200) { sum += x; n2++; }
+              Console.Error.Write(" " + (now * 30.0 / SECOND).ToString("0.0") + ":" + (n2 > 0 ? sum / n2 : -1));
+            }
             // A picture stored bottom line first starts at its last line.
             Draw(stride < 0 ? new IntPtr(p.ToInt64() + (long)-stride * (fh - 1)) : p, stride, q, s, cols, rows, swap);
             outb.Unlock(); inb.Unlock();

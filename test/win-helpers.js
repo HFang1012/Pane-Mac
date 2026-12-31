@@ -180,6 +180,11 @@ async function filesChecks() {
     await check('files media squeeze', async () => { media({ input: clip, output: at('s.mov'), format: 'mov', quality: 0.1 }); must(fs.readFileSync(at('s.mov')).toString('latin1', 4, 12) === 'ftypqt  ', 'not a MOV'); return `${fs.statSync(clip).size} → ${fs.statSync(at('s.mov')).size}`; });
     // What Pane's Compress card asks for (squeeze.js, movie.js): a type, a rate, a longest side, and a size to fit in.
     const Movie = require('../movie.js'), exe = path.join(__dirname, '..', 'native', 'pane-files.exe'), box = (f) => fs.readFileSync(f).toString('latin1');
+    for (const [name, ops, env] of [['b2 low', { codec: 'h264', videoBits: 21000 }], ['b2 high', { codec: 'h264', videoBits: 900000 }], ['b0 low', { codec: 'h264', videoBits: 21000 }, { PANE_BETWEEN: '0' }], ['b0 high', { codec: 'h264', videoBits: 900000 }, { PANE_BETWEEN: '0' }], ['b1', { codec: 'h264', videoBits: 300000 }, { PANE_BETWEEN: '1' }], ['plain', {}]]) await check(`TRACE ${name}`, async () => {
+      const go = (o, e) => { const r = spawnSync(bin('pane-files'), ['media', JSON.stringify(o)], { encoding: 'utf8', env: { ...process.env, PANE_TRACE: '1', ...e } }); return r.stderr.trim().slice(0, 330) + ' … ' + r.stderr.trim().slice(-50); };
+      console.log('in ', go({ input: clip, output: at('tr.mp4'), format: 'mp4', start: 0, end: 0.6666666, mute: true, ...ops }, env));
+      console.log('out', go({ input: at('tr.mp4'), output: at('tr2.mp4'), format: 'mp4', start: 0, end: 5, mute: true }), JSON.stringify(run('pane-files', 'probe', at('tr.mp4'))));
+    });
     for (const codec of ['h264', 'hevc', 'av1']) await check(`files compress ${codec}`, async () => {
       const out = at(`z-${codec}.mp4`);
       try { await Movie.ask(exe, ['media', JSON.stringify({ input: clip, output: out, format: 'mp4', start: 0, end: 2, codec, videoBits: 60000, maxSide: 200, mute: true })]); }

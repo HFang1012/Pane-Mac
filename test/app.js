@@ -266,14 +266,14 @@ async function jotTimes(T) {
   await step('jot: a length you type', async () => {
     await js(w, "document.getElementById('modeIn').click()");
     await type('own', '1h 30m'); await shot(w, 'jot-length', 450);
-    const inTime = (min) => js(w, `clock(Date.now() + ${min} * 60000)`);
-    must((await see()).when === `at ${await inTime(90)}`, JSON.stringify(await see()));
+    const comes = async (min) => { const { when } = await see(); return (await js(w, `[${min} - 1, ${min}].map((m) => 'at ' + clock(Date.now() + m * 60000))`)).includes(when); }; // the minute may have turned
+    must(await comes(90), JSON.stringify(await see()));
     await press('Up'); must((await see()).own === '1h 35m', JSON.stringify(await see()));
     await press('Down', ['shift']); must((await see()).own === '1h 34m', JSON.stringify(await see()));
     await type('own', '1h x'); must(/^try/.test((await see()).when), JSON.stringify(await see()));
     await js(w, 'text.focus()').catch(() => js(w, "document.getElementById('text').focus()"));
     await wait(60);
-    const r = await see(); must(r.own === '1h' && r.when === `at ${await inTime(60)}`, `after nonsense: ${JSON.stringify(r)}`);
+    const r = await see(); must(r.own === '1h' && (await comes(60)), `after nonsense: ${JSON.stringify(r)}`);
     await type('own', '45'); await press('Return');
     const e = await see(); must(e.own === '45m' && e.focus === 'text', JSON.stringify(e));
     await shot(w, 'jot-length-set', 450);

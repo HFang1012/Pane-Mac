@@ -116,7 +116,7 @@ To see Pane's Windows words and keys on a Mac, start it with `PANE_AS=win32 npm 
 | `native/pane-files.swift` | Tweak's native helper (finding files under the pointer, media edits) |
 | `native/win/` | The Windows helpers in C#, and `Setup.cs`, the installer |
 | `scripts/` | Packaging, signing, icons, the DMG, and native builds |
-| `test/` | Checks for the helpers, the key hook, the installer and Pane itself. The [Windows workflow](.github/workflows/windows.yml) runs them on Windows 10 and 11 |
+| `test/` | Checks for the helpers, the key hook, the installer and Pane itself. The [Windows workflow](.github/workflows/windows.yml) runs them on Windows Server 2022 and 2025, the server versions of Windows 10 and 11 |
 | `docs/` | The website, served by GitHub Pages, with `install.sh` and `install.ps1`. `os.js` holds its Mac and Windows words |
 
 ### Native pieces

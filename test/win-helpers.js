@@ -123,7 +123,7 @@ async function deskChecks() {
       await ask('cap', { caps: { [mum.pid]: 0, [pid]: 0 } });
       await wait(400);
       const [m2, k2] = await used([mum.pid, pid], 1200), say = `${m}% and ${k}%, let go: ${m2}% and ${k2}%`;
-      must(near(m + k, 60, 14) && k <= 50 && m > 8 && m2 > 60 && k2 > 60, say);
+      must(near(m + k, 60, 14) && k >= 18 && k <= 50 && m > 8 && m2 > 60 && k2 > 60, say);
       return say;
     } finally { mum.kill(); try { process.kill(pid); } catch {} }
   });

@@ -4,6 +4,7 @@
 //   … test/app.js looks, or … test/app.js ways  only the windows, or only the ways each tool opens
 //   … test/app.js squeeze                      only a video being compressed (PANE_TEST_CLIP: another video to use)
 //   … test/app.js grab                         only Grab's wheel: its kinds and a file's details
+//   … test/app.js jot                          only typing Jot's times
 //   … test/app.js ways:jot,spin,wheels          only those, to run several at once (`wheels`: a wheel that stays, dots, the pages)
 // On Windows (GitHub's; .github/workflows/windows.yml) it's all real: windows show, and files are really saved.
 const electron = require('electron');
@@ -13,7 +14,7 @@ const os = require('os');
 const path = require('path');
 
 const WIN = process.platform === 'win32', tag = WIN ? 'win' : process.env.PANE_AS === 'win32' ? 'as-win' : 'mac';
-const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|grab|fail)/.test(a)) || '').split(':');
+const [part, some] = (process.argv.slice(2).find((a) => /^(ways|looks|squeeze|grab|jot|fail)/.test(a)) || '').split(':');
 const out = path.join(__dirname, 'out', part && part !== "looks" ? `${tag}-${part}${some ? `-${some.replace(/\W/g, "-")}` : ""}` : tag), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-app-'));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
@@ -206,6 +207,7 @@ async function look() {
     await wait(800);
     return got.join(' ');
   });
+  if (part === 'jot') { await jotTimes(T); return; }
   if (part === 'grab') { await grabWheel(T, at, set); return; }
   if (part === 'squeeze') { await squeeze(T, at); return; }
   if (part !== 'looks') await ways(T, set);
@@ -231,6 +233,7 @@ async function look() {
   }
   await squeeze(T, at);
   await grabWheel(T, at, set);
+  await jotTimes(T);
   const W = global.__scrawlTest.winUI;
   if (W) {
     await step('tray menu', async () => { W.test.openPop(); const p = await until(() => W.test.pop()?.open && W.test.pop(), 'the menu'); await shot(p.win, 'tray', 700); W.test.closePop(); });
@@ -238,6 +241,63 @@ async function look() {
   }
   await step('away', async () => { T.showAway(true); const w = await until(() => T.awayWins()[0], 'Away'); await shot(w.win || w, 'away', 2500); T.hideAway(); await wait(900); });
   for (const [id, w] of T.overlays) if (w?.webContents) await step(`overlay ${id}`, async () => { await loaded(w); });
+}
+
+// Jot's times, typed with real keys.
+async function jotTimes(T) {
+  const js = (w, code) => w.webContents.executeJavaScript(code, true);
+  T.jot.close(); await until(() => !T.jot.composer(), 'the last note to go');
+  T.jot.open();
+  const w = (await until(() => T.jot.composer(), 'the note')).win;
+  await until(() => js(w, "!!document.getElementById('atIn') && !!document.getElementById('when').textContent"), 'its page');
+  await wait(700);
+  const press = async (key, modifiers = []) => { for (const type of ['keyDown', 'keyUp']) w.webContents.sendInputEvent({ type, keyCode: key, modifiers }); await wait(30); };
+  const type = async (id, text) => { await js(w, `document.getElementById('${id}').blur(); document.getElementById('${id}').focus()`); await wait(80); for (const c of text) w.webContents.sendInputEvent({ type: 'char', keyCode: c }); await wait(120); };
+  const see = () => js(w, "({ own: document.getElementById('own').value, at: document.getElementById('atIn').value, half: document.getElementById('half').textContent, h24: document.getElementById('half').hidden, day: document.getElementById('atDay').textContent, when: document.getElementById('when').textContent, focus: document.activeElement.id })");
+  const must = (ok, what) => { if (!ok) throw new Error(what); };
+  w.webContents.focus();
+  await step('jot: a length you type', async () => {
+    await js(w, "document.getElementById('modeIn').click()");
+    await type('own', '1h 30m'); await shot(w, 'jot-length', 450);
+    const inTime = (min) => js(w, `clock(Date.now() + ${min} * 60000)`);
+    must((await see()).when === `at ${await inTime(90)}`, JSON.stringify(await see()));
+    await press('Up'); must((await see()).own === '1h 35m', JSON.stringify(await see()));
+    await press('Down', ['shift']); must((await see()).own === '1h 34m', JSON.stringify(await see()));
+    await type('own', '1h x'); must(/^try/.test((await see()).when), JSON.stringify(await see()));
+    await js(w, 'text.focus()').catch(() => js(w, "document.getElementById('text').focus()"));
+    await wait(60);
+    const r = await see(); must(r.own === '1h' && r.when === `at ${await inTime(60)}`, `after nonsense: ${JSON.stringify(r)}`);
+    await type('own', '45'); await press('Return');
+    const e = await see(); must(e.own === '45m' && e.focus === 'text', JSON.stringify(e));
+    await shot(w, 'jot-length-set', 450);
+    return e.when;
+  });
+  await step('jot: a time of day you type', async () => {
+    await js(w, "document.getElementById('modeAt').click()"); await wait(150);
+    const got = [];
+    const says = async (text, at, half) => { await type('atIn', text); await press('Return'); const r = await see(); must(r.at === (r.h24 ? at[1] : at[0]) && (r.h24 || r.half === half) && r.focus === 'text', `${text}: ${JSON.stringify(r)}`); got.push(`${text} → ${r.at} ${r.half} ${r.day}`); };
+    await says('430p', ['4:30', '16:30'], 'PM');
+    await says('16:45', ['4:45', '16:45'], 'PM');
+    await says('9am', ['9:00', '09:00'], 'AM');
+    await says('tomorrow 8am', ['8:00', '08:00'], 'AM'); must((await see()).day === 'Tomorrow', 'not tomorrow');
+    await type('atIn', '515pm'); await shot(w, 'jot-time-typing', 400);
+    await press('Up'); must(/5:20$|17:20/.test((await see()).at), JSON.stringify(await see()));
+    if (!(await see()).h24) { await js(w, "document.getElementById('half').click()"); must((await see()).half === 'AM', 'AM and PM didn’t swap'); }
+    await js(w, "document.getElementById('atDay').click()"); await wait(400); await shot(w, 'jot-time', 200);
+    await type('atIn', '99'); await js(w, "document.getElementById('text').value = 'Test'"); await press('Return', ['meta']); await wait(200);
+    must(!!T.jot.composer() && !T.jot.notes().some((n) => n.text === 'Test'), 'it sent a time it couldn’t read');
+    await js(w, "document.getElementById('text').blur(); document.getElementById('atIn').blur()"); await wait(60);
+    const fits = await js(w, "(() => { const r = document.getElementById('atRow').getBoundingClientRect(); return [...document.querySelectorAll('#atRow *')].every((x) => x.getBoundingClientRect().right <= r.right + 0.5); })()"); must(fits, 'it doesn’t fit');
+    return got.join(', ');
+  });
+  await step('jot: sent for tomorrow', async () => {
+    await type('atIn', 'tomorrow 11:59pm'); const before = T.jot.notes().length;
+    await press('Return', ['meta']);
+    const n = await until(() => T.jot.notes().length > before && T.jot.notes().at(-1), 'the note');
+    const d = new Date(n.due), t = new Date(Date.now() + 86400000);
+    must(d.getDate() === t.getDate() && d.getHours() === 23 && d.getMinutes() === 59, d.toString());
+    return d.toString().slice(0, 21);
+  });
 }
 
 // Grab's wheel, on a folder of its own: only one kind at a time, and a double-click for a file's details.
@@ -348,10 +408,63 @@ async function squeeze(T, at) {
     if (off > 12) throw new Error(`they’re ${off.toFixed(1)} apart`);
     await shot(w, 'squeeze-compare', 1300);
     await js(w, "document.querySelector('.cmp .closer').click(); document.querySelector('.cmp .closer').click()"); await shot(w, 'squeeze-closer', 600); await js(w, "document.querySelector('.cmp .closer').click()");
-    const go = await js(w, "$('video').play().then(() => new Promise((r) => setTimeout(() => { const c = document.querySelector('.cmp').className; $('video').pause(); r(c); }, 200)))");
-    if (go.includes(' on')) throw new Error('it should be gone while playing');
-    await settled('it to come back when paused');
     return `${off.toFixed(2)} apart`;
+  });
+  // The whole clip, playing: both in step, on through its pieces and round again, and still there when a setting changes.
+  const going = (what) => until(() => js(w, 'K.compare.playing()'), what, 20000);
+  const apart = () => js(w, `(() => { const px = [...document.querySelectorAll('.cmp canvas')].map((i) => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 64, 48); return x.getImageData(0, 0, 64, 48).data; }); let d = 0; for (let i = 0; i < px[0].length; i++) d += Math.abs(px[0][i] - px[1][i]); return d / px[0].length; })()`);
+  const pick = (m) => js(w, `document.querySelector('.cmpbar [data-v=${m}]').click()`);
+  await step('compress: the whole video, compared as it plays', async () => {
+    const long = await js(w, "$('video').duration");
+    if (long < 12) await js(w, `PIECE = ${long / 3}`);
+    const t0 = Date.now();
+    await js(w, 'K.tl.play()'); await going('it to play');
+    const began = Date.now() - t0, seen = new Set(), offs = [], diffs = [], held = [];
+    let was = -1, round = false;
+    for (let t = Date.now(); Date.now() - t < (long < 12 ? long * 1600 + 1500 : 23000);) {
+      const p = await js(w, "({ ...K.compare.playing(), held: K.compare.held(), t: $('video').currentTime })");
+      held.push(p.held);
+      if (p.t < was - 0.5) round = true; was = p.t;
+      if (p.piece != null) { seen.add(p.piece); offs.push(Math.abs(p.off)); diffs.push(await apart()); }
+      await wait(90);
+    }
+    offs.sort((a, b) => a - b); diffs.sort((a, b) => a - b);
+    const mid = offs[offs.length >> 1], text = `began in ${began} ms, ${seen.size} pieces, ${(mid * 1000).toFixed(0)} ms apart (most ${(offs.at(-1) * 1000).toFixed(0)}), pictures ${diffs[diffs.length >> 1].toFixed(1)} apart (most ${diffs.at(-1).toFixed(1)}), waiting ${held.filter(Boolean).length} of ${held.length}`;
+    if (seen.size < (long < 12 ? 3 : Math.round(long / 10)) || mid > 0.03 || diffs[diffs.length >> 1] > 14 || (long < 12 && !round)) throw new Error(`${text}, round: ${round}`);
+    await shot(w, 'squeeze-playing', 0);
+    return text;
+  });
+  await step('compress: side by side as it plays', async () => {
+    if (await js(w, "$('video').paused")) { await js(w, 'K.tl.play()'); await going('it to play'); } // a long one has played to its end
+    await pick('two'); await wait(300);
+    if (!(await shown()).includes('two') || !(await js(w, 'K.compare.playing()'))) throw new Error(await shown());
+    await shot(w, 'squeeze-two', 300);
+    await drag(20); await until(() => js(w, "!document.querySelector('.cmp').classList.contains('busy') && !!K.compare.playing()"), 'the new setting to play', 20000);
+    await js(w, 'K.tl.play()'); // stop
+    await until(async () => (await shown()).split(' ').sort().join(' ') === 'cmp on two', 'the frame it stopped on', 20000);
+    await shot(w, 'squeeze-two-paused', 300);
+    await js(w, "commit({ ...state, rot: 90, crop: { x: 0, y: 0, w: Math.round(K.W / 2 / 2) * 2, h: K.H } })");
+    await js(w, 'K.tl.play()'); await going('it to play turned'); await shot(w, 'squeeze-two-turned', 500);
+    await js(w, 'K.tl.play()'); await js(w, "commit({ ...state, rot: 0, crop: null })");
+    const box = await js(w, "(() => { const a = $('wrap').getBoundingClientRect(), b = document.querySelector('.cmp').getBoundingClientRect(); return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom; })()");
+    if (!box) throw new Error('it doesn’t fit');
+  });
+  await step('compress: just the video', async () => {
+    await pick('off'); await js(w, 'K.tl.play()'); await wait(300);
+    if ((await shown()).includes(' on') || (await js(w, "$('video').paused"))) throw new Error(await shown());
+    await js(w, 'K.tl.play()'); await pick('line'); await drag(5); await settled('it to come back when paused');
+    // Pressed again before it began: it never starts.
+    await js(w, 'K.tl.play(); K.tl.play()'); await wait(400);
+    if (await js(w, "K.compare.held() || !$('video').paused")) throw new Error('it played anyway');
+  });
+  if (process.env.PANE_TEST_CLIP && (await js(w, "codecList.includes('hevc-slow')"))) await step('compress: the slow type gets ready first', async () => {
+    await js(w, "$('video').currentTime = 6; commit({ ...state, codec: 'hevc-slow', squeeze: 60 })"); await wait(600);
+    const t = Date.now(); await js(w, 'K.tl.play()'); await wait(700); await shot(w, 'squeeze-making', 0);
+    if (!(await js(w, 'K.compare.held()'))) throw new Error('it isn’t waiting');
+    await going('it to play'); const ms = Date.now() - t;
+    let held = 0; for (let i = 0; i < 60; i++) { if (await js(w, 'K.compare.held()')) held++; await wait(100); }
+    await js(w, "$('video').pause(); commit({ ...state, codec: null, squeeze: 5 })"); await settled('the frame again');
+    return `${ms} ms to begin, then waiting ${held} of 60`;
   });
   await step('compress: turned and cropped', async () => {
     await js(w, "commit({ ...state, rot: 90, crop: { x: 0, y: 0, w: Math.round(K.W / 2 / 2) * 2, h: K.H } })"); await settled('the turned frame');

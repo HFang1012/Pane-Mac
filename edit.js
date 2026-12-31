@@ -1121,7 +1121,8 @@ const ImageKind = {
 };
 
 // ============ video and sound: the shared timeline ============
-function timeline(host, media, { onSeek, getRange, setRange, begin, end }) {
+// `player`: who starts it, when that isn't the video or song itself (the before and after gets its copy ready first).
+function timeline(host, media, { onSeek, getRange, setRange, begin, end, player }) {
   const tl = el('div', 'timeline', `<button class="play" id="play" aria-label="Play">${icon('play')}</button>
     <div class="track" id="track"><div class="strip" id="strip"></div><div class="out-l" id="outL"></div><div class="out-r" id="outR"></div>
     <div class="trim l" id="trimL" title="Start"></div><div class="trim r" id="trimR" title="End"></div><div class="head" id="head"></div></div>
@@ -1180,11 +1181,12 @@ function timeline(host, media, { onSeek, getRange, setRange, begin, end }) {
   });
   const play = () => {
     const { start, end } = getRange();
-    if (media.paused) { if (media.currentTime < start || media.currentTime >= end - 0.05) media.currentTime = start; media.play(); } else media.pause();
+    if (player?.()?.stop()) return; // it was still getting ready
+    if (media.paused) { if (media.currentTime < start || media.currentTime >= end - 0.05) media.currentTime = start; (player?.() || media).play(); } else media.pause();
   };
   $('play').addEventListener('click', (e) => { e.currentTarget.blur(); play(); });
   media.addEventListener('play', () => { parked = null; $('play').innerHTML = icon('pause'); loop(); });
-  media.addEventListener('pause', () => { $('play').innerHTML = icon('play'); place(); });
+  media.addEventListener('pause', () => { $('play').innerHTML = icon(player?.()?.held() ? 'pause' : 'play'); place(); });
   media.addEventListener('ended', () => { parked = getRange().end; $('play').innerHTML = icon('play'); place(); media.dispatchEvent(new Event('parked')); });
   // While playing: stay inside the trimmed part, looping back to its start.
   function loop() {
@@ -1224,7 +1226,7 @@ const VideoKind = {
     stage.innerHTML = '<div class="canvas-wrap" id="wrap"><div class="frame enter" id="frame"><video id="video" preload="auto" playsinline></video></div></div>';
     const v = $('video');
     v.src = F.url;
-    this.v = v;
+    this.v = v; this.compare = null;
     await waitMeta(v);
     this.W = v.videoWidth; this.H = v.videoHeight;
     state = { start: 0, end: v.duration, crop: null, rot: 0, fh: false, fv: false, vol: 1, mute: false, gifFps: null, gifWidth: null, squeeze: 100, codec: null, side: 0, target: null };
@@ -1238,6 +1240,7 @@ const VideoKind = {
     const range = () => ({ start: state.start, end: state.end });
     let pre = null;
     this.tl = timeline(stage, v, {
+      player: () => this.compare,
       getRange: range, setRange: (r) => { state = { ...state, ...r }; },
       begin: () => { pre = JSON.stringify(state); }, end: () => { if (pre !== JSON.stringify(state)) { hist.past.push(pre); hist.future = []; changed(); this.trim.sync(); } },
     });
@@ -1251,8 +1254,9 @@ const VideoKind = {
     const wrap = $('wrap');
     if (!wrap || !state) return; // between files (after a save reopens it), the last one's watcher may still fire
     const turned = state.rot % 180 && !this.crop.isLive();
-    const aw = wrap.clientWidth - 68, ah = wrap.clientHeight - 68;
-    const k = turned ? Math.min(aw / this.H, ah / this.W) : Math.min(aw / this.W, ah / this.H);
+    const two = this.compare?.two(), aw = (wrap.clientWidth - 68 - (two ? this.compare.GAP : 0)) / (two ? 2 : 1), ah = wrap.clientHeight - 68;
+    const W = (two && state.crop?.w) || this.W, H = (two && state.crop?.h) || this.H; // side by side, only what's kept is shown
+    const k = turned ? Math.min(aw / H, ah / W) : Math.min(aw / W, ah / H);
     this.v.style.width = `${Math.round(this.W * k)}px`; this.v.style.height = `${Math.round(this.H * k)}px`;
     // Cropping works on the upright picture; the turn and flips show again after.
     $('frame').style.transform = this.crop.isLive() ? 'none' : `scale(${state.fh ? -1 : 1}, ${state.fv ? -1 : 1}) rotate(${state.rot}deg)`;

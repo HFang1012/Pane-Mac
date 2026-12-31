@@ -135,4 +135,13 @@ async function sample(helper, ops, at, { fps, before, signal, short }) {
   } finally { [movie, was, now].forEach(gone); }
 }
 
-module.exports = { ask, weigh, rateOf, save, measure, sample };
+// A piece of the clip as it comes out, for playing beside the video. Pane keeps it in memory, so no file stays.
+async function piece(helper, ops, { signal, line }) {
+  const out = temp('mp4');
+  try {
+    await ask(helper, ['media', JSON.stringify({ ...ops, mute: true, format: 'mp4', output: out })], { signal, line });
+    return await fsp.readFile(out);
+  } finally { gone(out); }
+}
+
+module.exports = { ask, weigh, rateOf, save, measure, sample, piece };

@@ -1620,9 +1620,9 @@ ipcMain.on('jot:fit', (e, h) => {
 ipcMain.on('jot:cancel', (e) => { if (fromComposer(e)) closeComposer(); });
 ipcMain.handle('jot:send', (e, { text, minutes, at, atText, image }) => {
   if (!fromComposer(e)) return false;
-  // A time of day ("at 4:30 PM"), up to a day ahead; or a number of minutes.
+  // A time of day ("at 4:30 PM"), today or tomorrow; or a number of minutes.
   const now0 = Date.now();
-  const byClock = Number.isFinite(at) && at > now0 && at <= now0 + 1441 * 60000;
+  const byClock = Number.isFinite(at) && at > now0 && at <= now0 + 2881 * 60000;
   const m = byClock ? Math.max(1, Math.round((at - now0) / 60000)) : Math.max(1, Math.min(1440, Math.round(Number(minutes)) || 15));
   const shot = typeof image === 'string' && path.dirname(image) === jotDir() && fs.existsSync(image) ? image : null;
   composer.shots.delete(shot);
@@ -2350,10 +2350,10 @@ const codecsWith = (src) => (codecs ??= Promise.all(['hevc', 'av1'].map((codec) 
   .then((l) => ['h264', ...l.filter(Boolean)]));
 ipcMain.handle('tweak:codecs', (e) => { const w = editorFor(e); return w ? codecsWith(w.filePath) : ['h264']; });
 // Each window runs one of each at a time: a new one, a save or closing the window stops the last.
-const trying = new WeakMap(); // window -> { measure, sample }: what stops them
+const trying = new WeakMap(); // window -> { measure, sample, piece }: what stops them
 function startTrying(w, what) {
   let on = trying.get(w);
-  if (!on) { trying.set(w, on = {}); w.once('closed', () => { on.measure?.abort(); on.sample?.abort(); }); }
+  if (!on) { trying.set(w, on = {}); w.once('closed', () => { for (const x of Object.values(on)) x.abort(); }); }
   on[what]?.abort();
   return (on[what] = new AbortController()).signal;
 }
@@ -2373,6 +2373,14 @@ ipcMain.handle('tweak:sample', async (e, job) => {
   const signal = startTrying(w, 'sample');
   if (!job) return null;
   try { return await Movie.sample(helperPath(), { ...job.ops, input: w.filePath }, job.at, { fps: job.fps, before: job.before, short: job.short, signal }); } catch (err) { return signal.aborted ? null : { error: err.message }; }
+});
+ipcMain.handle('tweak:piece', async (e, job) => {
+  const w = editorFor(e);
+  if (!w) return null;
+  const signal = startTrying(w, 'piece');
+  if (!job) return null;
+  const line = (v) => { if (!signal.aborted && !w.isDestroyed()) w.webContents.send('tweak:piecing', { id: job.id, v }); };
+  try { return { bytes: await Movie.piece(helperPath(), { ...job.ops, start: job.start, end: job.end, input: w.filePath }, { signal, line }) }; } catch (err) { return signal.aborted ? null : { error: err.message }; }
 });
 // A picked part of a picture onto the clipboard (Copy and Cut in the editor).
 // (This Electron's clipboard is the async one, in ClipboardItems like the web's: there's no writeImage.)

@@ -215,34 +215,61 @@ function squeezeCard(kind, compare) {
 }
 
 // ============ before and after, on the video ============
-// While the video is paused and being compressed, its own frame is shown twice in the same place: as it is on the
-// left of a line, as it will be on the right. Drag the line. The magnifier looks closer, following the pointer.
+// While a video is being compressed it's shown twice: as it is, and as it will be. One over the other with a line to
+// drag, or side by side. Paused, that's the frame you're on. Playing, it's the whole clip: Pane makes the compressed
+// one a piece at a time, a little ahead, and plays each in step with the video. The magnifier follows the pointer.
+let PIECE = 10; // seconds: a file has a key frame this often, so a piece looks like that part of it will
+const PIECES_MOST = 300 * MB; // kept in memory; the ones furthest from the playhead go first
+let lastCompare = null; // the video before this one's, to clear away
+scrawl.on('tweak:piecing', (m) => lastCompare?.piecing(m));
 function compareView(kind) {
-  const wrap = $('wrap'), v = kind.v;
-  const c = el('div', 'cmp', `<div class="lens"><div class="side was"><img alt=""></div><div class="side now"><img alt=""></div></div>
+  lastCompare?.bye();
+  const wrap = $('wrap'), v = kind.v, GAP = 12;
+  const side = (k) => `<div class="side ${k}"><div class="lens"><img alt=""><canvas></canvas></div></div>`;
+  const c = el('div', 'cmp', `${side('was')}${side('now')}
     <div class="split" role="slider" tabindex="0" aria-label="Before and after" aria-valuemin="0" aria-valuemax="100"><i>${icon('compare', 2.6)}</i></div>
     <span class="tag l">Before<b></b></span><span class="tag r">After<b></b></span><button class="closer" title="Look closer">1×</button>`);
-  wrap.append(c);
-  const [was, now] = c.querySelectorAll('img'), split = c.querySelector('.split'), lens = c.querySelector('.lens'), zoomer = c.querySelector('.closer');
+  const bar = el('div', 'cmpbar'), making = el('div', 'making', '<span></span><i></i>');
+  wrap.append(c, bar, making);
+  const [was, now] = c.querySelectorAll('img'), [wasC, nowC] = c.querySelectorAll('canvas'), split = c.querySelector('.split'), zoomer = c.querySelector('.closer');
   let cut = 50, zoom = 1, plan = null, P = null, shown = null, running = false, seen = false;
+  let mode = localStorage.getItem('compare') === 'two' ? 'two' : 'line'; // or 'off'
+  const modes = segRow(bar, '', [['line', 'Slider', 'Drag a line between before and after'], ['two', 'Side by side', 'Before and after next to each other'], ['off', 'Off', 'Just the video']], setMode);
+  bar.querySelector('.seg').setAttribute('aria-label', 'How to compare');
+  modes.set(mode);
+
   const line = (x) => { cut = clamp(x, 0, 100); c.style.setProperty('--cut', `${cut}%`); split.setAttribute('aria-valuenow', Math.round(cut)); };
   line(50);
-  const can = () => plan && v.paused && !v.seeking && v.readyState >= 2 && !kind.crop.isLive() && !document.body.classList.contains('saving');
-  const frameAt = () => { const fps = P.fps || 30; return (clamp(Math.floor(v.currentTime * fps + 0.01), 0, Math.max(0, Math.floor((P.duration || v.duration) * fps) - 1)) + 0.5) / fps; };
-  // The whole frame is shown even when it's cropped, so it gets the same bits for each pixel, at the same scale.
-  const wanted = () => {
+  const wants = () => !!plan && mode !== 'off' && !kind.crop.isLive();
+  const two = () => mode === 'two' && wants();
+  const can = () => wants() && v.paused && !holding && !v.seeking && v.readyState >= 2 && !document.body.classList.contains('saving');
+  const fps = () => P.fps || 30;
+  const frameAt = () => (clamp(Math.floor(v.currentTime * fps() + 0.01), 0, Math.max(0, Math.floor((P.duration || v.duration) * fps()) - 1)) + 0.5) / fps();
+  // The whole frame is made even when it's cropped, so it gets the same bits for each pixel, at the same scale.
+  const opsNow = () => {
     const s = state, area = s.crop ? (s.crop.w * s.crop.h) / (P.w * P.h) : 1, k = plan.k;
-    const ops = { codec: plan.codec, videoBits: Math.round(plan.bits / area), maxSide: k < 1 ? Math.max(Math.max(P.w, P.h) * k, (Math.min(P.w, P.h) * k * 16) / 9) : undefined };
-    return { ops, at: frameAt(), fps: P.fps || 30, short: !!CODECS[plan.codec].slow };
+    return { codec: plan.codec, videoBits: Math.round(plan.bits / area), maxSide: k < 1 ? Math.max(Math.max(P.w, P.h) * k, (Math.min(P.w, P.h) * k * 16) / 9) : undefined };
   };
-  const hide = () => { c.classList.remove('on'); };
+  const slow = () => !!CODECS[plan.codec].slow;
+  const wanted = () => ({ ops: opsNow(), at: frameAt(), fps: fps(), short: slow() });
+  // Nothing to compare at this moment yet. Over the video, that's what shows; side by side, the left is drawn from it.
+  function away() {
+    lived = false;
+    if (!two()) { c.classList.remove('on', 'live', 'stale'); return; }
+    draw(wasC, v);
+    c.classList.add('on', 'live', 'stale');
+  }
   function place() {
     const s = state;
     if (!s) return;
-    const w = parseFloat(v.style.width) || 0, h = parseFloat(v.style.height) || 0, turned = s.rot % 180;
-    Object.assign(c.style, { width: `${turned ? h : w}px`, height: `${turned ? w : h}px` });
-    const r = s.crop, clip = r ? `inset(${(r.y / kind.H) * 100}% ${(1 - (r.x + r.w) / kind.W) * 100}% ${(1 - (r.y + r.h) / kind.H) * 100}% ${(r.x / kind.W) * 100}%)` : '';
-    for (const i of [was, now]) Object.assign(i.style, { width: `${w}px`, height: `${h}px`, clipPath: clip, transform: `translate(-50%, -50%) scale(${s.fh ? -1 : 1}, ${s.fv ? -1 : 1}) rotate(${s.rot}deg)` });
+    const w = parseFloat(v.style.width) || 0, h = parseFloat(v.style.height) || 0, turned = s.rot % 180, both = two(), r = s.crop;
+    wrap.classList.toggle('two', both); c.classList.toggle('two', both);
+    const kx = w / kind.W, ky = h / kind.H, cw = both && r ? r.w * kx : w, ch = both && r ? r.h * ky : h; // what each shows
+    const bw = Math.round(turned ? ch : cw), bh = Math.round(turned ? cw : ch);
+    Object.assign(c.style, { width: `${both ? bw * 2 + GAP : bw}px`, height: `${bh}px` });
+    const clip = r ? `inset(${(r.y / kind.H) * 100}% ${(1 - (r.x + r.w) / kind.W) * 100}% ${(1 - (r.y + r.h) / kind.H) * 100}% ${(r.x / kind.W) * 100}%)` : '';
+    const off = both && r ? ` translate(${w / 2 - (r.x + r.w / 2) * kx}px, ${h / 2 - (r.y + r.h / 2) * ky}px)` : '';
+    for (const i of [was, now, wasC, nowC]) Object.assign(i.style, { width: `${w}px`, height: `${h}px`, clipPath: clip, transform: `translate(-50%, -50%) scale(${s.fh ? -1 : 1}, ${s.fv ? -1 : 1}) rotate(${s.rot}deg)${off}` });
   }
   async function put(img, bytes) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' })), old = img.src;
@@ -251,15 +278,17 @@ function compareView(kind) {
     img.src = url;
     if (old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 1000);
   }
+  // ---------- paused: this frame ----------
   // One at a time: the newest setting goes next, so the picture keeps up as you drag.
   async function refresh() {
-    if (!can()) { hide(); return; }
+    if (active() && wants()) return;
+    if (!can()) { if (!wants()) c.classList.remove('on', 'live', 'stale'); else if (!two()) away(); return; }
     place();
-    const w = wanted(), key = JSON.stringify(w);
-    if (shown && shown.at !== w.at) hide(); // another moment: the video itself shows until its frame is ready
-    if (shown?.key === key) { c.classList.add('on'); c.classList.remove('busy'); return; }
+    const w = wanted(), key = JSON.stringify(w), done = () => { c.classList.add('on'); c.classList.remove('busy', 'live', 'stale'); lived = false; warm(); };
+    if (shown?.at !== w.at && !lived) away(); // another moment: the video itself shows until its frame is ready
+    if (shown?.key === key) { done(); return; }
     c.classList.add('busy');
-    if (shown?.at === w.at) c.classList.add('on');
+    if (shown?.at === w.at) { c.classList.add('on'); if (!lived) c.classList.remove('live', 'stale'); }
     if (running) return;
     running = true;
     const r = await scrawl.invoke('tweak:sample', { ...w, before: shown?.at !== w.at });
@@ -269,17 +298,160 @@ function compareView(kind) {
       await Promise.all([put(now, r.after), r.before && put(was, r.before)]);
       shown = { key, at: w.at };
       if (can() && frameAt() === w.at) {
-        c.classList.add('on');
+        c.classList.add('on'); c.classList.remove('live', 'stale'); lived = false;
         if (!seen) { seen = true; c.classList.add('hello'); setTimeout(() => c.classList.remove('hello'), 1100); }
       }
     } else if (r?.error) { c.classList.remove('busy'); return; } // nothing to show; asked again when something changes
     refresh();
   }
-  for (const e of ['pause', 'seeked', 'loadeddata']) v.addEventListener(e, refresh);
-  for (const e of ['play', 'seeking']) v.addEventListener(e, hide);
+
+  // ---------- playing: the whole clip ----------
+  let holding = false; // you pressed play, or it caught up: waiting for a piece
+  let lived = false; // stopped on a frame both were playing
+  let job = null, broken = null, ticking = false, seating = null, cur = null, spare = null, soonTimer = 0, warmTimer = 0; // cur, spare: players
+  const pieces = new Map(); // id -> { id, start, end, url, size }
+  const players = [0, 1].map(() => Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }));
+  const active = () => holding || !v.paused;
+  const on = (x, what) => new Promise((r) => { const end = () => { clearTimeout(t); x.removeEventListener(what, end); r(); }, t = setTimeout(end, 4000); x.addEventListener(what, end); });
+
+  // The clip in pieces, each starting on a frame.
+  function cutUp() {
+    const { start, end } = state, len = slow() ? PIECE / 2 : PIECE, n = Math.max(1, Math.round((end - start) / len)), f = fps(), ops = opsNow();
+    const snap = (t) => Math.max(0, Math.round(t * f) / f), from = (i) => snap(start + i * len);
+    return Array.from({ length: n }, (_, i) => { const a = from(i), b = i === n - 1 ? end : from(i + 1); return { id: JSON.stringify([ops, a, b]), ops, start: a, end: b }; });
+  }
+  const indexAt = (l, t) => Math.max(0, l.findLastIndex((p) => p.start <= t + 0.002));
+  const covers = (p, t) => p && t >= p.start - 0.05 && t < p.end + 0.002;
+  // Makes the piece you're in, then the next two, then the first again for when it comes round.
+  async function pump() {
+    if (!c.isConnected || !wants() || broken === opsKey()) return;
+    const l = cutUp(), i = indexAt(l, v.currentTime), ahead = (active() ? [l[i], l[i + 1], l[i + 2], i >= l.length - 3 && l[0]] : [l[i]]).filter(Boolean);
+    const next = ahead.find((p) => !pieces.has(p.id));
+    if (!next || (job && (job.id === next.id || (ahead.some((p) => p.id === job.id) && pieces.has(l[i].id))))) return;
+    const mine = (job = next);
+    tellMaking(0);
+    const r = await scrawl.invoke('tweak:piece', { ...next, end: next.end + (next === l.at(-1) ? 0 : 4 / fps()) });
+    if (job !== mine) return; // another took its place
+    job = null;
+    if (!c.isConnected) return;
+    if (r?.bytes) {
+      pieces.set(next.id, { ...next, url: URL.createObjectURL(new Blob([r.bytes], { type: 'video/mp4' })), size: r.bytes.length });
+      tidy();
+    } else if (r?.error) {
+      broken = opsKey();
+      if (holding) { letGo(); sorry(); v.play().catch(() => {}); }
+      return;
+    }
+    pump();
+  }
+  const sorry = () => toast('Couldn’t play it compressed. Here’s the video as it is.', null, true);
+  const opsKey = () => JSON.stringify(opsNow());
+  const pumpSoon = () => { clearTimeout(soonTimer); soonTimer = setTimeout(pump, 250); };
+  // Paused a moment: the piece under the playhead is made ready, so play starts at once. Not with the slow type.
+  const warm = () => { clearTimeout(warmTimer); warmTimer = setTimeout(() => { if (can() && !slow()) pump(); }, 700); };
+  function tidy() {
+    const using = new Set(players.map((x) => x.piece?.id)), far = (p) => Math.abs((p.start + p.end) / 2 - v.currentTime);
+    let sum = [...pieces.values()].reduce((n, p) => n + p.size, 0);
+    for (const p of [...pieces.values()].sort((a, b) => far(b) - far(a))) {
+      if (sum <= PIECES_MOST) break;
+      if (using.has(p.id) || covers(p, v.currentTime)) continue;
+      sum -= p.size; URL.revokeObjectURL(p.url); pieces.delete(p.id);
+    }
+  }
+  function tellMaking(p) { making.style.setProperty('--p', p); }
+
+  // Puts a piece in the player that isn't showing, stopped at that moment.
+  async function seat(piece, t) {
+    const x = players.find((p) => p !== cur), mine = (seating = { piece });
+    spare = null;
+    x.pause(); x.playbackRate = 1;
+    if (x.piece?.id !== piece.id) { x.piece = piece; x.src = piece.url; await on(x, 'loadeddata'); }
+    const to = clamp(t - piece.start, 0, Math.max(0, (x.duration || 0) - 0.01));
+    if (Math.abs(x.currentTime - to) > 0.001) { const s = on(x, 'seeked'); x.currentTime = to; await s; }
+    if (seating !== mine) return;
+    seating = null;
+    spare = x;
+  }
+  function swap() { cur?.pause(); cur = spare; spare = null; if (!v.paused) cur.play().catch(() => {}); }
+  function hold() {
+    holding = true;
+    lived = false;
+    making.firstChild.textContent = slow() ? `Getting ready. ${CODECS[plan.codec].name} is slow to make` : 'Getting the next part ready';
+    making.classList.add('on');
+    v.pause(); cur?.pause();
+    $('play').innerHTML = icon('pause');
+    pump(); run();
+  }
+  function letGo() { holding = false; making.classList.remove('on'); $('play').innerHTML = icon(v.paused ? 'play' : 'pause'); }
+  function run() { if (!ticking) { ticking = true; requestAnimationFrame(tick); } }
+  function tick() {
+    ticking = false;
+    if (!c.isConnected || !active()) return;
+    if (!wants() || broken === opsKey()) { cur?.pause(); c.classList.remove('on', 'live', 'stale', 'busy'); if (holding) { letGo(); v.play().catch(() => {}); } return; }
+    run();
+    if (v.seeking || v.readyState < 2) { cur?.pause(); return; }
+    const t = v.currentTime, l = cutUp(), i = indexAt(l, t), exact = pieces.get(l[i].id);
+    if (holding) {
+      if (!exact) { pump(); return; }
+      const ready = [spare, cur].find((x) => x?.piece?.id === exact.id && !x.seeking && Math.abs(x.currentTime - Math.max(0, t - exact.start)) < 0.02);
+      if (!ready) { if (!seating) seat(exact, t); return; }
+      if (ready === spare) swap();
+      letGo();
+      v.play().catch(() => {});
+      cur.play().catch(() => {});
+      return;
+    }
+    // Into the next piece, round to the start, or a new setting: over to the player that has it ready.
+    if (exact && cur?.piece?.id !== exact.id && spare?.piece?.id === exact.id && Math.abs(spare.currentTime - (t - exact.start)) < 0.3) { swap(); }
+    if (!covers(cur?.piece, t)) { hold(); return; }
+    if (cur.piece.id !== exact?.id) {
+      c.classList.add('busy'); pump();
+      if (exact && !seating) seat(exact, t + 0.12);
+    } else {
+      c.classList.remove('busy');
+      const after = l[i + 1] || (l.length > 1 && l[0]), left = l[i].end - t, got = after && pieces.get(after.id);
+      if (got && left < 3 && !seating && spare?.piece?.id !== got.id) seat(got, i + 1 < l.length ? got.start : state.start);
+      else if (!got) pump();
+    }
+    keepUp(t);
+    draw(wasC, v); draw(nowC, cur);
+    place();
+    c.classList.add('on', 'live', 'playing'); c.classList.remove('stale');
+  }
+  // In step with the video: a little faster or slower when it's a hair off, a jump when it's far.
+  function keepUp(t) {
+    const x = cur, off = x.currentTime - Math.max(0, t - x.piece.start);
+    if (x.seeking) return;
+    if (Math.abs(off) > 0.2 && !x.ended) { x.currentTime = Math.max(0, t - x.piece.start + 0.03); return; }
+    const rate = v.playbackRate * (Math.abs(off) < 0.006 ? 1 : clamp(1 - off * 1.5, 0.85, 1.15));
+    if (Math.abs(x.playbackRate - rate) > 0.01 || (rate === v.playbackRate && x.playbackRate !== rate)) x.playbackRate = rate;
+    if (x.paused && !x.ended) x.play().catch(() => {});
+  }
+  // No more dots than the screen shows.
+  function draw(canvas, from) {
+    if (!from.videoWidth) return;
+    const w = Math.min(from.videoWidth, Math.ceil((parseFloat(v.style.width) || 1) * devicePixelRatio * zoom)), h = Math.max(1, Math.round((w * from.videoHeight) / from.videoWidth));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    canvas.getContext('2d', { alpha: false }).drawImage(from, 0, 0, w, h);
+  }
+  function setMode(m) {
+    if (m === mode) return;
+    mode = m; modes.set(m);
+    if (m !== 'off') localStorage.setItem('compare', m);
+    if (!wants()) { cur?.pause(); c.classList.remove('on', 'live', 'stale', 'busy'); if (holding) { letGo(); v.play().catch(() => {}); } }
+    kind.layout();
+    if (active()) { if (wants()) run(); } else refresh();
+  }
+
+  for (const e of ['pause', 'seeked', 'loadeddata']) v.addEventListener(e, () => {
+    if (e === 'pause' && !holding) { cur?.pause(); c.classList.remove('playing'); lived = c.classList.contains('live') && !c.classList.contains('stale') && !v.seeking; }
+    refresh();
+  });
+  v.addEventListener('play', () => { if (wants()) run(); else c.classList.remove('on', 'live', 'stale'); });
+  v.addEventListener('seeking', () => { if (!active()) away(); });
 
   c.addEventListener('pointerdown', (e) => {
-    if (e.target === zoomer || e.button) return;
+    if (e.target === zoomer || e.button || two()) return;
     e.preventDefault();
     const to = (ev) => { const b = c.getBoundingClientRect(); line(((ev.clientX - b.left) / b.width) * 100); };
     c.classList.add('held');
@@ -292,17 +464,32 @@ function compareView(kind) {
   });
   c.addEventListener('pointermove', (e) => {
     if (zoom === 1 || c.classList.contains('held')) return;
-    const b = c.getBoundingClientRect();
-    lens.style.transformOrigin = `${((e.clientX - b.left) / b.width) * 100}% ${((e.clientY - b.top) / b.height) * 100}%`;
+    const b = c.getBoundingClientRect(), w = two() ? (b.width - GAP) / 2 : b.width, x = e.clientX - b.left; // the same spot in both
+    c.style.setProperty('--ox', `${clamp(((x > w ? x - w - GAP : x) / w) * 100, 0, 100)}%`);
+    c.style.setProperty('--oy', `${((e.clientY - b.top) / b.height) * 100}%`);
   });
   zoomer.addEventListener('click', () => { zoomer.blur(); zoom = zoom === 4 ? 1 : zoom * 2; zoomer.textContent = `${zoom}×`; c.style.setProperty('--zoom', zoom); });
-  return {
-    place, refresh,
+  return (lastCompare = {
+    GAP, place, refresh, two,
+    held: () => holding,
+    play: () => { if (!wants()) v.play().catch(() => {}); else if (broken === opsKey()) { sorry(); v.play().catch(() => {}); } else hold(); },
+    stop: () => { if (!holding) return false; letGo(); refresh(); return true; }, // pressed again before it began
+    piecing: (m) => { if (m.id === job?.id) tellMaking(m.v); },
+    playing: () => (cur && !cur.paused && !v.paused ? { off: cur.currentTime - (v.currentTime - cur.piece.start), piece: cur.piece.start, made: pieces.size } : null),
+    bye() {
+      for (const x of players) { x.pause(); x.removeAttribute('src'); x.load(); }
+      for (const p of pieces.values()) URL.revokeObjectURL(p.url);
+      pieces.clear(); clearTimeout(soonTimer); clearTimeout(warmTimer);
+      if (job) { job = null; scrawl.invoke('tweak:piece', null); }
+    },
     show(p, probe, bytes) {
+      const had = two();
       plan = p; P = probe;
+      bar.classList.toggle('on', !!p);
       c.querySelector('.l b').textContent = F?.size ? fmtFine(F.size) : '';
       c.querySelector('.r b').textContent = bytes ? fmtFine(bytes) : '';
-      refresh();
+      if (had !== two()) kind.layout();
+      if (active()) { if (wants()) pumpSoon(); run(); } else refresh();
     },
-  };
+  });
 }

@@ -180,20 +180,26 @@
   .seg.fill { display: flex; }
   .seg.fill button { flex: 1 1 auto; padding: 0 5px; font-size: 11.5px; }
 
-  /* Before and after, over the paused video: the same frame twice, cut by a line you drag. */
+  /* Before and after, over the video: the same frame twice, cut by a line you drag, or next to each other. */
   @property --cut { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
-  .cmp { --cut: 50%; --zoom: 1; position: absolute; left: 50%; top: 50%; translate: -50% -50%; overflow: hidden; cursor: ew-resize; touch-action: none;
+  .cmp { --cut: 50%; --zoom: 1; --ox: 50%; --oy: 50%; position: absolute; left: 50%; top: 50%; translate: -50% -50%; overflow: hidden; cursor: ew-resize; touch-action: none;
     opacity: 0; visibility: hidden; transition: opacity 180ms ease, visibility 0s 180ms; }
   .cmp.on { opacity: 1; visibility: visible; transition: opacity 180ms ease; }
   .cmp .side, .cmp .lens { position: absolute; inset: 0; overflow: hidden; }
   .cmp .now { clip-path: inset(0 0 0 var(--cut)); }
-  .cmp .lens { transform: scale(var(--zoom)); transition: transform 320ms var(--smooth); }
-  .cmp .side img { position: absolute; left: 50%; top: 50%; max-width: none; -webkit-user-drag: none; }
+  .cmp .lens { transform: scale(var(--zoom)); transform-origin: var(--ox) var(--oy); transition: transform 320ms var(--smooth); }
+  .cmp .side img, .cmp .side canvas { position: absolute; left: 50%; top: 50%; max-width: none; -webkit-user-drag: none; }
+  .cmp .side canvas { visibility: hidden; }
+  .cmp.live .side canvas { visibility: inherit; }
+  .cmp.live .side img { visibility: hidden; }
+  .cmp .now .lens { transition: transform 320ms var(--smooth), opacity 180ms ease; }
+  .cmp.stale .now .lens { opacity: 0.25; }
   .cmp .split { position: absolute; top: 0; bottom: 0; left: var(--cut); width: 2px; margin-left: -1px; background: var(--act); box-shadow: 0 0 0 1px rgba(18, 19, 42, 0.35); outline: none; }
-  .cmp .split i { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; background: var(--act); color: var(--ink); box-shadow: inset 0 -3px 0 var(--act-lip), 0 4px 12px rgba(5, 6, 20, 0.45); transition: scale 200ms var(--bouncy); }
+  .cmp .split i { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; background: var(--act); color: var(--ink); box-shadow: inset 0 -3px 0 var(--act-lip), 0 4px 12px rgba(5, 6, 20, 0.45); transition: scale 200ms var(--bouncy), opacity 200ms ease; }
   .cmp .split svg { width: 18px; height: 18px; }
   .cmp:hover .split i { scale: 1.08; } .cmp.held .split i { scale: 0.94; }
-  .cmp .split:focus-visible i { outline: 2.5px solid #ECEDFB; outline-offset: 2px; }
+  .cmp.playing:not(:hover) .split i { opacity: 0; scale: 0.7; }
+  .cmp .split:focus-visible i { outline: 2.5px solid #ECEDFB; outline-offset: 2px; opacity: 1; }
   .cmp .tag, .cmp .closer { position: absolute; font-size: 11.5px; font-weight: 800; line-height: 1.4; color: #ECEDFB; background: rgba(18, 19, 42, 0.86); padding: 4px 10px; border-radius: 8px; white-space: nowrap; }
   .cmp .tag { bottom: 10px; pointer-events: none; font-variant-numeric: tabular-nums; }
   .cmp .tag b { color: #A6A9CF; margin-left: 6px; } .cmp .tag b:empty { display: none; }
@@ -204,6 +210,23 @@
   @keyframes cmpwait { to { opacity: 0.35; } }
   .cmp.hello { animation: cmpin 1000ms var(--smooth) backwards; }
   @keyframes cmpin { from { --cut: 92%; } }
+  /* Side by side. The video under them is only what they're drawn from. */
+  .cmp.two { cursor: default; animation: none; }
+  .cmp.two .was { right: auto; width: calc((100% - 12px) / 2); }
+  .cmp.two .now { left: auto; width: calc((100% - 12px) / 2); clip-path: none; }
+  .cmp.two .split { display: none; }
+  .cmp.two .tag.r { right: auto; left: calc(50% + 16px); }
+  .canvas-wrap.two .frame { opacity: 0; pointer-events: none; }
+  /* How to compare, on the mat above the video. */
+  .cmpbar { position: absolute; top: 5px; left: 50%; translate: -50% 0; z-index: 2; width: 236px; opacity: 0; visibility: hidden; transform: translateY(-8px); transition: opacity 200ms ease, transform 300ms var(--bouncy), visibility 0s 200ms; }
+  .cmpbar.on { opacity: 1; visibility: visible; transform: none; transition: opacity 200ms ease, transform 300ms var(--bouncy); }
+  .cmpbar .field { margin: 0; } .cmpbar .seg.fill { padding: 2px; border-radius: 10px; } .cmpbar .seg.fill button, .cmpbar .seg .thumb { height: 22px; } .cmpbar .seg .thumb { top: 2px; }
+  /* Getting the next part ready to play. */
+  .making { position: absolute; left: 50%; bottom: 44px; translate: -50% 0; z-index: 2; min-width: 190px; white-space: nowrap; padding: 7px 14px 9px; border-radius: 10px; background: rgba(18, 19, 42, 0.92); color: #ECEDFB; font-size: 12px; font-weight: 800; text-align: center; pointer-events: none;
+    opacity: 0; transform: translateY(6px); transition: opacity 180ms ease, transform 260ms var(--bouncy); }
+  .making.on { opacity: 1; transform: none; transition-delay: 160ms; }
+  .making i { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: rgba(236, 237, 251, 0.2); overflow: hidden; }
+  .making i::after { content: ''; display: block; height: 100%; border-radius: 2px; background: var(--act); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); transition: transform 200ms linear; }
 
   /* Audio: the waveform on the mat. */
   .wave-wrap { position: relative; width: 100%; height: 100%; display: grid; align-content: center; gap: 18px; padding: 30px 44px; }

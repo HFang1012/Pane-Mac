@@ -55,7 +55,7 @@ function redraw() {
 }
 
 // One stroke, fed by the mouse button or by the draw key (both via pen:down). Both end in finish().
-function begin(x, y) {
+function begin(x, y, by) {
   if (!state.activeTool) return;
   const s = state.settings;
   live = {
@@ -64,6 +64,7 @@ function begin(x, y) {
     size: state.activeTool === 'eraser' ? s.eraserSize : s.pencilSize,
     points: [[x, y]],
   };
+  clicked = by === 'mouse';
   drawStroke(live);
   ring.classList.add('down');
 }
@@ -79,6 +80,7 @@ function extend(x, y) {
   ctx.lineTo(x, y);
   ctx.stroke();
 }
+let clicked = false; // the mouse button started this stroke, not the draw key
 // How far the pen actually went. A click, or a tap of the draw key, doesn't travel.
 function traveled(points) {
   let d = 0;
@@ -94,8 +96,11 @@ function forget() {
 function finish() {
   ring.classList.remove('down');
   if (!live) return;
-  // A press that never moved used to be kept as a speck the size of the pencil.
-  if (traveled(live.points) >= 2) {
+  // A click leaves a dot, under wherever it was pressed. A tap of the draw key leaves nothing: tapped twice, the
+  // same key opens Jot.
+  const moved = traveled(live.points) >= 2;
+  if (!moved) { live.points.length = 1; live.dot = true; }
+  if (moved || clicked) {
     live.points = live.points.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
     strokes.push(live);
     scrawl.send('stroke:add', displayId, live);
@@ -434,7 +439,7 @@ scrawl.on('pen:down', (p) => {
   if (!state.activeTool || live) return;
   penKey = true;
   const at = performance.now() - lastLocal < 150 && pos ? pos : p;
-  begin(at.x, at.y);
+  begin(at.x, at.y, p.by);
 });
 scrawl.on('pen:up', () => { if (penKey) { penKey = false; finish(); } });
 scrawl.on('pen:cancel', () => { if (penKey) { penKey = false; forget(); } });

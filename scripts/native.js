@@ -83,11 +83,8 @@ const WIN = {
   'pane-pointer': { src: at('win/PanePointer.cs'), make: csc([]) },
   'pane-grab': { src: at('win/PaneGrab.cs'), make: csc(['System.Windows.Forms.dll', 'System.Drawing.dll']) },
   'pane-pulse': { src: at('win/PanePulse.cs'), make: csc([]) },
-<<<<<<< Updated upstream
   'pane-cue': { src: at('win/PaneCue.cs'), make: csc([]) },
-=======
   'pane-hide': { src: at('win/PaneHide.cs'), make: csc(['System.Windows.Forms.dll', 'System.Drawing.dll']) },
->>>>>>> Stashed changes
 };
 const HELPERS = process.platform === 'win32' ? WIN : MAC;
 const EXE = process.platform === 'win32' ? '.exe' : '';

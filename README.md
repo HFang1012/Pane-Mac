@@ -21,16 +21,16 @@ Pane is an app with six tools, and more you can add. It lives in the menu bar on
 | **Away** | Blur your screen and hide the pointer while you step away, with a note and icon of your own. | `⌃⌘A` | `Ctrl+Win+A` |
 | **Spin** | Run your music from a wheel: play, pause, skip, volume, and scroll the queue. Works with Spotify, Apple Music, or any player through the media keys. | Hold right `⌘` | Hold right `Ctrl` |
 | **Jot** | Write a quick note, pick a timer, and it comes back when it's time. Snooze it or mark it done. | Double-tap left `⌃` | Double-tap left `Ctrl` |
-| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, Ctrl+click on Windows) to convert, compress, resize or rename them all at once. | Double-tap right `⌥` | Double-tap right `Alt` |
+| **Tweak** | Point at a file and edit it: crop, turn and resize pictures, trim videos and songs, find and replace in text, rename or convert. Drag around several (or ⌘-click, Ctrl+click on Windows) to convert, compress, resize or rename them all at once. Compressing a video shows before and after on the picture and a size that follows the slider, or type the size you want. | Double-tap right `⌥` | Double-tap right `Alt` |
 | **Debug** | A small panel that scores how your computer is holding up and offers one-click fixes. | `⌃⌘B` | `Ctrl+Win+B` |
 | **Plugin** | Click any app to plug into it, then give it more of your computer or less: processor, memory and network shares, its own volume (up to 200% on a Mac), boosts, a network of its own, Focus mode, and Keep running for windows that should carry on in the background. | `⌃⌘P` | `Ctrl+Win+U` |
 | **Pointer** | Swap your pointer for a picture: three come with it, or use your own. Pointing, clicking, typing, dragging and resizing each get their own. It also changes your mouse speed, scrolling, double-click and more, with a reset for each. | `⌃⌘M` | `Ctrl+Win+I` |
-| **Grab** | Opens a wheel of your latest edited and downloaded files. Scroll, click the ones you want, and they ride on your pointer until your next click drops them anywhere you could drag a file. Choose where it looks and in what order. | `⌃⌘G` | `Ctrl+Win+G` |
+| **Grab** | Opens a wheel of your latest edited and downloaded files. Scroll, or show only pictures, videos, sounds or documents. Double-click one for its details. Click the ones you want, and they ride on your pointer until your next click drops them anywhere you could drag a file. Choose where it looks and in what order. | `⌃⌘G` | `Ctrl+Win+G` |
 | **Pulse** | An auto clicker with as many profiles as you like. Each clicks (single, double or triple, any button), presses a key, scrolls or types, at a rate from a thousand a second to once a day, at the pointer or at spots you pick in turn. Add randomness, hold each press, wait before starting, stop after a count or a time. A profile's key can be any key, a combo or a mouse side button; press it to start and stop, or hold it to run. The Pulse key turns the whole tool on and off, and Esc stops everything. | `F6` (per profile) | `F6` (per profile) |
 
 Plugin, Pointer, Grab and Pulse aren't in the app to start with: choose **More** in Pane's tool menu to see how they work and download them.
 
-Every key and shortcut can be changed in Pane's settings, and each tool can be turned off on its own. Any tool, including the first six, can also be removed. It unloads, gives its keys back, and waits under **More** until you want it again. Your settings are kept.
+Every tool opens with a shortcut, a double-tap or a held key: pick one on its page. Every key can be changed too, and shortcuts can use `fn`. (On a Mac, turn off macOS's own use of a double-tapped `fn` first if you want it for Pane. On a PC, only some keyboards tell Windows that Fn was pressed.) You can do it all in Pane's settings, and each tool can be turned off on its own. Any tool, including the first six, can also be removed. It unloads, gives its keys back, and waits under **More** until you want it again. Your settings are kept.
 
 ## Install
 
@@ -68,7 +68,7 @@ Some things differ on a PC:
 - Away and Plugin's Focus mode blur a still picture of the screen, not the live one.
 - An app's own volume goes up to 100%.
 - Plugin's network limits work for Chrome, Edge and other apps built on Chromium.
-- Tweak saves video as H.264, and can't write HEIC or AVIF.
+- Tweak saves video as H.264, and as HEVC or AV1 on PCs whose graphics card can make them. It can't write HEIC or AVIF.
 
 ### Updates
 

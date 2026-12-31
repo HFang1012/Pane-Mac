@@ -773,7 +773,7 @@
   .stage .gr-box.out { animation: gr-out 170ms cubic-bezier(.5, 0, .9, .4) both; pointer-events: none; }
   @keyframes gr-out { to { opacity: 0; scale: 0.6; } }
   .gr-box svg.ring { position: absolute; overflow: visible; }
-  .gr-box .lip path, .gr-box .hub-lip { fill: var(--edge); transition: fill 140ms ease; }
+  .gr-box .lip path, .gr-box .lip-b, .gr-box .hub-lip { fill: var(--edge); transition: fill 140ms ease; }
   .gr-box .top, .gr-box .hub { fill: var(--card); transition: fill 140ms ease; }
   .stage.live .gr-box .face { cursor: pointer; }
   .gr-box .push { transition: transform 260ms var(--bouncy); }
@@ -794,6 +794,19 @@
   .gr-key button:disabled { color: var(--edge); cursor: default; }
   .gr-key .take.ready { background: var(--accent); box-shadow: 0 4px 0 var(--accent-lip); color: var(--ink); }
   .gr-key button.down, .gr-key button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+  .gr-kinds { position: absolute; display: flex; gap: 1px; padding: 3px; border-radius: 12px; background: var(--card); box-shadow: 0 3px 0 var(--edge); translate: -50% 0; animation: gr-pop 380ms var(--bouncy) 160ms backwards; }
+  .gr-kinds button { width: 27px; height: 21px; border-radius: 9px; display: grid; place-items: center; color: var(--ink-2); transition: background 160ms ease, color 160ms ease; }
+  .gr-kinds svg { width: 13px; height: 13px; }
+  .gr-kinds button[aria-pressed="true"] { background: var(--accent); color: var(--ink); }
+  .stage.live .gr-kinds button:hover:not([aria-pressed="true"]) { background: var(--accent-soft); }
+  .gr-info { position: absolute; width: 176px; padding: 8px 8px 11px; border-radius: 18px; background: var(--card); box-shadow: 0 4px 0 var(--edge), 0 12px 26px rgba(46, 27, 51, 0.26); translate: -50% -50%; text-align: left; animation: gr-info 340ms var(--bouncy); transition: opacity 140ms ease, scale 140ms cubic-bezier(.5, 0, .9, .4); }
+  .gr-info.out { opacity: 0; scale: 0.4; }
+  @keyframes gr-info { from { opacity: 0; scale: 0.3; } }
+  .gr-info i { display: grid; place-items: center; height: 74px; border-radius: 12px; background: var(--well); }
+  .gr-info i::before { content: ''; width: 44px; height: 52px; border-radius: 6px; background: var(--fill); }
+  .gr-info b { display: block; margin: 7px 4px 0; font-size: 14px; font-weight: 800; line-height: 1.25; }
+  .gr-info span { display: block; margin: 0 4px; font-size: 11.5px; font-weight: 700; line-height: 1.4; color: var(--ink-2); }
+  .gr-info b + span { color: var(--accent-ink); }
   .stage .cursor.bare .arrow { opacity: 0; transition: none; }
   .gr-pile { position: absolute; left: 14px; top: 16px; width: 40px; height: 42px; animation: gr-pop 320ms var(--bouncy); }
   .gr-pile i { position: absolute; left: 4px; top: 3px; width: 27px; height: 34px; border-radius: 5px; box-shadow: 0 2px 5px rgba(46, 27, 51, 0.3); rotate: 7deg; }
@@ -1644,7 +1657,7 @@
         <button class="spinner" type="button" aria-label="Spin Scrawl’s wheel"></button>
         <p class="toy-cap" aria-live="polite"><span>Flick it, or click to spin</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Pick a pencil, an eraser or a color picker from the wheel and mark up whatever’s on your screen. Choose the color and thickness of your lines, and how wide the eraser rubs out. Hide your drawings for a moment, bring them back, or clear them all. Keep only the tools you want on the wheel, in the order you like.</p>
+      <p class="switch-note" style="margin-top:16px">Pick a pencil, an eraser or a color picker from the wheel and mark up whatever’s on your screen. Drag to draw, or click once for a dot. Choose the color and thickness of your lines, and how wide the eraser rubs out. Hide your drawings for a moment, bring them back, or clear them all. Keep only the tools you want on the wheel, in the order you like.</p>
     </article>
 
     <article class="tool" data-theme="away">
@@ -1809,7 +1822,7 @@
         </button>
         <p class="toy-cap" aria-live="polite"><span>Drag a corner, or click to turn</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Crop, turn and resize pictures, trim or mute a video, trim songs, and find and replace in text. Rename anything or change its type, then save over it or as a copy, with the old version going to the Trash. Drag around several files, or ⌘-click them, to convert, compress, resize or rename them all at once. Point at a folder to look inside it as icons, a list, columns or a gallery. Tweak any file right from there.</p>
+      <p class="switch-note" style="margin-top:16px">Crop, turn and resize pictures, trim or mute a video, trim songs, and find and replace in text. Compress a video with before and after side by side on the picture, and watch its new size change as you drag, or type the size you need. Rename anything or change its type, then save over it or as a copy, with the old version going to the Trash. Drag around several files, or ⌘-click them, to convert, compress, resize or rename them all at once. Point at a folder to look inside it as icons, a list, columns or a gallery. Tweak any file right from there.</p>
     </article>
     <article class="tool" data-theme="debug">
       <div class="tool-head">
@@ -1956,7 +1969,7 @@
         <button class="claw-toy" type="button" aria-label="Drop the claw"></button>
         <p class="toy-cap" aria-live="polite"><span>Click to drop the claw</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Press the keys for a wheel of the files you last edited or downloaded. Scroll through them, click the ones you want, and they ride on your pointer. Your next click drops them in a folder, a message, an upload box, or anywhere else you could drag a file. Esc puts them back. Choose which folders Grab looks in, and whether the latest, the biggest or A to Z comes first.</p>
+      <p class="switch-note" style="margin-top:16px">Press the keys for a wheel of the files you last edited or downloaded. Scroll through them, show just the pictures, videos, sounds or documents, and double-click one for a quick look at its details. Click the ones you want and they ride on your pointer. Your next click drops them in a folder, a message, an upload box, or anywhere else you could drag a file. Choose which folders Grab looks in, and what comes first.</p>
     </article>
     <article class="tool" data-theme="pulse">
       <div class="tool-head">
@@ -1980,9 +1993,9 @@
         <button class="pulse-toy" type="button" aria-label="Start the clicker"></button>
         <p class="toy-cap" aria-live="polite"><span>Press it once</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Make a profile for each job. One clicks (left, right or middle, once, twice or three times), one presses a key, one scrolls, one types a line of text, as fast or as slow as you like, at the pointer or at spots you pick. Give each a key of its own, a plain one like Q or F6 is fine, and choose whether it starts and stops or runs only while you hold it. Add a little randomness, stop after a number or a time, and a label at the top of the screen counts as it goes. Esc stops everything, and the Pulse key turns the whole tool off and gives your keys back.</p>
+      <p class="switch-note" style="margin-top:16px">Make a profile for each job. One clicks (left, right or middle, once, twice or three times), one presses a key, one scrolls, one types a line of text, as fast or as slow as you like, at the pointer or at spots you pick. Give each a key of its own, a plain one like Q or F6 is fine, and choose whether it starts and stops or runs only while you hold it. Add a little randomness, new on every click, stop after a number or a time, and a label at the top of the screen counts as it goes. Esc stops everything, and the Pulse key turns the whole tool off and gives your keys back.</p>
     </article>
-    <p class="switch-note">Every shortcut can be changed, in Pane and right here: click a key under any demo and hold new ones. Switch tools from the button in the corner of Pane’s window.</p>
+    <p class="switch-note">Open any tool with a shortcut, a double-tap or a held key, whichever you like. Every one can be changed, in Pane and right here: click a key under any demo and hold new ones. Switch tools from the button in the corner of Pane’s window.</p>
   </section>
 
   <section class="pcsec" id="windows" aria-labelledby="windows-title" data-os-keep>
@@ -3497,34 +3510,46 @@
   // The files sit around the ring, newest at the top and on clockwise. `pos` is how far along the list it has turned.
   const GRAB_BINDS = { grab: bind('Grab keys', 'ControlLeft MetaLeft KeyG', 'ControlLeft MetaLeft KeyG', { rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘G.' : null) }) };
   const GRAB_FILES = [
-    ['beach', 'png', '#8FB7F2', 'edited just now'], ['ticket', 'pdf', '#F2A58F', 'downloaded 4 min ago'], ['budget', 'csv', '#9AD0A6', 'edited 20 min ago'], ['logo', 'svg', '#FFD25E', 'edited 1 hr ago'],
-    ['clip', 'mov', '#C7B3F0', 'downloaded 2 hr ago'], ['letter', 'txt', '#F2B8CF', 'edited 3 hr ago'], ['voice memo', 'm4a', '#A9D7DC', 'downloaded yesterday'], ['poster', 'jpg', '#E9B872', 'edited yesterday'],
-    ['notes', 'md', '#B9C88A', 'edited 2 days ago'], ['song', 'mp3', '#F49CB0', 'downloaded 3 days ago'], ['recipe', 'pdf', '#F2A58F', 'downloaded 4 days ago'], ['map', 'png', '#8FB7F2', 'edited 5 days ago'],
-  ].map(([name, ext, color, when]) => ({ name: `${name}.${ext}`, ext, color, when }));
+    ['beach', 'png', '#8FB7F2', 'edited just now', 'picture', '2.4 MB, 3024 × 4032'], ['ticket', 'pdf', '#F2A58F', 'downloaded 4 min ago', 'document', '86 KB, 2 pages'], ['budget', 'csv', '#9AD0A6', 'edited 20 min ago', 'document', '12 KB'], ['logo', 'svg', '#FFD25E', 'edited 1 hr ago', 'picture', '4 KB, 512 × 512'],
+    ['clip', 'mov', '#C7B3F0', 'downloaded 2 hr ago', 'video', '48 MB, 0:21'], ['letter', 'txt', '#F2B8CF', 'edited 3 hr ago', 'document', '3 KB'], ['voice memo', 'm4a', '#A9D7DC', 'downloaded yesterday', 'sound', '1.1 MB, 1:32'], ['poster', 'jpg', '#E9B872', 'edited yesterday', 'picture', '5.8 MB, 4961 × 7016'],
+    ['notes', 'md', '#B9C88A', 'edited 2 days ago', 'document', '7 KB'], ['song', 'mp3', '#F49CB0', 'downloaded 3 days ago', 'sound', '6.2 MB, 3:14'], ['recipe', 'pdf', '#F2A58F', 'downloaded 4 days ago', 'document', '240 KB, 1 page'], ['map', 'png', '#8FB7F2', 'edited 5 days ago', 'picture', '1.9 MB, 2048 × 2048'],
+  ].map(([name, ext, color, when, kind, facts]) => ({ name: `${name}.${ext}`, ext, color, when, kind, facts }));
+  // The row under the wheel: everything, or only one kind.
+  const GRAB_KINDS = Object.entries({
+    '': ['Everything', '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>'],
+    picture: ['Pictures', '<rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="m4.5 16.5 4.5-4 3.5 3 3-2.5 4.5 4"/>'],
+    video: ['Videos', '<rect x="3.5" y="5" width="17" height="14" rx="3.5"/><path d="m10.3 9.4 4.4 2.6-4.4 2.6z" fill="currentColor"/>'],
+    sound: ['Sounds', '<path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>'],
+    document: ['Documents', '<path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M9.5 12.5h5.5M9.5 16h5.5"/>'],
+  });
 
   function grabKit(d) {
     const { stage, cursor } = d;
     const box = stage.querySelector('.gr-box'), zone = stage.querySelector('.gr-zone'), folder = stage.querySelector('.gr-folder');
-    const COUNT = 8, step = (Math.PI * 2) / COUNT, LAST = GRAB_FILES.length - COUNT;
+    const COUNT = 8, step = (Math.PI * 2) / COUNT;
     const { W, H } = d.size();
-    const R = Math.round(Math.max(60, Math.min(112, (H - 66) / 2))), r = R * 0.4, mid = (R + r) / 2 + 1;
-    const k = { R, c: null, pos: 0, goal: 0, picked: new Set(), LAST };
+    const R = Math.round(Math.max(60, Math.min(112, (H - 98) / 2))), r = R * 0.4, mid = (R + r) / 2 + 1;
+    const k = { R, c: null, pos: 0, goal: 0, picked: new Set(), kind: '', shown: null };
+    let list = GRAB_FILES.map((_f, i) => i), LAST = list.length - COUNT; // the files of the kind shown, and how far it turns
     let frame = 0, outT = 0;
     const wedge = (() => {
       const gap = Math.max(2.2, R * 0.03), a = step / 2 - gap / R, b = step / 2 - gap / r;
       const at = (rad, t) => `${(rad * Math.sin(t)).toFixed(2)} ${(-rad * Math.cos(t)).toFixed(2)}`;
       return `M${at(R, -a)} A${R} ${R} 0 0 1 ${at(R, a)} L${at(r, b)} A${r} ${r} 0 0 0 ${at(r, -b)} Z`;
     })();
-    k.spot = (i) => ({ x: k.c.x + mid * Math.sin((i - k.goal) * step), y: k.c.y - mid * Math.cos((i - k.goal) * step) });
+    k.spot = (i) => ({ x: k.c.x + mid * Math.sin((list.indexOf(i) - k.goal) * step), y: k.c.y - mid * Math.cos((list.indexOf(i) - k.goal) * step) });
+    k.kindSpot = (kind) => ({ x: k.c.x + (GRAB_KINDS.findIndex(([id]) => id === kind) - 2) * 28, y: k.c.y + R + 69 });
     k.keySpot = () => ({ x: k.c.x, y: k.c.y + R + 28 });
     function draw() {
       for (const g of box.querySelectorAll('[data-i]')) {
-        const i = +g.dataset.i, at = i - k.pos, show = Math.max(0, Math.min(1, at < 0 ? 1 + at : at > COUNT - 1 ? COUNT - at : 1));
+        const i = +g.dataset.i, at = list.indexOf(i) - k.pos, show = !list.includes(i) ? 0 : Math.max(0, Math.min(1, at < 0 ? 1 + at : at > COUNT - 1 ? COUNT - at : 1));
         g.style.display = show ? '' : 'none'; g.style.opacity = show;
         g.querySelector('.turn').setAttribute('transform', `rotate(${(at * 360) / COUNT})`);
         g.querySelector('.chip')?.setAttribute('transform', `translate(${(mid * Math.sin(at * step)).toFixed(1)} ${(-mid * Math.cos(at * step)).toFixed(1)})`);
         g.classList.toggle('on', k.picked.has(i));
       }
+      box.querySelectorAll('.blank').forEach((g, i) => g.setAttribute('display', i < list.length ? 'none' : 'inline')); // too few files to go round
+      for (const b of box.querySelectorAll('.gr-kinds button')) b.setAttribute('aria-pressed', b.dataset.kind === k.kind);
       const take = box.querySelector('.take'), n = k.picked.size;
       if (!take) return;
       take.textContent = n ? `Grab ${n}` : 'Grab'; take.classList.toggle('ready', !!n);
@@ -3533,16 +3558,38 @@
     k.draw = draw;
     k.open = (x, y) => {
       clearTimeout(outT); cancelAnimationFrame(frame);
-      k.c = { x: Math.round(Math.max(R + 8, Math.min(W - R - 8, x))), y: Math.round(Math.max(R + 8, Math.min(H - R - 54, y))) };
-      k.pos = k.goal = 0; k.picked.clear();
+      k.c = { x: Math.round(Math.max(R + 8, Math.min(W - R - 8, x))), y: Math.round(Math.max(R + 8, Math.min(H - R - 88, y))) };
+      k.pos = k.goal = 0; k.picked.clear(); k.kind = ''; k.shown = null; list = GRAB_FILES.map((_f, i) => i); LAST = list.length - COUNT;
       const t = Math.round(R * 0.2), x1 = r * 0.22;
       const lips = GRAB_FILES.map((f, i) => `<g class="lip" data-i="${i}"><g class="pop" style="--k:${i}"><path class="turn" d="${wedge}"/></g></g>`).join('');
       const faces = GRAB_FILES.map((f, i) => `<g class="face" data-i="${i}"><g class="pop" style="--k:${i}"><g class="push"><path class="top turn" d="${wedge}"/><g class="chip"><rect x="${-t / 2}" y="${-t * 0.95}" width="${t}" height="${t * 1.2}" rx="3.5" fill="${f.color}"/><text y="${t * 0.25 + 12}">.${f.ext}</text></g></g></g></g>`).join('');
+      const blanks = GRAB_FILES.slice(0, COUNT).map((_f, i) => `<g class="blank" display="none" transform="rotate(${(i * 360) / COUNT})"><path class="lip-b" d="${wedge}" transform="rotate(${(-i * 360) / COUNT}) translate(0 6) rotate(${(i * 360) / COUNT})"/><path class="top" d="${wedge}"/></g>`).join('');
       box.className = 'gr-box';
-      box.innerHTML = `<svg class="ring" style="left:${k.c.x - R}px;top:${k.c.y - R}px" width="${R * 2}" height="${R * 2}" viewBox="${-R} ${-R} ${R * 2} ${R * 2}"><g transform="translate(0 6)">${lips}</g>${faces}<g class="middle"><circle class="hub-lip" r="${r - 7}" cy="4"/><circle class="hub" r="${r - 7}"/><path d="M${-x1} ${-x1}L${x1} ${x1}M${x1} ${-x1}L${-x1} ${x1}" stroke="var(--ink)" stroke-width="3.4" stroke-linecap="round"/></g></svg>` +
-        `<div class="gr-key" style="left:${k.c.x}px;top:${k.c.y + R + 13}px"><button type="button" aria-label="Newer files" tabindex="-1">‹</button><button type="button" class="take" tabindex="-1">Grab</button><button type="button" aria-label="Older files" tabindex="-1">›</button></div>`;
+      box.innerHTML = `<svg class="ring" style="left:${k.c.x - R}px;top:${k.c.y - R}px" width="${R * 2}" height="${R * 2}" viewBox="${-R} ${-R} ${R * 2} ${R * 2}">${blanks}<g transform="translate(0 6)">${lips}</g>${faces}<g class="middle"><circle class="hub-lip" r="${r - 7}" cy="4"/><circle class="hub" r="${r - 7}"/><path d="M${-x1} ${-x1}L${x1} ${x1}M${x1} ${-x1}L${-x1} ${x1}" stroke="var(--ink)" stroke-width="3.4" stroke-linecap="round"/></g></svg>` +
+        `<div class="gr-key" style="left:${k.c.x}px;top:${k.c.y + R + 13}px"><button type="button" aria-label="Newer files" tabindex="-1">‹</button><button type="button" class="take" tabindex="-1">Grab</button><button type="button" aria-label="Older files" tabindex="-1">›</button></div>` +
+        `<div class="gr-kinds" style="left:${k.c.x}px;top:${k.c.y + R + 55}px">${GRAB_KINDS.map(([id, [name, d]]) => `<button type="button" data-kind="${id}" aria-label="${name}" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg></button>`).join('')}</div>`;
       draw();
     };
+    // Only one kind of file, or ('') all of them. The new ones pop in.
+    k.only = (kind) => {
+      cancelAnimationFrame(frame);
+      k.kind = kind === k.kind ? '' : kind;
+      list = GRAB_FILES.map((_f, i) => i).filter((i) => !k.kind || GRAB_FILES[i].kind === k.kind); LAST = Math.max(0, list.length - COUNT);
+      k.pos = k.goal = 0;
+      for (const g of box.querySelectorAll('[data-i]')) { const pop = g.firstElementChild; pop.style.setProperty('--k', list.indexOf(+g.dataset.i)); pop.style.animation = 'none'; pop.getBoundingClientRect(); pop.style.animation = ''; }
+      draw();
+    };
+    // A file's details, out of its slice.
+    k.info = (i) => {
+      k.away();
+      const f = GRAB_FILES[i], el = document.createElement('div'), from = k.spot(i), word = `${f.ext.toUpperCase()} ${f.kind}`;
+      el.className = 'gr-info';
+      el.innerHTML = `<i style="--fill:${f.color}"></i><b>${f.name}</b><span>${word}</span><span>${f.facts}</span><span>${f.when[0].toUpperCase()}${f.when.slice(1)}</span>`;
+      el.style.left = `${Math.max(94, Math.min(W - 94, k.c.x))}px`; el.style.top = `${k.c.y}px`;
+      el.style.transformOrigin = `${88 + from.x - k.c.x}px ${84 + from.y - k.c.y}px`;
+      box.append(el); k.shown = el;
+    };
+    k.away = () => { const el = k.shown; if (!el) return; k.shown = null; el.classList.add('out'); setTimeout(() => el.remove(), 150); };
     k.close = () => { cancelAnimationFrame(frame); if (!box.innerHTML) return; box.style.transformOrigin = k.c ? `${k.c.x}px ${k.c.y}px` : ''; box.classList.add('out'); clearTimeout(outT); outT = setTimeout(() => { box.innerHTML = ''; }, 180); };
     k.turn = (to) => {
       k.goal = Math.max(0, Math.min(LAST, to));
@@ -3581,7 +3628,7 @@
     return k;
   }
   function grabScript(d) {
-    const { W, H } = d.size(), k = grabKit(d), total = 4;
+    const { W, H } = d.size(), k = grabKit(d), total = 5;
     k.reset();
     d.keys(['grab']);
     const c = { x: Math.max(k.R + 8, W * 0.3), y: H * 0.42 }, go = (q, ms) => d.move(q.x, q.y, ms);
@@ -3591,27 +3638,31 @@
     d.later(1200, () => d.press(['grab'], true));
     d.later(1300, () => k.open(c.x, c.y));
     d.later(1550, () => d.press(['grab'], false));
-    d.later(2700, () => { d.say(1, total, 'Scroll to turn it to older files.'); k.turn(2); });
-    d.later(3900, () => { d.say(2, total, 'Click the ones you want, then Grab.'); go(k.spot(3), 480); });
-    d.later(4500, () => k.pick(3));
-    d.later(4900, () => go(k.spot(5), 450));
-    d.later(5450, () => k.pick(5));
-    d.later(5900, () => go(k.keySpot(), 480));
-    d.later(6500, () => d.stage.querySelector('.gr-key .take')?.classList.add('down'));
-    d.later(6650, () => k.carry());
-    d.later(7200, () => { d.say(3, total, 'They ride on your pointer. Click to drop them.'); const z = k.targets.zone; d.move(z.offsetLeft + z.offsetWidth * 0.45, z.offsetTop + z.offsetHeight * 0.5, 950); });
-    d.later(7900, () => k.over(k.targets.zone));
-    d.later(9000, () => { k.letGo(); k.dropped(k.targets.zone, 2); });
-    d.later(11800, () => d.play());
+    d.later(2500, () => { d.say(1, total, 'Scroll for older files, or show just one kind.'); k.turn(3); });
+    d.later(3500, () => go(k.kindSpot('picture'), 480));
+    d.later(4100, () => k.only('picture'));
+    d.later(5000, () => { d.say(2, total, 'Double-click a file for its details.'); go(k.spot(3), 480); });
+    d.later(5650, () => k.info(3));
+    d.later(7500, () => k.away());
+    d.later(7800, () => { d.say(3, total, 'Click the ones you want, then Grab.'); k.pick(3); });
+    d.later(8200, () => go(k.spot(7), 450));
+    d.later(8750, () => k.pick(7));
+    d.later(9200, () => go(k.keySpot(), 480));
+    d.later(9800, () => d.stage.querySelector('.gr-key .take')?.classList.add('down'));
+    d.later(9950, () => k.carry());
+    d.later(10500, () => { d.say(4, total, 'They ride on your pointer. Click to drop them.'); const z = k.targets.zone; d.move(z.offsetLeft + z.offsetWidth * 0.45, z.offsetTop + z.offsetHeight * 0.5, 950); });
+    d.later(11200, () => k.over(k.targets.zone));
+    d.later(12300, () => { k.letGo(); k.dropped(k.targets.zone, 2); });
+    d.later(15100, () => d.play());
   }
   // Your turn: open the wheel, pick, and click the box or the folder to drop them.
   function grabTry(d) {
     const { stage, cursor, ptr } = d, k = grabKit(d);
     const box = stage.querySelector('.gr-box');
-    let state = 'idle', hot = null, settle = 0;
+    let state = 'idle', hot = null, settle = 0, shut = false;
     k.reset(); d.keys(['grab']);
     const key = () => d.combo('grab');
-    const guide = () => d.tell(state === 'wheel' ? (touchOnly ? 'Tap the files you want, then Grab.' : 'Scroll to turn it. Click the files you want, then Grab.')
+    const guide = () => d.tell(state === 'wheel' ? (touchOnly ? 'Tap the files you want, then Grab.' : 'Click the files you want, then Grab. Double-click one for its details.')
       : state === 'carry' ? 'Click the box or the folder to drop them. Esc puts them back.'.replace(touchOnly ? / Esc.*/ : /$^/, '')
         : touchOnly ? 'Tap the screen for your latest files.' : `Press ${key()}, or click the screen, for your latest files.`);
     const set = (s) => { state = s; hot = null; guide(); };
@@ -3628,15 +3679,22 @@
     const on = (el, ev, fn, o = {}) => el.addEventListener(ev, fn, { signal: d.signal, ...o });
     on(box, 'click', (e) => {
       if (state !== 'wheel') return;
-      const face = e.target.closest('.face'), b = e.target.closest('.gr-key button');
-      if (face) k.pick(+face.dataset.i);
+      if (k.shown) return;
+      const face = e.target.closest('.face'), b = e.target.closest('.gr-key button'), only = e.target.closest('.gr-kinds button');
+      if (only) k.only(only.dataset.kind);
+      else if (face) k.pick(+face.dataset.i);
       else if (e.target.closest('.middle')) back();
       else if (b?.classList.contains('take')) take();
       else if (b) k.turn(Math.round(k.goal) + (b.matches(':first-child') ? -8 : 8));
     });
+    // Two clicks pick it and let it go again, so only its details are new. Any click after that puts them away.
+    on(box, 'dblclick', (e) => { const face = e.target.closest('.face'); if (face && state === 'wheel' && !k.shown) { k.info(+face.dataset.i); d.tell('Click anywhere to put them away.'); } });
+    on(stage, 'pointerdown', () => { if (k.shown) { shut = true; k.away(); guide(); } }, { capture: true });
+    on(stage, 'click', (e) => { if (shut) { shut = false; e.stopPropagation(); } }, { capture: true });
     on(stage, 'wheel', (e) => {
       if (state !== 'wheel') return;
       e.preventDefault();
+      if (k.shown) { k.away(); guide(); return; }
       k.turn(k.goal + (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) / 70);
       clearTimeout(settle); settle = setTimeout(() => k.turn(Math.round(k.goal)), 110);
     }, { passive: false });
@@ -3645,7 +3703,7 @@
       edge(id, down) { if (id === 'grab' && down) { if (state === 'idle') open(); else back(); } },
       move(e) {
         if (state === 'carry') { d.place(ptr.x, ptr.y); k.over(under()); return; }
-        if (state !== 'wheel' || e.pointerType !== 'mouse') return;
+        if (state !== 'wheel' || k.shown || e.pointerType !== 'mouse') return;
         const i = e.target.closest?.('.face')?.dataset.i ?? null;
         if (i === hot) return;
         hot = i;
@@ -3661,7 +3719,7 @@
         d.note(to === k.targets.folder ? 'Moved into Trip. In Pane, hold ⌥ to copy instead.' : 'Dropped, as if you’d dragged them from Finder.', 2800);
       },
       context() { if (state !== 'idle') back(); },
-      escape() { if (state !== 'idle') back(); },
+      escape() { if (k.shown) { k.away(); guide(); } else if (state !== 'idle') back(); },
       end() { clearTimeout(settle); k.reset(); },
     };
   }

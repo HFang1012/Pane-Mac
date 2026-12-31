@@ -1,5 +1,5 @@
 // Runs all of Pane and looks at every window: any error on the way fails it, and pictures land in test/out/.
-//   npx electron test/app.js                   on a Mac. Nothing shows: no window, no Dock icon, no shortcut taken.
+//   npx electron test/app.js                   on a Mac. Nothing shows, makes a sound or touches the pointer.
 //   PANE_AS=win32 npx electron test/app.js     the same, with Windows' keys, words and looks
 //   … test/app.js looks, or … test/app.js ways  only the windows, or only the ways each tool opens
 //   … test/app.js squeeze                      only a video being compressed (PANE_TEST_CLIP: another video to use)
@@ -34,6 +34,13 @@ app.on('web-contents-created', (_e, wc) => {
 
 if (!WIN) {
   // Someone may be using this Mac, maybe with their own Pane open.
+  // So nothing makes a sound, hides or moves the real pointer, clicks, or tells their music player anything: the helpers
+  // that would are swapped for one that only listens. This has to come before anything of Pane's is loaded.
+  app.commandLine.appendSwitch('mute-audio');
+  const cp = require('child_process'), { spawn, execFile } = cp, base = (c) => path.basename(String(c));
+  const never = (c, args) => ['pane-pointer', 'pane-pulse', 'afplay', 'osascript'].includes(base(c)) || (base(c) === 'pane-grab' && args?.[0] === 'carry');
+  cp.spawn = (c, args, ...rest) => (never(c, args) ? spawn('/bin/sh', ['-c', 'cat > /dev/null'], ...rest) : spawn(c, args, ...rest));
+  cp.execFile = (c, args, ...rest) => (never(c, args) ? execFile('/usr/bin/false', [], ...rest) : execFile(c, args, ...rest));
   for (const f of ['show', 'showInactive', 'focus', 'moveTop', 'maximize', 'restore', 'setFullScreen', 'setSimpleFullScreen']) BrowserWindow.prototype[f] = () => {};
   app.focus = () => {};
   app.dock.hide();
@@ -413,24 +420,27 @@ async function squeeze(T, at) {
   // The whole clip, playing: both in step, on through its pieces and round again, and still there when a setting changes.
   const going = (what) => until(() => js(w, 'K.compare.playing()'), what, 20000).catch(async (err) => { throw new Error(`${err.message}: ${await js(w, 'JSON.stringify(K.compare.doing())')}`); });
   const apart = () => js(w, `(() => { const px = [...document.querySelectorAll('.cmp canvas')].map((i) => { const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 64, 48); return x.getImageData(0, 0, 64, 48).data; }); let d = 0; for (let i = 0; i < px[0].length; i++) d += Math.abs(px[0][i] - px[1][i]); return d / px[0].length; })()`);
+  // How many pixels the clip's moving white square is further along on the right than on the left: a frame is about 1.
+  const slip = () => js(w, `(() => { const [a, b] = [...document.querySelectorAll('.cmp canvas')].map((i) => { const c = document.createElement('canvas'); c.width = 320; c.height = 24; const x = c.getContext('2d'); x.drawImage(i, 0, i.height * 0.45, i.width, i.height * 0.1, 0, 0, 320, 24); const d = x.getImageData(0, 0, 320, 24).data; let n = 0, s = 0; for (let k = 0; k < d.length; k += 4) { const m = Math.max(0, d[k + 1] - 170); n += m; s += m * ((k / 4) % 320); } return s / n; }); return b - a; })()`);
   const pick = (m) => js(w, `document.querySelector('.cmpbar [data-v=${m}]').click()`);
   await step('compress: the whole video, compared as it plays', async () => {
     const long = await js(w, "$('video').duration");
     if (long < 12) await js(w, `PIECE = ${long / 3}`);
     const t0 = Date.now();
     await js(w, 'K.tl.play()'); await going('it to play');
-    const began = Date.now() - t0, seen = new Set(), offs = [], diffs = [], held = [];
+    const slips = [], leads = new Set(), began = Date.now() - t0, seen = new Set(), offs = [], diffs = [], held = [];
     let was = -1, round = false;
     for (let t = Date.now(); Date.now() - t < (long < 12 ? long * 1600 + 1500 : 23000);) {
       const p = await js(w, "({ ...K.compare.playing(), held: K.compare.held(), t: $('video').currentTime })");
       held.push(p.held);
       if (p.t < was - 0.5) round = true; was = p.t;
-      if (p.piece != null) { seen.add(p.piece); offs.push(Math.abs(p.off)); diffs.push(await apart()); }
+      if (p.piece != null) { seen.add(p.piece); offs.push(Math.abs(p.off)); leads.add(p.lead); diffs.push(await apart()); if (!process.env.PANE_TEST_CLIP) slips.push(await slip()); }
       await wait(90);
     }
     offs.sort((a, b) => a - b); diffs.sort((a, b) => a - b);
-    const mid = offs[offs.length >> 1], text = `began in ${began} ms, ${seen.size} pieces, ${(mid * 1000).toFixed(0)} ms apart (most ${(offs.at(-1) * 1000).toFixed(0)}), pictures ${diffs[diffs.length >> 1].toFixed(1)} apart (most ${diffs.at(-1).toFixed(1)}), waiting ${held.filter(Boolean).length} of ${held.length}`;
-    if (seen.size < (long < 12 ? 3 : Math.round(long / 10)) || mid > 0.03 || diffs[diffs.length >> 1] > 14 || (long < 12 && !round)) throw new Error(`${text}, round: ${round}`);
+    const some = [...slips].sort((a, b) => a - b).slice(slips.length * 0.15, slips.length * 0.85); // not the moments it goes round
+    const slipped = some.reduce((a, b) => a + b, 0) / (some.length || 1), mid = offs[offs.length >> 1], text = `began in ${began} ms, ${seen.size} pieces, ${(mid * 1000).toFixed(0)} ms apart (most ${(offs.at(-1) * 1000).toFixed(0)}), pictures ${diffs[diffs.length >> 1].toFixed(1)} apart (most ${diffs.at(-1).toFixed(1)}), waiting ${held.filter(Boolean).length} of ${held.length}, lead ${[...leads]}, slip ${slipped.toFixed(2)} px (${slips.slice(8, 20).map((x) => x.toFixed(1))})`;
+    if (seen.size < (long < 12 ? 3 : Math.round(long / 10)) || mid > 0.03 || Math.abs(slipped) > 0.6 || diffs[diffs.length >> 1] > 14 || (long < 12 && !round)) throw new Error(`${text}, round: ${round}`);
     await shot(w, 'squeeze-playing', 0);
     return text;
   });

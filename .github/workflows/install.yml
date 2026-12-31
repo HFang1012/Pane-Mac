@@ -1,0 +1,49 @@
+# Once a release is out, installs it on Windows the way people do: the one command from the website, in the
+# PowerShell that comes with Windows. Then checks it's the newest version, that it opened, and that it uninstalls.
+name: Install
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: The one command (${{ matrix.on }})
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [windows-latest, windows-2022]
+    steps:
+      - name: Install, open and remove
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $newest = (gh release view --repo ${{ github.repository }} --json tagName -q .tagName).TrimStart('v')
+          # Already counted, so this doesn't show up as someone installing Pane.
+          $null = New-Item -ItemType Directory -Force "$env:APPDATA\Pane"
+          [IO.File]::WriteAllText("$env:APPDATA\Pane\counted.json", '{"kind":"install","sent":true}')
+          irm https://hfang1012.github.io/Pane-Mac/install.ps1 | iex
+          $home_ = "$env:LOCALAPPDATA\Programs\Pane"
+          $exe = Join-Path $home_ 'Pane.exe'
+          if (-not (Test-Path $exe)) { Get-Content "$env:TEMP\Pane-Setup.log" -ErrorAction SilentlyContinue; throw 'Pane is not installed' }
+          $got = (Get-Item $exe).VersionInfo.ProductVersion
+          Start-Sleep 8
+          $open = @(Get-Process Pane -ErrorAction SilentlyContinue).Count
+          $menu = Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Pane.lnk"
+          "installed $got (newest is $newest), $open processes open, in the Start menu: $menu"
+          if ($got -ne $newest -and $got -ne "$newest.0") { throw "It installed $got, not $newest" }
+          if ($open -lt 1) { throw 'Pane did not open' }
+          if (-not $menu) { throw 'Pane is not in the Start menu' }
+          Start-Process (Join-Path $home_ 'Uninstall Pane.exe') -ArgumentList '--uninstall', '--quiet' -Wait
+          for ($i = 0; $i -lt 40 -and (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $exe) { throw 'Pane is still there after uninstalling' }
+          'uninstalled'

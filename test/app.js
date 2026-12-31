@@ -71,12 +71,34 @@ globalShortcut.register = (keys, fn) => { pressed.set(keys, fn); return reallyRe
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (ok, what, ms = 12000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const r = await ok(); if (r) return r; } throw new Error(`waited too long for ${what}`); };
 const loaded = async (w) => { if (w.webContents.isLoading()) await new Promise((r) => w.webContents.once('did-finish-load', r)); };
+// Buttons that lie where the window is dragged. macOS and Windows take a press there before the page hears of it, and
+// sendInputEvent and click() skip that, so it's worked out here as Chromium does: in page order, the last thing over a
+// spot decides, even a see-through one. Only visibility: hidden takes a thing out.
+const DRAGS = `(() => {
+  const areas = [];
+  for (const e of document.querySelectorAll('*')) {
+    const c = getComputedStyle(e), how = c.webkitAppRegion;
+    if ((how !== 'drag' && how !== 'no-drag') || c.visibility !== 'visible' || !(e instanceof HTMLElement)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width && r.height) areas.push([how === 'drag', r, e]);
+  }
+  const out = [];
+  for (const b of document.querySelectorAll('button, input, textarea, [role="button"], [role="switch"]')) {
+    if (!b.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const q = b.getBoundingClientRect(), x = q.x + q.width / 2, y = q.y + q.height / 2;
+    if (!b.contains(document.elementFromPoint(x, y))) continue;
+    const top = areas.findLast(([, r]) => x >= r.left && x < r.right && y >= r.top && y < r.bottom);
+    if (top?.[0]) out.push((b.id || b.textContent.trim().slice(0, 20) || b.className) + ' (under ' + (top[2].id || top[2].className || top[2].tagName) + ')');
+  }
+  return out;
+})()`;
 async function shot(w, name, settle = 500) {
   await loaded(w);
   await wait(settle);
   const img = await w.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true });
   if (img.isEmpty()) throw new Error(`${name} drew nothing`);
   fs.writeFileSync(path.join(out, `${name}.png`), img.toPNG());
+  if (!w.isDestroyed()) { const stuck = await w.webContents.executeJavaScript(DRAGS).catch(() => []); if (stuck.length) bad(`${name}: these drag the window instead of being pressed: ${stuck.join(', ')}`); }
 }
 const js = (w, code) => w.webContents.executeJavaScript(code);
 async function step(name, fn) {

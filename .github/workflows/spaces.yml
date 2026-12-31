@@ -1,0 +1,30 @@
+# Which windows stay up in a screen share while a Mac goes in and out of full screen (test/spaces.swift). For working on Hide.
+name: Spaces
+
+on:
+  push:
+    branches: [main]
+    paths: ['test/spaces.swift', '.github/workflows/spaces.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spaces:
+    name: Spaces (${{ matrix.on }})
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+      - run: swiftc -O -suppress-warnings test/spaces.swift -o spaces && mkdir -p out && ./spaces run out
+      - uses: actions/upload-artifact@v7
+        if: success() || failure()
+        with:
+          name: spaces-${{ matrix.on }}
+          path: out/*.png
+          retention-days: 3

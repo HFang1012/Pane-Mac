@@ -7,6 +7,8 @@
 // (cable.js), or BlackHole if you have that. Windows only takes drivers signed by Microsoft, so there it's one you
 // install yourself: VB-CABLE, or another like it. The keys there are Ctrl+Win+X, and Alt+Shift+1 to 9.
 //
+// Any sound can have keys of its own as well (keys.js says which). Pane holds those, along with its tools' shortcuts.
+//
 // native/pane-cue does the sound (native/cue/, and native/win/PaneCue.cs on Windows). It runs while Cue is on, but opens the microphone, your apps and the
 // cable only while a call is listening. This file keeps it told what you've chosen, keeps the sounds (library.js),
 // and tells the board and the settings page what's going on, in words.
@@ -15,6 +17,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const Platform = require('pane:platform');
 const Cable = require('./cable.js');
+const Keys = require('./keys.js')(Platform);
 const Library = require('./library.js');
 
 const LOUDEST = 2; // twice as loud as it came
@@ -94,11 +97,56 @@ function start(pane) {
   function configure() {
     const s = S();
     tell({ op: 'config', config: {
-      headphones: s.headphones, call: s.call, mic: s.mic, micOn: s.micOn, noise: s.noise, keys: s.anywhere, output: s.output, microphone: s.microphone,
+      headphones: s.headphones, call: s.call, mic: s.mic, micOn: s.micOn, noise: s.noise, keys: s.anywhere && !choosing, output: s.output, microphone: s.microphone,
       allApps: s.allApps, appsOn: s.appsOn, appsOff: s.appsOff, appVolumes: s.appVolumes, appNames: s.appNames,
       sounds: library.list().map((x) => ({ id: x.id, path: library.path(x), gain: s.even ? Library.evener(x) : 1, measure: !Number.isFinite(x.lufs) })),
     } });
   }
+  // ---------- a sound's own keys ----------
+  let choosing = null; // the window that's listening for new ones: until it's done, no keys are taken from it
+  let lost = new Set(); // sounds whose keys another app has
+  function holdKeys() {
+    const list = library.list().map((x) => ({ x, k: Keys.read(x.keys) })).filter(({ k }) => k?.anywhere);
+    lost = new Set(pane.shortcuts(list.map(({ x, k }) => ({ id: x.id, accelerator: k.accelerator, code: k.code, does: `plays “${x.name}” in Cue`, act: () => tell({ op: 'play', id: x.id }) }))));
+  }
+  function choose(by) {
+    if (choosing === by) return;
+    choosing?.off('destroyed', chosen);
+    choosing = by;
+    by?.once('destroyed', chosen);
+    pane.choosing(!!by);
+    if (!by) holdKeys();
+    configure();
+  }
+  const chosen = () => { if (!gone) choose(null); };
+  pane.ipc.on('cue:listen', (e, on) => { if (on) choose(e.sender); else if (choosing === e.sender) choose(null); });
+  // Keys pressed for a sound, or null to take its keys away. Answers { error } if it can't have them.
+  pane.ipc.handle('cue:keys', (e, id, press) => {
+    const s = library.find(String(id));
+    if (!s) return { error: 'That sound is gone.' };
+    if (!press) { library.setKeys(s.id, null); choose(null); holdKeys(); push(); return {}; }
+    const { keys: k, error } = Keys.pressed({ ...press, code: String(press.code) });
+    if (error) return { error };
+    const other = library.list().find((x) => x.id !== s.id && x.keys === k.kept), tool = k.anywhere && pane.shortcutOf(k.accelerator);
+    if (other) return { error: `${k.text} plays “${other.name}”. Pick other keys.` };
+    if (tool) return { error: `${k.text} is already your ${tool} keys. Pick other keys.` };
+    library.setKeys(s.id, k.kept);
+    choose(null);
+    holdKeys();
+    if (lost.has(s.id)) {
+      library.setKeys(s.id, s.keys);
+      choose(e.sender);
+      return { error: `${k.text} is taken by another app. Pick other keys.` };
+    }
+    push();
+    say(k.anywhere ? `${k.text} plays “${s.name}” in any app.` : `${k.text} plays “${s.name}” while the board is open.`);
+    return {};
+  });
+  function keysOf(x) {
+    const k = Keys.read(x.keys);
+    return k && { symbols: k.symbols, text: k.text, code: k.code, mods: k.mods, anywhere: k.anywhere, lost: lost.has(x.id) };
+  }
+
   function ensure() {
     if (engine || gone || !S().enabled) return;
     clearTimeout(again);
@@ -193,7 +241,7 @@ function start(pane) {
     const { keys, key, mode, enabled, ...choices } = s;
     return {
       on: enabled, up: !!st, choices,
-      sounds: library.list().map((x) => ({ id: x.id, name: x.name, missing: library.missing(x), length: lengths[x.id] || 0 })),
+      sounds: library.list().map((x) => ({ id: x.id, name: x.name, missing: library.missing(x), keys: keysOf(x), length: lengths[x.id] || 0 })),
       playing, testing,
       call: callWords(),
       devices: st && { outputs: st.outputs, microphones: st.microphones, output: st.output || null, microphone: st.microphone || null },
@@ -255,7 +303,7 @@ function start(pane) {
 
   // ---------- its sounds ----------
   let undoTimer = null;
-  const changed = () => { configure(); push(); };
+  const changed = () => { holdKeys(); configure(); push(); };
   function addedWords({ added, skipped }) {
     const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
     const no = skipped ? `${many(skipped, 'file')} ${skipped === 1 ? 'isn’t' : 'aren’t'} supported audio.` : '';
@@ -280,7 +328,8 @@ function start(pane) {
     } catch (err) { say(`Those couldn’t be added: ${err.message}`); }
     if (b) { b.choosing = false; if (board === b && !b.win.isDestroyed()) pane.System.comeForward(b.win, false); }
   });
-  pane.ipc.on('cue:rename', (_e, id, name) => { if (library.rename(String(id), String(name))) push(); });
+  pane.ipc.on('cue:rename', (_e, id, name) => { if (library.rename(String(id), String(name))) { holdKeys(); push(); } });
+  pane.ipc.on('cue:order', (_e, ids) => { if (Array.isArray(ids) && library.order(ids.map(String))) { configure(); push(); } });
   pane.ipc.on('cue:remove', (_e, id) => {
     try {
       const s = library.remove(String(id));
@@ -395,6 +444,7 @@ function start(pane) {
   pane.ipc.on('cue:try', () => open());
   pane.ipc.on('cue:settings', (e, tab) => { if (!mine(e)) return; close(); pane.openPage(); pane.window()?.webContents.send('cue:tab', tab === 'call' ? 'call' : 'sounds'); });
 
+  holdKeys();
   ensure();
 
   return {
@@ -413,10 +463,10 @@ function start(pane) {
       close();
       return true;
     },
-    changed: () => { if (S().enabled) { ensure(); configure(); } else { close(); letGo(); } push(); },
+    changed: () => { if (S().enabled) { ensure(); configure(); } else { close(); letGo(); } holdKeys(); push(); },
     menu: () => [{ label: board ? 'Close Board' : 'Open Board…', enabled: S().enabled, click: toggle }, ...(playing.length ? [{ label: 'Stop Sounds', click: () => tell({ op: 'stopAll' }) }] : [])],
     note: () => (!Platform.isWin && Cable.installed() ? 'Pane Cable stays on your Mac. To take it out too, remove it on Cue’s page first.' : ''),
-    stop: async () => { gone = true; keep(); clearTimeout(undoTimer); close(); letGo(); await library.finish(); icons.clear(); },
+    stop: async () => { gone = true; choose(null); keep(); clearTimeout(undoTimer); close(); letGo(); await library.finish(); icons.clear(); },
     quit: () => { gone = true; keep(); letGo(); board = null; },
   };
 }

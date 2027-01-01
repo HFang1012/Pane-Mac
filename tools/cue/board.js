@@ -26,15 +26,33 @@ adder.addEventListener('click', () => scrawl.send('cue:choose'));
 grid.append(adder);
 $('pads').append(grid);
 let empty = null, renaming = null;
+// Dragged by its dots at any time, or by any part of it while they're being arranged.
+const sorter = cueSort({
+  home: grid, scroller: $('pads'), cells: () => [...grid.children].filter((c) => c.classList.contains('pad') && !c.classList.contains('gone')), idOf: (p) => p.dataset.id,
+  moved: () => { V.sounds = sorter.keep(V.sounds); drawPads(); },
+  dropped: (ids) => { const at = new Map(ids.map((id, i) => [id, i])); V.sounds.sort((a, b) => at.get(a.id) - at.get(b.id)); drawPads(); scrawl.send('cue:order', ids); },
+});
+let arranging = false;
+function arrange(on) {
+  arranging = on;
+  closePop();
+  document.body.classList.toggle('arranging', on);
+  draw();
+}
+$('arranged').addEventListener('click', () => arrange(false));
 function padFor(s, k) {
-  const p = el('div', 'pad', `<div class="fill"><i></i></div><button class="hit"></button><div class="top"><span class="num"></span><span class="len"></span></div><div class="name"></div><button class="dots" aria-label="More">${ICON.dots}</button>`);
+  const p = el('div', 'pad new', `<div class="fill"><i></i></div><button class="hit"></button><div class="top"><span class="num"></span><span class="own"></span><span class="len"></span></div><div class="name"></div><button class="dots" aria-label="More">${ICON.dots}</button>`);
   p.style.setProperty('--k', Math.min(k, 9));
+  p.dataset.id = s.id;
+  p.addEventListener('animationend', (e) => { if (e.animationName === 'padin') p.classList.remove('new'); });
   const hit = p.querySelector('.hit');
   // It sounds as the pad goes down, not when it's let go.
-  hit.addEventListener('pointerdown', (e) => { if (e.button === 0 && !e.ctrlKey) { p.classList.add('down'); scrawl.send('cue:play', s.id); } });
+  hit.addEventListener('pointerdown', (e) => { if (arranging) { sorter.start(e, p); return; } if (e.button === 0 && !e.ctrlKey) { p.classList.add('down'); scrawl.send('cue:play', s.id); } });
   for (const up of ['pointerup', 'pointerleave', 'pointercancel']) hit.addEventListener(up, () => p.classList.remove('down'));
-  hit.addEventListener('click', (e) => { if (e.detail === 0) hitPad(s.id); }); // from the keyboard
-  p.addEventListener('contextmenu', (e) => { e.preventDefault(); padMenu(s.id, p); });
+  hit.addEventListener('click', (e) => { if (e.detail === 0 && !arranging) hitPad(s.id); }); // from the keyboard
+  hit.addEventListener('keydown', (e) => { const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key]; if (arranging && by) { e.preventDefault(); sorter.nudge(p, by); hit.focus(); } });
+  p.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!arranging) padMenu(s.id, p); });
+  p.querySelector('.dots').addEventListener('pointerdown', (e) => sorter.start(e, p));
   p.querySelector('.dots').addEventListener('click', () => padMenu(s.id, p));
   return p;
 }
@@ -55,7 +73,11 @@ function drawPads() {
     const num = p.querySelector('.num');
     setText(num, i < 9 ? String(i + 1) : '');
     num.hidden = i > 8;
-    setText(p.querySelector('.len'), long(s.length));
+    const own = p.querySelector('.own');
+    setText(own, s.keys?.text || '');
+    own.hidden = !s.keys;
+    own.classList.toggle('lost', !!s.keys?.lost);
+    setText(p.querySelector('.len'), s.keys?.text.length > 6 ? '' : long(s.length)); // there's no room for both
     setText(p.querySelector('.name'), s.name);
     p.querySelector('.hit').setAttribute('aria-label', `Play ${s.name}`);
     p.classList.toggle('missing', s.missing);
@@ -113,8 +135,9 @@ const top1 = () => V.playing[V.playing.length - 1];
 let dragging = null; // seconds, while the position is being dragged
 function drawDisplay() {
   const v = top1(), name = (id) => V.sounds.find((s) => s.id === id)?.name || '';
-  $('lcd').classList.toggle('on', !!v);
-  setText($('hint'), !V.on ? 'Cue is off.' : V.problem ? V.problem : !V.sounds.length ? 'Your sounds play here, and in your call.'
+  $('lcd').classList.toggle('on', !!v && !arranging);
+  $('arranged').hidden = !arranging;
+  setText($('hint'), arranging ? 'Drag your sounds into place.' : !V.on ? 'Cue is off.' : V.problem ? V.problem : !V.sounds.length ? 'Your sounds play here, and in your call.'
     : V.oldBoard && V.choices.anywhere ? `Press 1 to 9. Micro Sound Board is open, so ${ANYWHERE} play there.`
       : V.choices.anywhere ? `Press 1 to 9. In any other app, ${ANYWHERE}.` : 'Press 1 to 9, or click a pad.');
   if (!v) return;
@@ -286,6 +309,7 @@ function closePop() {
   const p = pop;
   if (!p) return;
   pop = null;
+  if (chooser) { chooser = null; scrawl.send('cue:listen', false); }
   p.box.classList.add('out');
   setTimeout(() => p.box.remove(), 130);
 }
@@ -293,6 +317,7 @@ function openPop(by, kind, fill, width) {
   const again = pop?.by === by && pop.kind === kind;
   closePop();
   if (again) return;
+  if (kind.startsWith('pad:')) $('toast').classList.remove('show'); // it would lie over the menu
   const box = el('div', 'pop');
   if (width) box.style.width = `${width}px`;
   fill(box);
@@ -330,10 +355,58 @@ function padMenu(id, by) {
   if (!s) return;
   openPop(by.querySelector('.dots'), `pad:${id}`, (box) => {
     box.append(item('Rename', () => { closePop(); rename(id); }));
+    const keys = item(s.keys ? 'Change keys' : 'Set keys', () => keysPop(id, by));
+    if (s.keys) { const k = el('small'); k.textContent = s.keys.text; keys.append(k); }
+    box.append(keys);
+    if (V.sounds.length > 1) box.append(item('Rearrange', () => arrange(true)));
     if (V.playing.some((v) => v.id === id)) box.append(item('Stop this sound', () => { closePop(); scrawl.send('cue:stop', id); }));
     box.append(item(Platform.say('Move to Trash'), () => { closePop(); scrawl.send('cue:remove', id); }, 'danger'));
   });
 }
+// Listens for a sound's own keys.
+let chooser = null; // { id, caps, say }
+const SIGN = Object.fromEntries(Platform.MOD_ORDER.map((m) => [m.prop, m.sym]));
+const heldNow = (e) => Platform.MOD_ORDER.filter((m) => m.prop !== 'fnKey' && e[m.prop]).map((m) => SIGN[m.prop]);
+function keysPop(id, by) {
+  const s = V.sounds.find((x) => x.id === id);
+  if (!s) return;
+  openPop(by.querySelector('.dots'), `pad:keys:${id}`, (box) => {
+    const title = el('h3'), caps = el('div', 'caps'), say = el('p', 'say');
+    title.textContent = s.name;
+    title.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    say.textContent = Platform.isWin ? 'With Ctrl, Alt or Win they work in any app. A letter by itself works on the board.' : 'With ⌃, ⌥ or ⌘ they work in any app. A letter by itself works on the board.';
+    box.append(title, caps, say);
+    if (s.keys) box.append(item('Remove keys', () => { scrawl.invoke('cue:keys', id, null); closePop(); }, 'danger'));
+    chooser = { id, caps, say };
+    showCaps(s.keys?.symbols);
+  }, 236);
+  if (!chooser) return;
+  document.activeElement?.blur();
+  scrawl.send('cue:listen', true);
+}
+function showCaps(symbols) {
+  const { caps } = chooser;
+  caps.replaceChildren(...(symbols?.length ? symbols.map((t) => { const b = el('b'); b.textContent = t; return b; }) : ['Press keys']));
+}
+async function choosing(e) {
+  const c = chooser;
+  e.preventDefault();
+  if (e.key === 'Escape') { closePop(); return; }
+  if (e.repeat) return;
+  if (/^(Control|Alt|Shift|Meta|OS|Fn|CapsLock)/.test(e.code) || !e.code) { showCaps(heldNow(e)); return; }
+  const { error } = await scrawl.invoke('cue:keys', c.id, { code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey });
+  if (chooser !== c) return;
+  if (!error) { chooser = null; closePop(); return; } // main.js has stopped listening
+  showCaps();
+  setText(c.say, error);
+  c.say.classList.add('warn');
+  c.caps.classList.remove('no');
+  void c.caps.offsetWidth;
+  c.caps.classList.add('no');
+  placePop();
+}
+addEventListener('blur', () => { if (chooser) closePop(); });
+addEventListener('keyup', (e) => { if (chooser && /^(Control|Alt|Shift|Meta|OS)/.test(e.code)) showCaps(heldNow(e)); });
 function devicesPop(by, which) {
   openPop(by, which, (box) => {
     const list = el('div', 'list'), all = V.devices?.[which === 'output' ? 'outputs' : 'microphones'] || [], now = V.devices?.[which]?.uid, chosen = V.choices[which];
@@ -403,6 +476,8 @@ function draw() {
 }
 function got(v) {
   V = v;
+  V.sounds = sorter.keep(V.sounds);
+  if (arranging && V.sounds.length < 2) arrange(false);
   for (const k of Object.keys(at)) if (!v.playing.some((p) => String(p.v) === k)) delete at[k];
   for (const p of v.playing) at[p.v] = p.at;
   draw();
@@ -420,8 +495,12 @@ scrawl.invoke('cue:state').then(got);
 
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if (e.key === 'Escape') { e.preventDefault(); if (pop) closePop(); else scrawl.send('cue:exit'); return; }
-  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  if (chooser) { choosing(e); return; }
+  if (e.key === 'Escape') { e.preventDefault(); if (sorter.cancel()) return; if (arranging) arrange(false); else if (pop) closePop(); else scrawl.send('cue:exit'); return; }
+  if (e.repeat) return;
+  const own = V?.sounds.find((s) => s.keys?.code === e.code && ['ctrl', 'alt', 'shift', 'meta'].every((m) => s.keys.mods.includes(m) === e[`${m}Key`]));
+  if (own) { e.preventDefault(); hitPad(own.id); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
   if (n && V?.sounds[n - 1]) { e.preventDefault(); hitPad(V.sounds[n - 1].id); }
   if (pop && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {

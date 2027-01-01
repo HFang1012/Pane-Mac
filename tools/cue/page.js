@@ -44,11 +44,70 @@ toolPage('cue', ({ on }) => {
   list.addEventListener('scroll', fade, { passive: true });
   $c('cuAdd').addEventListener('click', (e) => { e.currentTarget.blur(); scrawl.send('cue:choose'); });
   $c('cuBring').addEventListener('click', () => scrawl.send('cue:bring'));
+  // Dragged into order, by the grip (sort.js, which the board uses too).
+  let sorter = null;
+  const reorder = (ids) => { const at = new Map(ids.map((id, i) => [id, i])); V.sounds.sort((a, b) => at.get(a.id) - at.get(b.id)); renderSounds(); };
+  const sorting = document.createElement('script');
+  sorting.src = new URL('sort.js', document.currentScript.src).href;
+  sorting.onload = () => {
+    sorter = cueSort({
+      home: list, scroller: list, cells: () => [...list.querySelectorAll('.cu-row:not(.gone)')], idOf: (r) => r.dataset.id,
+      moved: reorder, dropped: (ids) => { reorder(ids); scrawl.send('cue:order', ids); },
+    });
+  };
+  page.append(sorting);
+
+  // A sound's own keys: click them, then press new ones.
+  let hearing = null; // { id, own, held, note, warn }
+  const heldNow = (e) => Platform.MOD_ORDER.filter((m) => m.prop !== 'fnKey' && e[m.prop]).map((m) => m.sym);
+  function hear(id, own) {
+    hush();
+    ways.cancel();
+    hearing = { id, own, held: '', note: local('Press keys. ⌫ removes them, Esc cancels.'), warn: false };
+    scrawl.send('cue:listen', true);
+    renderSounds();
+  }
+  function hush(told = false) {
+    if (!hearing) return;
+    hearing = null;
+    if (!told) scrawl.send('cue:listen', false);
+    renderSounds();
+  }
+  async function pressed(e) {
+    const h = hearing;
+    if (!h) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (e.key === 'Escape') { hush(); return; }
+    const bare = !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
+    if (/^(Control|Alt|Shift|Meta|OS|Fn|CapsLock)/.test(e.code) || !e.code) { h.held = Platform.keys(heldNow(e)); renderSounds(); return; }
+    const { error } = await scrawl.invoke('cue:keys', h.id, bare && /^(Backspace|Delete)$/.test(e.code) ? null : { code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey });
+    if (hearing !== h) return;
+    if (!error) { hush(true); return; }
+    Object.assign(h, { held: '', note: error, warn: true });
+    renderSounds();
+    h.own.classList.remove('no');
+    void h.own.offsetWidth;
+    h.own.classList.add('no');
+  }
+  const released = (e) => { if (hearing) { hearing.held = Platform.keys(heldNow(e)); renderSounds(); } };
+  const elsewhere = (e) => { if (hearing && !hearing.own.contains(e.target)) hush(); };
+  const left = () => hush();
+  addEventListener('keydown', pressed, true);
+  addEventListener('keyup', released, true);
+  addEventListener('pointerdown', elsewhere, true);
+  addEventListener('blur', left);
+
   function rowFor(s) {
     const r = document.createElement('div');
     r.className = 'cu-row';
-    r.innerHTML = '<button class="key"><span></span><svg viewBox="0 0 12 12" aria-hidden="true"><path/></svg></button><input maxlength="80" spellcheck="false" aria-label="Name"><small></small><button class="bin"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7"/></svg></button>';
-    const [key, name, , bin] = r.children;
+    r.dataset.id = s.id;
+    r.innerHTML = '<button class="cu-grip"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.4"/><circle cx="6" cy="2" r="1.4"/><circle cx="2" cy="7" r="1.4"/><circle cx="6" cy="7" r="1.4"/><circle cx="2" cy="12" r="1.4"/><circle cx="6" cy="12" r="1.4"/></svg></button><button class="key"><span></span><svg viewBox="0 0 12 12" aria-hidden="true"><path/></svg></button><input maxlength="80" spellcheck="false" aria-label="Name"><button class="own"></button><small></small><button class="bin"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7"/></svg></button>';
+    const [grip, key, name, own, , bin] = r.children;
+    grip.addEventListener('pointerdown', (e) => sorter?.start(e, r));
+    grip.addEventListener('keydown', (e) => { const by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (by) { e.preventDefault(); sorter?.nudge(r, by); grip.focus(); } });
+    own.addEventListener('click', () => { own.blur(); if (hearing?.id === s.id) hush(); else hear(s.id, own); });
     key.addEventListener('click', () => { key.blur(); scrawl.send(r.classList.contains('on') ? 'cue:stop' : 'cue:play', s.id); });
     const now = () => V.sounds.find((x) => x.id === s.id)?.name || '';
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); if (e.key === 'Escape') { name.value = now(); name.blur(); e.stopPropagation(); } });
@@ -68,7 +127,11 @@ toolPage('cue', ({ on }) => {
       if (!r) { r = rowFor(s); rows.set(s.id, r); }
       const place = [...list.querySelectorAll('.cu-row:not(.gone)')][i];
       if (place !== r) list.insertBefore(r, place || null);
-      const [key, name, long, bin] = r.children, playing = V.playing.some((v) => v.id === s.id);
+      const [grip, key, name, own, long, bin] = r.children, listens = hearing?.id === s.id, playing = V.playing.some((v) => v.id === s.id);
+      grip.setAttribute('aria-label', `Move ${s.name}. Arrow keys work too.`);
+      own.textContent = listens ? hearing.held || 'Press keys' : s.keys?.text || 'Set keys';
+      for (const [c, is] of [['listening', listens], ['has', !listens && s.keys], ['lost', !listens && s.keys?.lost]]) own.classList.toggle(c, !!is);
+      own.setAttribute('aria-label', s.keys ? `Keys for ${s.name}: ${s.keys.text}. Click to change.` : `Set keys for ${s.name}`);
       key.children[0].textContent = i < 9 ? i + 1 : '';
       key.classList.toggle('bare', i > 8);
       key.querySelector('path').setAttribute('d', playing ? 'M2 2h8v8H2z' : 'M3 1.8v8.4L10 6z');
@@ -79,7 +142,9 @@ toolPage('cue', ({ on }) => {
       if (document.activeElement !== name && name.value !== s.name) name.value = s.name;
       long.textContent = s.missing ? 'File missing' : s.length ? clock(s.length) : '';
     });
-    $c('cuCount').textContent = !V.sounds.length ? (isWin ? 'MP3, WAV, M4A, AAC, AIFF, FLAC, WMA or MP4.' : 'MP3, WAV, M4A, AAC, AIFF, CAF or MP4.') : V.sounds.length > 9 ? `${V.sounds.length} sounds. The first nine have a key.` : `${V.sounds.length} sound${V.sounds.length === 1 ? '' : 's'}`;
+    const taken = V.sounds.find((s) => s.keys?.lost);
+    $c('cuCount').classList.toggle('warn', hearing ? hearing.warn : !!taken);
+    $c('cuCount').textContent = hearing ? hearing.note : taken ? `${taken.keys.text} is taken by another app.` : !V.sounds.length ? (isWin ? 'MP3, WAV, M4A, AAC, AIFF, FLAC, WMA or MP4.' : 'MP3, WAV, M4A, AAC, AIFF, CAF or MP4.') : V.sounds.length > 9 ? `${V.sounds.length} sounds. Numbers play the first nine.` : `${V.sounds.length} sound${V.sounds.length === 1 ? '' : 's'}`;
     $c('cuBring').hidden = !V.others;
     $c('cuBring').textContent = `Copy ${V.others} sound${V.others === 1 ? '' : 's'} from Micro Sound Board`;
     requestAnimationFrame(fade);
@@ -220,6 +285,7 @@ toolPage('cue', ({ on }) => {
   // ---------- all of it ----------
   function got(v) {
     V = v;
+    if (sorter) V.sounds = sorter.keep(V.sounds);
     if (S?.cue) S.cue = { ...S.cue, ...v.choices }; // saved from here with its keys: nothing changed on the board is undone
     $c('cuCall').dataset.state = v.call.state;
     $c('cuCall').querySelector('b').textContent = v.call.title;
@@ -256,6 +322,11 @@ toolPage('cue', ({ on }) => {
     gone: () => {
       removeEventListener('pointerdown', away, true);
       removeEventListener('keydown', keys, true);
+      hush();
+      removeEventListener('keydown', pressed, true);
+      removeEventListener('keyup', released, true);
+      removeEventListener('pointerdown', elsewhere, true);
+      removeEventListener('blur', left);
       ways.gone();
     },
   };

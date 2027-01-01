@@ -565,6 +565,54 @@ async function cueBoard(T, at, set) {
     ipc.emit('cue:remove', { sender: w.webContents }, (await view(w)).sounds[0].id); await until(async () => (await view(w)).sounds.length === 10, 'it to go'); await shot(w, 'cue-undo', 400);
     await press(w, await middle(w, "document.querySelector('#toast button')")); await until(async () => (await view(w)).sounds[0].name === 'Horn', 'it to come back');
   });
+  // The pointer, pressed on one place and let go on another, with the places between.
+  const drag = async (w, from, to, mid) => {
+    const ev = (type, p) => w.webContents.sendInputEvent({ type, x: Math.round(p.x), y: Math.round(p.y), button: 'left', clickCount: 1, ...(type === 'mouseMove' ? { modifiers: ['leftButtonDown'] } : {}) });
+    w.webContents.sendInputEvent({ type: 'mouseMove', ...from }); ev('mouseDown', from);
+    for (let i = 1; i <= 12; i++) { ev('mouseMove', { x: from.x + (to.x - from.x) * i / 12, y: from.y + (to.y - from.y) * i / 12 }); await wait(16); }
+    await wait(150); await mid?.(); ev('mouseUp', to); await wait(450);
+  };
+  const order = async (w) => (await view(w)).sounds.map((x) => x.name);
+  const chord = async (w, keyCode, modifiers = []) => { for (const t of ['keyDown', 'keyUp']) w.webContents.sendInputEvent({ type: t, keyCode, modifiers }); await wait(250); };
+  const plays = async (w, name) => { const v = await view(w), on = v.playing.map((p) => v.sounds.find((x) => x.id === p.id).name); ipc.emit('cue:stop', { sender: w.webContents }, null); await wait(200); must(on.join() === name, `“${on}” played, not “${name}”`); };
+  await step('cue: pads dragged into order', async () => {
+    const was = await order(w), pad = (i) => `document.querySelectorAll('.pad')[${i}]`, dots = (i) => `${pad(i)}.querySelector('.dots')`;
+    await drag(w, await middle(w, dots(0)), await middle(w, dots(4)), () => shot(w, 'cue-drag', 100));
+    const moved = [...was.slice(1, 5), was[0], ...was.slice(5)];
+    must((await order(w)).join() === moved.join(), await order(w)); must(!(await view(w)).playing.length, 'dragging played it'); must(!(await js(w, '!!pop')), 'letting go opened its menu');
+    must(JSON.parse(fs.readFileSync(path.join(process.env.PANE_USER_DATA, 'cue', 'library.json'), 'utf8')).map((x) => x.name).join() === moved.join(), 'the order isn’t kept');
+    must((await js(w, `${pad(4)}.querySelector('.num').textContent`)) === '5', 'its number didn’t follow');
+    await press(w, await middle(w, dots(4))); await shot(w, 'cue-menu-keys', 350); must(await js(w, '!!pop'), 'its dots no longer open its menu');
+    await js(w, "[...pop.box.querySelectorAll('.item')].find((b) => b.textContent === 'Rearrange').click()"); await wait(200);
+    await drag(w, await middle(w, pad(4)), await middle(w, pad(0)), () => shot(w, 'cue-arrange', 100));
+    must((await order(w)).join() === was.join(), await order(w)); must(!(await view(w)).playing.length, 'arranging played it');
+    // Esc puts one you're holding back, and then is done arranging.
+    await drag(w, await middle(w, pad(1)), await middle(w, pad(5)), () => type(w, 'Escape')); must((await order(w)).join() === was.join(), 'Esc didn’t put it back');
+    await type(w, 'Escape'); must(!!find() && !(await js(w, 'arranging')), 'Esc should only end arranging');
+    await press(w, await middle(w, pad(1))); await plays(w, was[1]);
+    // By the bottom edge, the pads roll along.
+    const top = await js(w, "(() => { const b = document.getElementById('pads').getBoundingClientRect(); return { x: Math.round(b.x + 60), y: Math.round(b.bottom - 6) }; })()");
+    await drag(w, await middle(w, dots(0)), top, async () => { await wait(900); must(await js(w, "document.getElementById('pads').scrollTop > 20"), 'it didn’t roll'); await type(w, 'Escape'); });
+    await js(w, "document.getElementById('pads').scrollTop = 0"); must((await order(w)).join() === was.join(), 'rolling changed the order');
+  });
+  await step('cue: a sound’s own keys', async () => {
+    const s = (await view(w)).sounds, ask = async (i) => { await js(w, `keysPop(V.sounds[${i}].id, pads.get(V.sounds[${i}].id))`); await wait(300); }, warn = () => js(w, "pop?.box.querySelector('.say.warn')?.textContent || ''");
+    const both = WIN || process.env.PANE_AS === 'win32' ? 'Ctrl+Alt+' : '⌃⌥', acc = 'Control+Alt+B';
+    await ask(1); await shot(w, 'cue-keys', 300);
+    await chord(w, '3'); must((await warn()).startsWith('Numbers'), `3: ${await warn()}`);
+    await chord(w, 'C', ['control']); must((await warn()).startsWith('Your apps'), `Ctrl+C: ${await warn()}`); await shot(w, 'cue-keys-no', 400);
+    pressed.delete(acc); await chord(w, 'B', ['control', 'alt']);
+    must(!(await js(w, '!!pop')) && (await view(w)).sounds[1].keys?.text === `${both}B`, `${await warn()} ${JSON.stringify((await view(w)).sounds[1].keys)}`);
+    must(pressed.has(acc), 'it isn’t held from other apps'); pressed.get(acc)(); await wait(250); await plays(w, s[1].name); await shot(w, 'cue-own', 300);
+    await ask(2); await chord(w, 'B', ['control', 'alt']); must((await warn()).includes(`plays “${s[1].name}”`), `twice: ${await warn()}`);
+    await chord(w, 'Q'); must((await view(w)).sounds[2].keys?.text === 'Q' && !pressed.has('Q'), 'a letter by itself');
+    await chord(w, 'Q'); await plays(w, s[2].name); await chord(w, '3'); await plays(w, s[2].name);
+    // One another app has is given back.
+    const real = globalShortcut.register; globalShortcut.register = (k, f) => (k === 'F9' ? false : real(k, f));
+    try { await ask(2); await chord(w, 'F9'); must((await warn()).includes('another app'), `F9: ${await warn()}`); must((await view(w)).sounds[2].keys?.text === 'Q', 'its old keys went'); } finally { globalShortcut.register = real; }
+    await js(w, "[...pop.box.querySelectorAll('.item')].find((b) => b.textContent === 'Remove keys').click()"); await wait(300); must(!(await view(w)).sounds[2].keys, 'they stayed'); await type(w, 'Q'); must(!(await view(w)).playing.length, 'it still plays');
+    must(await fits(w), 'it doesn’t fit');
+  });
   await step('cue: Esc closes it, and so does its shortcut', async () => {
     await type(w, 'Escape'); await until(() => !find(), 'it to go');
     // With sounds on it, losing the keyboard closes it: it mustn't do that by itself as it opens.
@@ -580,6 +628,15 @@ async function cueBoard(T, at, set) {
   await step('cue: its page', async () => {
     await js(set, "showPage('cue', false)"); await shot(set, 'cue-page', 900);
     const tall = [await js(set, 'document.scrollingElement.scrollHeight')];
+    await until(() => js(set, "typeof cueSort === 'function'"), 'dragging');
+    const row = (i, c) => `document.querySelectorAll('.cu-row')[${i}].querySelector('${c}')`, listed = () => js(set, "[...document.querySelectorAll('.cu-row')].map((r) => r.querySelector('input').value).join()"), before = await listed(), kept = () => JSON.parse(fs.readFileSync(path.join(process.env.PANE_USER_DATA, 'cue', 'library.json'), 'utf8'));
+    await drag(set, await middle(set, row(0, '.cu-grip')), await middle(set, row(2, '.cu-grip')), () => shot(set, 'cue-page-drag', 100));
+    const l = before.split(/,(?! )/), now = await listed(); must(now.startsWith(`${l[1]},${l[2]},${l[0]},`), `dragged: ${now}`); must(kept().map((x) => x.name).join() === now, 'the order isn’t kept');
+    await js(set, `${row(2, '.cu-grip')}.focus()`); await type(set, 'Up'); await type(set, 'Up'); await wait(300); must((await listed()) === before, `by arrow keys: ${await listed()}`);
+    const apart = await js(set, "[...document.querySelectorAll('.cu-row')].every((r) => { const b = [...r.children].map((c) => c.getBoundingClientRect()); return b[2].width > 90 && b.every((x, i) => !i || x.left >= b[i - 1].right - 9) && b.at(-1).right <= r.getBoundingClientRect().right; })"); must(apart, 'a row’s parts lie over each other');
+    await press(set, await middle(set, row(0, '.own'))); await shot(set, 'cue-page-keys', 300);
+    await chord(set, 'F8'); await wait(200); must(kept()[0].keys === 'F8' && (await js(set, `${row(0, '.own')}.textContent`)) === 'F8', `${await js(set, "document.getElementById('cuCount').textContent")} ${kept()[0].keys}`); await shot(set, 'cue-page-own', 300);
+    await press(set, await middle(set, row(0, '.own'))); await type(set, 'Backspace'); await wait(200); must(!kept()[0].keys, 'they weren’t removed');
     for (const t of ['call', 'more']) { await js(set, `document.querySelector('#cuTabs [data-tab=${t}]').click()`); await shot(set, `cue-page-${t}`, 600); tall.push(await js(set, 'document.scrollingElement.scrollHeight')); must(await js(set, "(() => { const r = document.querySelector('#cuRoom > :not([hidden])'); return r.scrollHeight <= r.clientHeight + 1; })()"), `${t} doesn’t fit its card`); }
     must(new Set(tall).size === 1, `its height changes: ${tall}`);
     await js(set, "document.querySelector('.cu-pick[data-which=microphone]').click()"); await shot(set, 'cue-page-menu', 400);

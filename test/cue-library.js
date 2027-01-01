@@ -51,6 +51,43 @@ const it = async (what, fn) => { try { await fn(); ran++; } catch (e) { console.
     const db = (lufs, peak) => Math.round(20 * Math.log10(evener({ lufs, peak })) * 10) / 10;
     assert.deepEqual([db(-16, 1), db(-7, 1), db(-24, 0.3), db(-24, 0.5), db(-24, 1), db(-40, 0.01), db(-70, 0), db(undefined, undefined)], [0, -9, 8, 6, 0, 12, 0, 0]);
   });
+  await it('keeps an order, and each sound’s own keys', () => {
+    const [a, b, c] = l.list().map((s) => s.id);
+    assert.equal(l.order([c, a]), true); // one it isn't told about stays at the end
+    assert.equal(names(l), 'c,a,B');
+    assert.equal(l.order([c, a, b]), false);
+    l.setKeys(b, 'ctrl+alt+KeyB');
+    l.setKeys(a, 'KeyQ');
+    l = open(dir, { trash });
+    assert.deepEqual(l.list().map((s) => s.keys), [undefined, 'KeyQ', 'ctrl+alt+KeyB']);
+    l.remove(b);
+    l.setKeys(a, 'ctrl+alt+KeyB'); // taken while it was gone
+    assert.equal(l.undo().keys, undefined);
+    l.setKeys(a, null);
+    assert(!('keys' in l.find(a)));
+    l.order([a, b, c]);
+    assert.equal(names(l), 'a,B,c');
+  });
+  await it('knows which keys a sound can have, on a Mac and on Windows', () => {
+    const ask = (as) => {
+      process.env.PANE_AS = as;
+      for (const f of ['../platform.js', '../tools/cue/keys.js']) delete require.cache[require.resolve(f)];
+      const K = require('../tools/cue/keys.js')(require('../platform.js'));
+      const P = (code, mods = '') => { const r = K.pressed({ code, ctrlKey: mods.includes('c'), altKey: mods.includes('a'), shiftKey: mods.includes('s'), metaKey: mods.includes('m') }); return r.error ? 'no' : `${r.keys.text} ${r.keys.accelerator} ${r.keys.anywhere ? 'anywhere' : 'board'}`; };
+      for (const bad of [null, 5, '', 'KeyBB', 'ctrl+ctrl+KeyB', 'hyper+KeyB', 'Numpadconstructor', 'toString', 'ctrl+', 'x'.repeat(99)]) assert.equal(K.read(bad), null, String(bad));
+      return P;
+    };
+    const was = process.env.PANE_AS;
+    let P = ask('darwin');
+    assert.deepEqual([P('KeyB', 'ca'), P('KeyB'), P('KeyB', 's'), P('F13'), P('Numpad5'), P('NumpadAdd', 's'), P('ArrowUp', 'am')],
+      ['⌃⌥B Control+Alt+B anywhere', 'B B board', '⇧B Shift+B board', 'F13 F13 anywhere', 'Num 5 num5 anywhere', '⇧Num + Shift+numadd anywhere', '⌥⌘↑ Alt+Command+Up anywhere']);
+    assert.deepEqual([P('KeyC', 'm'), P('KeyC', 'c'), P('Digit3'), P('Digit3', 'ca'), P('Space'), P('Enter', 'ca'), P('Escape')], Array(7).fill('no'));
+    assert.deepEqual([P('Digit3', 'cm'), P('Digit0')], ['⌃⌘3 Control+Command+3 anywhere', '0 0 board']);
+    P = ask('win32');
+    assert.deepEqual([P('KeyB', 'ca'), P('Digit3', 'ca'), P('F5', 'c')], ['Ctrl+Alt+B Control+Alt+B anywhere', 'Ctrl+Alt+3 Control+Alt+3 anywhere', 'Ctrl+F5 Control+F5 anywhere']);
+    assert.deepEqual([P('KeyC', 'c'), P('Digit3', 'as'), P('Digit3')], ['no', 'no', 'no']);
+    if (was === undefined) delete process.env.PANE_AS; else process.env.PANE_AS = was;
+  });
   await it('takes one off and puts it back where it was', () => {
     const s = l.list()[1];
     l.remove(s.id);

@@ -27,7 +27,7 @@ function open(dir, { trash }) {
   const read = (f) => {
     const list = JSON.parse(fs.readFileSync(f, 'utf8'));
     if (!Array.isArray(list)) throw new Error('not a list');
-    return list.filter(isSound).map(({ id, name, filename, lufs, peak }) => ({ id, name, filename, ...(Number.isFinite(lufs) && Number.isFinite(peak) ? { lufs, peak } : {}) }));
+    return list.filter(isSound).map(({ id, name, filename, keys, lufs, peak }) => ({ id, name, filename, ...(typeof keys === 'string' && keys && keys.length <= 60 ? { keys } : {}), ...(Number.isFinite(lufs) && Number.isFinite(peak) ? { lufs, peak } : {}) }));
   };
   // Written beside its place and moved in, with the last good one kept.
   function save() {
@@ -87,6 +87,21 @@ function open(dir, { trash }) {
     save();
     return true;
   }
+  // Its own keys, as keys.js keeps them, or none.
+  function setKeys(id, keys) {
+    if (!find(id)) return false;
+    sounds = sounds.map(({ keys: old, ...x }) => (x.id === id ? { ...x, ...(keys ? { keys } : {}) } : old ? { ...x, keys: old } : x));
+    save();
+    return true;
+  }
+  // The order they're in. Any that aren't named (added meanwhile) stay at the end.
+  function order(ids) {
+    const at = new Map(ids.map((id, i) => [id, i])), to = [...sounds].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || 0);
+    if (to.every((s, i) => s === sounds[i])) return false;
+    sounds = to;
+    save();
+    return true;
+  }
   // How loud it is, which only has to be worked out once: its file never changes.
   function measured(id, lufs, peak) {
     if (!find(id) || !Number.isFinite(lufs) || !Number.isFinite(peak)) return false;
@@ -117,9 +132,10 @@ function open(dir, { trash }) {
     if (!r) return null;
     removed = null;
     if (r.file) fs.renameSync(r.file, at(r.sound));
-    sounds = [...sounds.slice(0, r.at), r.sound, ...sounds.slice(r.at)];
+    const { keys, ...bare } = r.sound, s = keys && sounds.some((x) => x.keys === keys) ? bare : r.sound; // another sound has its keys now
+    sounds = [...sounds.slice(0, r.at), s, ...sounds.slice(r.at)];
     save();
-    return r.sound;
+    return s;
   }
   function finish() {
     const r = removed;
@@ -135,13 +151,13 @@ function open(dir, { trash }) {
   async function bring(from) {
     const come = [];
     for (const s of others(from)) {
-      try { await fs.promises.copyFile(path.join(from, 'sounds', s.filename), at(s), fs.constants.COPYFILE_FICLONE); come.push({ ...s, name: tidy(s.name) || 'Sound' }); } catch {}
+      try { await fs.promises.copyFile(path.join(from, 'sounds', s.filename), at(s), fs.constants.COPYFILE_FICLONE); come.push({ id: s.id, filename: s.filename, name: tidy(s.name) || 'Sound' }); } catch {}
     }
     if (come.length) { sounds = [...sounds, ...come]; save(); }
     return come.length;
   }
 
-  return { list: () => sounds, find, path: at, missing: (s) => !fs.existsSync(at(s)), add, rename, measured, remove, undo, finish, waiting: () => !!removed, others, bring };
+  return { list: () => sounds, find, path: at, missing: (s) => !fs.existsSync(at(s)), add, rename, setKeys, order, measured, remove, undo, finish, waiting: () => !!removed, others, bring };
 }
 
 module.exports = { open, evener, TYPES };

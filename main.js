@@ -829,6 +829,7 @@ uIOhook.on('keydown', (e) => {
 });
 uIOhook.on('keyup', (e) => {
   noteKey(e, false);
+  for (const list of toolKeys.values()) for (const k of list) if (k.hook === e.keycode) k.held = false;
   if (e.keycode === FN) settingsWin?.webContents.send('fn', false);
   if (binding) { bindKeyUp(e); return; }
   for (const t of tappers()) t.feed(e, false);
@@ -1257,11 +1258,25 @@ function settleShortcut(tool) {
   const other = shortcutClash(tool, before);
   if (!other) return null;
   const letters = [...new Set(`${SHORTCUT_NAME[tool]}ABCDEFGHIJKLMNOPQRSTUVWXYZ`.toUpperCase().replace(/[^A-Z]/g, ''))];
-  const L = letters.find((l) => !Platform.TAKEN.includes(l) && !shortcutClash(tool, Platform.shortcut(l)));
+  const L = letters.find((l) => !Platform.TAKEN.includes(l) && !shortcutClash(tool, Platform.shortcut(l)) && !toolKeyOf(Platform.shortcut(l)));
   if (!L) return null;
   const keys = Platform.shortcut(L);
   setShortcut(tool, keys);
   return `${Platform.keys(before.symbols)} are your ${SHORTCUT_NAME[other]} keys, so this now uses ${Platform.keys(keys.symbols)}. Click them to change.`;
+}
+// Keys a downloaded tool holds besides its shortcut: one for each of Cue's sounds.
+const toolKeys = new Map(); // id -> [{ id, accelerator, code, does, act, on }]
+const toolKeyOf = (keys) => [...toolKeys.values()].flat().find((k) => !keys.fn && k.accelerator === keys.accelerator);
+function holdToolKeys() {
+  for (const [id, list] of toolKeys) for (const k of list) {
+    k.on = false;
+    if (!settings[id]?.enabled) continue;
+    const hook = WIN && hookKeys(k);
+    k.hook = hook ? hook.code : null;
+    // Windows says a held key again and again: it counts once, until it's let go.
+    const act = () => { if (k.hook != null && k.held && down.has(k.hook)) return; k.held = true; k.act(); };
+    try { k.on = globalShortcut.register(k.accelerator, act); } catch {}
+  }
 }
 function registerShortcuts() {
   globalShortcut.unregisterAll();
@@ -1284,23 +1299,26 @@ function registerShortcuts() {
     }
     try { shortcutOn[t] = globalShortcut.register(way(t).keys.accelerator, acts[t]); } catch { shortcutOn[t] = false; }
   }
+  holdToolKeys();
   takeKeys?.(fnShortcuts.map((s) => s.code | s.mods << 16));
   awayKeyOn = shortcutOn.away;
   jotKeyOn = shortcutOn.jot;
 }
-ipcMain.on('shortcut:bind', (_e, tool, on) => {
+const chooseShortcut = (tool, on) => {
   if (!(tool in shortcutBinding)) return;
   shortcutBinding[tool] = !!on;
   if (on) { binding = false; if (menu.open) closeMenu(false); cancelSpin(); }
   registerShortcuts(); // off while listening, so the current keys reach the settings window too
-});
+};
+ipcMain.on('shortcut:bind', (_e, tool, on) => chooseShortcut(tool, on));
 ipcMain.handle('shortcut:keys', (_e, tool, keys) => {
   if (!(tool in shortcutBinding)) return { settings, error: null };
   shortcutBinding[tool] = false;
   const before = way(tool).keys;
-  const taken = shortcutClash(tool, keys);
+  const taken = shortcutClash(tool, keys), other = toolKeyOf(keys);
   let error = null;
   if (taken) error = `${Platform.keys(keys.symbols)} is already your ${SHORTCUT_NAME[taken]} keys. Pick other keys.`;
+  else if (other) error = `${Platform.keys(keys.symbols)} ${other.does}. Pick other keys.`;
   else {
     setShortcut(tool, keys);
     registerShortcuts();
@@ -2932,6 +2950,10 @@ function paneFor(id, clean) {
       clearScreen: () => { if (menu.open) closeMenu(false); cancelSpin(); endTarget(); },
       menuChanged: buildMenu,
       window: () => (settingsWin && !settingsWin.isDestroyed() ? settingsWin : null),
+      // Keys it holds from every app, beside its shortcut. Answers with the ids of any another app already has.
+      shortcuts: (list) => { toolKeys.set(id, list); registerShortcuts(); return choosingShortcut() || !settings[id].enabled ? [] : list.filter((k) => !k.on).map((k) => k.id); },
+      shortcutOf: (accelerator) => SHORTCUT_NAME[shortcutClash('', { accelerator })], // the tool whose shortcut it is
+      choosing: (on) => chooseShortcut(id, on), // keys are being chosen in one of its windows
       canDebug: () => hasTool('debug') && settings.debug.enabled,
       openDebug,
       openPage: () => openPage(id), // its page in the settings window
@@ -2940,6 +2962,7 @@ function paneFor(id, clean) {
       setOn: (on) => { if (hasTool(id)) { setToolOn(id, !!on); settingsWin?.webContents.send('tools:changed', toolList()); } },
     },
     drop: () => {
+      toolKeys.delete(id);
       for (const ch of handles) ipcMain.removeHandler(ch);
       for (const [ch, fn] of listens) ipcMain.removeListener(ch, fn);
     },

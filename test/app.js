@@ -506,6 +506,7 @@ async function cueBoard(T, at, set) {
     await shot(w, 'cue-added', 500);
     await js(w, "document.getElementById('toast').classList.remove('show')");
     await shot(w, 'cue-board', 600);
+    const kept = JSON.parse(fs.readFileSync(path.join(process.env.PANE_USER_DATA, 'cue', 'library.json'), 'utf8')); must(kept.length === 11 && kept.every((x) => x.lufs === -10 && x.peak === 0.9), 'how loud they are isn’t kept');
     must(await fits(w), 'it doesn’t fit');
   });
   await step('cue: pads and keys play', async () => {

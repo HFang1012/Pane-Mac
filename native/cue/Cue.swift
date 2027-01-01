@@ -9,6 +9,7 @@
 //        {op:'askApps'}              have macOS ask about hearing other apps
 //        {op:'refresh'}              look at the permissions again
 //   Out: {ev:'state', …}  {ev:'playing', list}  {ev:'tick', at, levels}  {ev:'lengths', lengths}  {ev:'failed', id}
+//        {ev:'loudness', id, lufs, peak}   for each sound that came with `measure`
 // When its input closes, it lets go of every device and leaves.
 import AppKit
 import CoreAudio

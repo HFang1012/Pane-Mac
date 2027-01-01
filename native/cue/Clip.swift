@@ -91,7 +91,13 @@ final class Voice: @unchecked Sendable {
     private let heads = [Playhead(), Playhead()]
     private let paused = Atomic<Bool>(false)
 
-    init(clip: Clip) { self.clip = clip }
+    /// What evens this sound out with the others, as it was when the pad was pressed.
+    private let gain: Float
+
+    init(clip: Clip, gain: Float = 1) {
+        self.clip = clip
+        self.gain = gain
+    }
 
     var isPaused: Bool {
         get { paused.load(ordering: .relaxed) }
@@ -119,7 +125,7 @@ final class Voice: @unchecked Sendable {
         guard count > 0 else { return }
         let source = clip.samples + position * 2
         let step = (target - start) / Float(count)
-        let scale: Float = 1 / 32_768
+        let scale = gain / 32_768
         for frame in 0..<count {
             let gain = (start + step * Float(frame)) * scale
             output[frame * 2] += Float(source[frame * 2]) * gain

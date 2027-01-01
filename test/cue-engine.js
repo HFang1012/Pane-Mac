@@ -26,6 +26,7 @@ const does = {
     config = c.config;
     const lengths = Object.fromEntries((config.sounds || []).filter((s) => !had.has(s.id)).map((s) => [s.id, long(s.id)]));
     if (Object.keys(lengths).length) send({ ev: 'lengths', lengths });
+    for (const s of config.sounds || []) if (s.measure) send({ ev: 'loudness', id: s.id, lufs: -10, peak: 0.9 });
     state();
   },
   play(c) { voices.push({ v: next++, id: c.id, at: 0, length: long(c.id), paused: false }); playing(); },

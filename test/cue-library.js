@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { open } = require('../tools/cue/library.js');
+const { open, evener } = require('../tools/cue/library.js');
 
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-library-'));
 const from = path.join(top, 'from'), bin = path.join(top, 'bin');
@@ -38,6 +38,18 @@ const it = async (what, fn) => { try { await fn(); ran++; } catch (e) { console.
     l.rename(id, 'x'.repeat(200));
     assert.equal(l.list()[0].name.length, 80);
     l.rename(id, 'a');
+  });
+  await it('remembers how loud each is, and evens them out', () => {
+    const { id } = l.list()[1];
+    assert.equal(l.measured(id, -10, 0.9), true);
+    assert.equal(l.measured('no such', -10, 1), false);
+    assert.equal(l.measured(id, NaN, 1), false);
+    l = open(dir, { trash });
+    assert.equal(l.list()[1].lufs, -10);
+    l.rename(id, 'B2'); l.rename(id, 'B');
+    assert.equal(l.list()[1].peak, 0.9);
+    const db = (lufs, peak) => Math.round(20 * Math.log10(evener({ lufs, peak })) * 10) / 10;
+    assert.deepEqual([db(-16, 1), db(-7, 1), db(-24, 0.3), db(-24, 0.5), db(-24, 1), db(-40, 0.01), db(-70, 0), db(undefined, undefined)], [0, -9, 8, 6, 0, 12, 0, 0]);
   });
   await it('takes one off and puts it back where it was', () => {
     const s = l.list()[1];

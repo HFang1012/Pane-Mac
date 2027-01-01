@@ -6,6 +6,10 @@ struct Choices: Decodable {
     struct Sound: Decodable {
         let id: String
         let path: String
+        /// What evens it out with the others.
+        var gain: Double?
+        /// Nobody knows how loud it is yet.
+        var measure: Bool?
     }
 
     var headphones: Double
@@ -100,6 +104,7 @@ final class Board {
         var levels = Levels()
     }
     private struct Lengths: Encodable { var ev = "lengths"; let lengths: [String: Double] }
+    private struct Measured: Encodable { var ev = "loudness"; let id: String; let lufs: Double; let peak: Double }
     private struct Failed: Encodable { var ev = "failed"; let id: String }
 
     private let say: (any Encodable) -> Void
@@ -114,6 +119,7 @@ final class Board {
     private var lastNumber = 0
     private var clips: [String: Clip] = [:]
     private var measured: Set<String> = []
+    private var weighed: Set<String> = []
 
     private let headphones = Strip()
     private let call = Strip()
@@ -193,7 +199,7 @@ final class Board {
         // Short sounds stay in memory for instant repeats. Songs are read again.
         if clip.duration < 20 { clips[id] = clip }
         lastNumber += 1
-        playing.append(Playing(number: lastNumber, id: id, voice: Voice(clip: clip)))
+        playing.append(Playing(number: lastNumber, id: id, voice: Voice(clip: clip, gain: Float(min(max(sound.gain ?? 1, 0), 4)))))
         playingChanged()
     }
 
@@ -304,12 +310,18 @@ final class Board {
 
     private func measure() {
         let unknown = (choices?.sounds ?? []).filter { measured.insert($0.id).inserted }
-        guard !unknown.isEmpty else { return }
+        let unweighed = (choices?.sounds ?? []).filter { $0.measure == true && weighed.insert($0.id).inserted }
+        guard !unknown.isEmpty || !unweighed.isEmpty else { return }
         Task.detached(priority: .utility) {
             var lengths: [String: Double] = [:]
             for sound in unknown { lengths[sound.id] = Clip.duration(of: URL(fileURLWithPath: sound.path)) }
             let found = lengths
-            await MainActor.run { [weak self] in self?.say(Lengths(lengths: found)) }
+            if !found.isEmpty { await MainActor.run { [weak self] in self?.say(Lengths(lengths: found)) } }
+            for sound in unweighed {
+                guard let loudness = Loudness.measure(URL(fileURLWithPath: sound.path)) else { continue }
+                let said = Measured(id: sound.id, lufs: (loudness.lufs * 100).rounded() / 100, peak: (Double(loudness.peak) * 1000).rounded() / 1000)
+                await MainActor.run { [weak self] in self?.say(said) }
+            }
         }
     }
 

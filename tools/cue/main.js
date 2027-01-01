@@ -31,6 +31,7 @@ const defaults = {
   headphones: 1, call: 1, mic: 1, // how loud, 0 to 2: sounds in your headphones, sounds in the call, your voice in the call
   micOn: true,
   noise: true, // takes the hiss and hum out between your words
+  even: true, // quiet sounds come up and loud ones come down, to match
   anywhere: true, // ⌃⌥1 to 9 play from any app (Alt+Shift on Windows)
   output: null, microphone: null, // the devices you picked, or whatever the Mac uses
   allApps: false, appsOn: [], appsOff: [], appVolumes: {}, appNames: {}, // which apps the call hears
@@ -38,7 +39,7 @@ const defaults = {
   brought: false, // the sounds from Micro Sound Board are already here
   enabled: true,
 };
-const FLAGS = ['micOn', 'noise', 'anywhere', 'allApps', 'pinned', 'brought'];
+const FLAGS = ['micOn', 'noise', 'even', 'anywhere', 'allApps', 'pinned', 'brought'];
 const loud = (v, or = 1) => (Number.isFinite(v) ? Math.round(Math.max(0, Math.min(LOUDEST, v)) * 100) / 100 : or);
 function clean(x) {
   const out = { ...defaults, ...x };
@@ -95,7 +96,7 @@ function start(pane) {
     tell({ op: 'config', config: {
       headphones: s.headphones, call: s.call, mic: s.mic, micOn: s.micOn, noise: s.noise, keys: s.anywhere, output: s.output, microphone: s.microphone,
       allApps: s.allApps, appsOn: s.appsOn, appsOff: s.appsOff, appVolumes: s.appVolumes, appNames: s.appNames,
-      sounds: library.list().map((x) => ({ id: x.id, path: library.path(x) })),
+      sounds: library.list().map((x) => ({ id: x.id, path: library.path(x), gain: s.even ? Library.evener(x) : 1, measure: !Number.isFinite(x.lufs) })),
     } });
   }
   function ensure() {
@@ -149,6 +150,7 @@ function start(pane) {
     switch (ev.ev) {
       case 'state': st = ev; fails = 0; push(); break;
       case 'playing': playing = ev.list; push(); break;
+      case 'loudness': if (library.measured(ev.id, ev.lufs, ev.peak)) configure(); break;
       case 'lengths': lengths = { ...lengths, ...ev.lengths }; push(); break;
       case 'failed': { const s = library.find(ev.id); if (s) say(`“${s.name}” can’t be read. Its file may be missing.`); push(); break; }
       case 'tick': send('cue:tick', ev); break;

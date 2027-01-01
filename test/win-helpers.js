@@ -249,7 +249,7 @@ function tone(type, { rate = 44100, channels = 2, bits = 16, sec = 2, hz = 440 }
 async function cueChecks() {
   const file = (n, ...how) => { fs.writeFileSync(at(n), tone(...how)); return at(n); };
   const plain = file('plain.wav', 'wav');
-  const right = (r) => { must(near(r.said, 2, 0.08) && near(r.seconds, 2, 0.08) && near(r.a440, 0.5, 0.03) && r.a660 < 0.02 && r.peak < 0.56, JSON.stringify(r)); return JSON.stringify(r); };
+  const right = (r) => { must(near(r.said, 2, 0.08) && near(r.seconds, 2, 0.08) && near(r.a440, 0.5, 0.03) && r.a660 < 0.02 && near(r.lufs, -6.7, 0.5) && r.peak < 0.56, JSON.stringify(r)); return JSON.stringify(r); };
   for (const [n, ...how] of [['plain.wav', 'wav'], ['mono 24.wav', 'wav', { rate: 48000, channels: 1, bits: 24 }], ['slow 8k.wav', 'wav', { rate: 8000 }], ['fast 96k.wav', 'wav', { rate: 96000 }], ['mac.aiff', 'aiff'], ['mac 24 mono.aiff', 'aiff', { rate: 48000, channels: 1, bits: 24 }]]) await check(`cue reads ${n}`, async () => right(run('pane-cue', 'decode', file(n, ...how))));
   await check('cue reads m4a', async () => { run('pane-files', 'media', JSON.stringify({ input: plain, output: at('song.m4a'), format: 'm4a' })); return right(run('pane-cue', 'decode', at('song.m4a'))); });
   await check('cue reads mp3', async () => { // made by Windows' own encoder

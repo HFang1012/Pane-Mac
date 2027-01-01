@@ -32,6 +32,10 @@ func steady(_ value: Float, seconds: Double, rate: Double = 48_000, channels: In
     try! data.write(to: url)
     return url
 }
+func tone(_ value: Double, _ seconds: Double, then quiet: Double = 0, hz: Double = 997) -> [Float] {
+    (0..<Int(seconds * 48_000)).flatMap { let v = Float(value * sin(2 * .pi * hz * Double($0) / 48_000)); return [v, v] } + [Float](repeating: 0, count: Int(quiet * 96_000))
+}
+func lufs(_ samples: [Float]) -> Double { var l = Loudness(); l.add(samples, frames: samples.count / 2); return l.lufs }
 func clip(_ url: URL) -> Clip {
     let clip = try! Clip(url: url)
     for _ in 0..<2000 where !clip.isComplete { usleep(1000) }
@@ -59,6 +63,15 @@ func clip(_ url: URL) -> Clip {
 
         // Faders: silent, half as loud (12 dB down) halfway, as it came, and four times the samples at the top.
         check([0, 0.5, 1, 2, 9, -1].map(Board.volume) == [0, 0.25, 1, 4, 4, 0], "a fader's place is squared")
+
+        // How loud a sound is. A 997 Hz tone on both sides is 0 LUFS at full scale, by definition.
+        check(abs(lufs(tone(0.1, 3)) + 20) < 0.1, "a tone at a tenth is -20: \(lufs(tone(0.1, 3)))")
+        check(abs(lufs(tone(0.1, 3, then: 30)) + 20) < 0.5, "silence after it doesn't count: \(lufs(tone(0.1, 3, then: 30)))")
+        check(lufs(tone(0.1, 3, hz: 40)) < -23, "bass counts for less: \(lufs(tone(0.1, 3, hz: 40)))")
+        check(lufs([Float](repeating: 0, count: 9600)) == -70 && lufs([]) == -70, "silence, and nothing")
+        check(Loudness.measure(URL(fileURLWithPath: "/nowhere.mp3")) == nil && near(Loudness.measure(short)?.peak ?? 0, 0.2), "from a file")
+        phones.setVoices([Voice(clip: one, gain: 0.5)])
+        check(near(peak(draw(phones)), 0.1), "a sound evened down by half")
 
         // The same sound twice over, and past the top.
         phones.setVoices([Voice(clip: one), Voice(clip: one)])

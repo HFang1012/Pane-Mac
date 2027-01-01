@@ -12,6 +12,11 @@ const tidy = (name) => String(name).replace(/[\x00-\x1f\x7f]/g, ' ').trim().slic
 const isSound = (s) => s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.filename === 'string'
   && s.filename === path.basename(s.filename) && !s.filename.startsWith('.') && TYPES.includes(typeOf(s.filename));
 
+// What a sound is multiplied by so that it's as loud as the others: all of them come to -16 LUFS, about what music
+// services play at. A quiet one is raised by 12 dB at most, and never so far that its own peaks would be squashed.
+const EVEN = -16;
+const evener = ({ lufs, peak }) => (!(lufs > -60) ? 1 : Math.round(Math.min(10 ** ((EVEN - lufs) / 20), 4, Math.max(1, 1 / peak)) * 1000) / 1000);
+
 // `trash(file)` puts a file in the Trash.
 function open(dir, { trash }) {
   const files = path.join(dir, 'sounds'), held = path.join(dir, 'removed');
@@ -22,7 +27,7 @@ function open(dir, { trash }) {
   const read = (f) => {
     const list = JSON.parse(fs.readFileSync(f, 'utf8'));
     if (!Array.isArray(list)) throw new Error('not a list');
-    return list.filter(isSound).map(({ id, name, filename }) => ({ id, name, filename }));
+    return list.filter(isSound).map(({ id, name, filename, lufs, peak }) => ({ id, name, filename, ...(Number.isFinite(lufs) && Number.isFinite(peak) ? { lufs, peak } : {}) }));
   };
   // Written beside its place and moved in, with the last good one kept.
   function save() {
@@ -82,6 +87,13 @@ function open(dir, { trash }) {
     save();
     return true;
   }
+  // How loud it is, which only has to be worked out once: its file never changes.
+  function measured(id, lufs, peak) {
+    if (!find(id) || !Number.isFinite(lufs) || !Number.isFinite(peak)) return false;
+    sounds = sounds.map((x) => (x.id === id ? { ...x, lufs, peak } : x));
+    save();
+    return true;
+  }
   // Off the board. Its file waits, under its own name, until finish() sends it to the Trash or undo() brings it back.
   function remove(id) {
     const s = find(id);
@@ -129,7 +141,7 @@ function open(dir, { trash }) {
     return come.length;
   }
 
-  return { list: () => sounds, find, path: at, missing: (s) => !fs.existsSync(at(s)), add, rename, remove, undo, finish, waiting: () => !!removed, others, bring };
+  return { list: () => sounds, find, path: at, missing: (s) => !fs.existsSync(at(s)), add, rename, measured, remove, undo, finish, waiting: () => !!removed, others, bring };
 }
 
-module.exports = { open, TYPES };
+module.exports = { open, evener, TYPES };

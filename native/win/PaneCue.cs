@@ -345,11 +345,49 @@ namespace PaneApp {
     }
   }
 
+  // How loud a sound is to people, as broadcasters measure it (ITU-R BS.1770, in LUFS). Its highest sample says little: two
+  // sounds that both touch the top can be far apart. This weighs the sound the way ears do, 0.4 seconds at a time, and
+  // leaves out the silences. The same as native/cue/Loudness.swift.
+  class Loudness {
+    const int HOP = 4800, LONGEST = 300 * 48000; // 0.1 s; five minutes say enough about a song
+    readonly double[] z = new double[8]; readonly List<double> hops = new List<double>(); double energy; int filled; public float Peak;
+    double Weigh(double x, int i) {
+      double a = x + 1.69065929318241 * z[i] - 0.73248077421585 * z[i + 1], y = 1.53512485958697 * a - 2.69169618940638 * z[i] + 1.19839281085285 * z[i + 1]; z[i + 1] = z[i]; z[i] = a;
+      double b = y + 1.99004745483398 * z[i + 2] - 0.99007225036621 * z[i + 3], w = b - 2 * z[i + 2] + z[i + 3]; z[i + 3] = z[i + 2]; z[i + 2] = b;
+      return w;
+    }
+    void Add(float[] s) {
+      for (int i = 0; i + 1 < s.Length; i += 2) {
+        Peak = Math.Max(Peak, Math.Max(Math.Abs(s[i]), Math.Abs(s[i + 1]))); double l = Weigh(s[i], 0), r = Weigh(s[i + 1], 4);
+        energy += l * l + r * r; if (++filled == HOP) { hops.Add(energy); energy = 0; filled = 0; }
+      }
+    }
+    static double Of(double power) { return -0.691 + 10 * Math.Log10(Math.Max(power, 1e-12)); }
+    public double Lufs { get { // -70 for silence
+      var all = hops.ToList(); if (filled > 0) all.Add(energy);
+      var heard = new List<double>(); for (int i = 0; i <= Math.Max(0, all.Count - 4); i++) { double p = 0; for (int k = i; k < Math.Min(i + 4, all.Count); k++) p += all[k]; p /= 4 * HOP; if (Of(p) > -70) heard.Add(p); }
+      if (heard.Count == 0) return -70;
+      double gate = Of(heard.Average()) - 10; return Of(heard.Where(p => Of(p) > gate).Average());
+    } }
+    // Null if it can't be read.
+    public static Loudness Measure(string path) {
+      try { using (var s = Source.Open(path)) {
+        var rate = s.Rate == Mix.Rate ? null : new Resampler(s.Rate); var found = new Loudness(); int read = 0;
+        for (bool last = false; !last && read < LONGEST;) {
+          var part = s.Next(); last = part == null; if (rate != null) part = rate.Convert(part ?? new float[0], last);
+          if (part != null) { found.Add(part); read += part.Length / 2; }
+        }
+        return read > 0 ? found : null;
+      } } catch (Exception) { return null; }
+    }
+  }
+
   // One press of a pad. The headphones and the call each run on their own clock, so each has its own place in it.
   unsafe class Voice {
     public readonly Clip Clip; public volatile bool Paused;
     readonly int[] frame = new int[2], asked = { -1, -1 }; readonly float[] fade = { 1, 1 };
-    public Voice(Clip c) { Clip = c; }
+    readonly float gain; // what evens this sound out with the others, as it was when the pad was pressed
+    public Voice(Clip c, float g = 1) { Clip = c; gain = g; }
     public int At(int side) { int a = Volatile.Read(ref asked[side]); return a >= 0 ? a : Volatile.Read(ref frame[side]); }
     public void Move(int to, int side) { Volatile.Write(ref asked[side], Math.Max(0, to)); }
     public bool Ended(int side) { return Clip.Done && At(side) >= Clip.Ready; }
@@ -361,7 +399,7 @@ namespace PaneApp {
       if (start <= 0 && target <= 0) return;
       int at = frame[side], n = Math.Min(frames, Clip.Ready - at);
       if (n <= 0) return;
-      Clip.Add(to, at, n, start, target);
+      Clip.Add(to, at, n, start * gain, target * gain);
       fade[side] = target; Volatile.Write(ref frame[side], at + n);
     }
   }
@@ -766,13 +804,16 @@ namespace PaneApp {
 
   // ---------- the board ----------
   class Choices {
-    public double Phones, Call, Mic; public bool MicOn, Noise, Keys, AllApps; public string Output, Microphone; public HashSet<string> On, Off; public IDictionary<string, object> Volumes, Names; public List<KeyValuePair<string, string>> Sounds = new List<KeyValuePair<string, string>>();
+    public double Phones, Call, Mic; public bool MicOn, Noise, Keys, AllApps; public string Output, Microphone; public HashSet<string> On, Off; public IDictionary<string, object> Volumes, Names; public Dictionary<string, float> Evens = new Dictionary<string, float>(); public HashSet<string> Unknown = new HashSet<string>(); public List<KeyValuePair<string, string>> Sounds = new List<KeyValuePair<string, string>>();
     static HashSet<string> Ids(object o) { return new HashSet<string>(((o as object[]) ?? new object[0]).Select(x => Convert.ToString(x))); }
     public Choices(IDictionary<string, object> c) {
       Phones = Json.N(c, "headphones", 1); Call = Json.N(c, "call", 1); Mic = Json.N(c, "mic", 1); MicOn = Json.N(c, "micOn") != 0; Noise = Json.N(c, "noise") != 0; Keys = Json.N(c, "keys") != 0; AllApps = Json.N(c, "allApps") != 0;
       Output = Json.S(c, "output"); Microphone = Json.S(c, "microphone"); On = Ids(Json.Get(c, "appsOn")); Off = Ids(Json.Get(c, "appsOff"));
       Volumes = Json.Get(c, "appVolumes") as IDictionary<string, object>; Names = Json.Get(c, "appNames") as IDictionary<string, object>;
-      foreach (IDictionary<string, object> s in (Json.Get(c, "sounds") as object[]) ?? new object[0]) Sounds.Add(new KeyValuePair<string, string>(Json.S(s, "id"), Json.S(s, "path")));
+      foreach (IDictionary<string, object> s in (Json.Get(c, "sounds") as object[]) ?? new object[0]) {
+        string id = Json.S(s, "id"); Sounds.Add(new KeyValuePair<string, string>(id, Json.S(s, "path")));
+        Evens[id] = (float)Math.Max(0, Math.Min(4, Json.N(s, "gain", 1))); if (Json.N(s, "measure") != 0) Unknown.Add(id);
+      }
     }
     // A fader's place, 0 to 2, as what the samples are multiplied by. Ears hear ratios: halving the samples only sounds
     // a little quieter. Squared, halfway down sounds about half as loud and the top about twice.
@@ -786,7 +827,7 @@ namespace PaneApp {
     readonly BlockingCollection<Action> todo = new BlockingCollection<Action>();
     readonly Devices devices = new Devices(); readonly Core core; readonly Hush hush = new Hush();
     readonly Strip phones = new Strip(), call = new Strip(), mic = new Strip(); readonly Dictionary<string, Strip> strips = new Dictionary<string, Strip>();
-    readonly Dictionary<string, Clip> clips = new Dictionary<string, Clip>(); readonly HashSet<string> measured = new HashSet<string>();
+    readonly Dictionary<string, Clip> clips = new Dictionary<string, Clip>(); readonly HashSet<string> measured = new HashSet<string>(), weighed = new HashSet<string>();
     List<Item> playing = new List<Item>(); List<SoundApp> apps = new List<SoundApp>(); Report report = new Report(); Choices c;
     int last; bool watched, testing, scanning; DateTime restsAt = DateTime.MinValue, scanAt = DateTime.MinValue, tickAt = DateTime.MinValue, restCheck = DateTime.MaxValue; string lastState, lastTick, access = "granted";
 
@@ -840,8 +881,12 @@ namespace PaneApp {
       Sync();
     }
     void Measure() {
-      var fresh = c.Sounds.Where(s => measured.Add(s.Key)).ToList(); if (fresh.Count == 0) return;
-      new Thread(delegate() { var l = new Obj(); foreach (var s in fresh) { double n = Clip.Length(s.Value); if (n > 0) l[s.Key] = Math.Round(n, 3); } IO.Line(new Obj("ev", "lengths", "lengths", l)); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
+      var fresh = c.Sounds.Where(s => measured.Add(s.Key)).ToList(); var heavy = c.Sounds.Where(s => c.Unknown.Contains(s.Key) && weighed.Add(s.Key)).ToList(); if (fresh.Count == 0 && heavy.Count == 0) return;
+      new Thread(delegate() {
+        var l = new Obj(); foreach (var s in fresh) { double n = Clip.Length(s.Value); if (n > 0) l[s.Key] = Math.Round(n, 3); }
+        if (fresh.Count > 0) IO.Line(new Obj("ev", "lengths", "lengths", l));
+        foreach (var s in heavy) { var w = Loudness.Measure(s.Value); if (w != null) IO.Line(new Obj("ev", "loudness", "id", s.Key, "lufs", Math.Round(w.Lufs, 2), "peak", Math.Round(w.Peak, 3))); }
+      }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
     }
 
     // ----- playing -----
@@ -849,7 +894,7 @@ namespace PaneApp {
       var s = c == null ? default(KeyValuePair<string, string>) : c.Sounds.FirstOrDefault(x => x.Key == id); if (s.Key == null) return;
       Clip clip; if (!clips.TryGetValue(id, out clip)) try { clip = new Clip(s.Value); } catch (Exception) { IO.Line(new Obj("ev", "failed", "id", id)); return; }
       if (clip.Seconds < 20) clips[id] = clip; // short ones stay in memory, to start at once next time
-      playing.Add(new Item { V = ++last, Id = id, Voice = new Voice(clip) });
+      playing.Add(new Item { V = ++last, Id = id, Voice = new Voice(clip, c.Evens[id]) });
       Changed();
     }
     void Changed() {
@@ -948,7 +993,8 @@ namespace PaneApp {
     static double Tone(float[] s, double hz) { double x = 0, y = 0; int n = s.Length / 2; for (int i = 0; i < n; i++) { double w = 2 * Math.PI * hz * i / Mix.Rate; x += s[i * 2] * Math.Cos(w); y += s[i * 2] * Math.Sin(w); } return Math.Round(2 * Math.Sqrt(x * x + y * y) / Math.Max(1, n), 4); }
     static Obj Decode(string f) {
       var c = Whole(f); var s = new float[c.Ready * 2]; fixed (float* p = s) if (c.Ready > 0) c.Add(p, 0, c.Ready, 1, 1);
-      return new Obj("said", Math.Round(Clip.Length(f), 3), "seconds", Math.Round(c.Seconds, 3), "a440", Tone(s, 440), "a660", Tone(s, 660), "peak", s.Length == 0 ? 0 : Math.Round(s.Max(v => Math.Abs(v)), 4));
+      var w = Loudness.Measure(f);
+      return new Obj("lufs", w == null ? 0 : Math.Round(w.Lufs, 2), "said", Math.Round(Clip.Length(f), 3), "seconds", Math.Round(c.Seconds, 3), "a440", Tone(s, 440), "a660", Tone(s, 660), "peak", s.Length == 0 ? 0 : Math.Round(s.Max(v => Math.Abs(v)), 4));
     }
     static Obj Mixed(string f) {
       var strip = new Strip { Gain = 0.5f }; var m = new Mixer(Mixer.CALL, strip); var ring = new Ring(); var v = new Voice(Whole(f)); m.Voices(new[] { v }); m.Input("mic", ring);

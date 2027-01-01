@@ -6,7 +6,7 @@
 //   … test/app.js grab                         only Grab's wheel: its kinds and a file's details
 //   … test/app.js zips                         only a JFIF picture, and ZIPs with the zip bomb check
 //   … test/app.js jot                          only typing Jot's times
-//   … test/app.js hide                         only Hide: its wheel, drawing and page (test/hide.js looks at what shares see)
+//   … test/app.js hide                         only Hide: its bar, drawing and page (test/hide.js looks at what shares see)
 //   … test/app.js cue                          only Cue's board and page, on a sound engine that makes no sound.
 //                                              PANE_CUE_NEW=1: as on a computer that has never had it
 //   … test/app.js ways:jot,spin,wheels          only those, to run several at once (`wheels`: a wheel that stays, dots, the pages)
@@ -358,7 +358,7 @@ async function jotTimes(T) {
   });
 }
 
-// Hide: its wheel, everything you can do with a shape while drawing, and its page. On a Mac the helper is a file that
+// Hide: its bar, everything you can do with a shape while drawing, and its page. On a Mac the helper is a file that
 // keeps what it's told; on Windows it's the real one.
 async function hideThings(T, set) {
   const ipc = electron.ipcMain, js = (w, code) => w.webContents.executeJavaScript(code, true), H = () => T.tools.live.get('hide');
@@ -374,10 +374,17 @@ async function hideThings(T, set) {
   };
   const shapes = () => H().test.shapes(), last = () => shapes().at(-1);
   const near = (s, x, y, w, h) => [s.x - x, s.y - y, s.w - w, s.h - h].every((d) => Math.abs(d) <= 1.5);
-  const wheel = async () => { ipc.emit('hide:try', { sender: set.webContents }); const w = await until(() => find('wheel.html'), 'the wheel'); await until(() => js(w, 'typeof svg !== "undefined" && !!svg'), 'its slices'); await wait(350); return w; };
-  const slice = (w, id) => js(w, `(() => { const g = svg.geo, i = ITEMS.indexOf('${id}'), b = svg.getBoundingClientRect(), a = -Math.PI / 2 + i * g.span, r = ${id === 'middle' ? '0' : 'g.R * 0.7'}; return [b.left + g.R + 4 + r * Math.cos(a), b.top + g.R + 4 + r * Math.sin(a)]; })()`);
-  const pick = async (id) => { const w = await wheel(); const p = await slice(w, id); send(w, 'mouseMove', ...p); await wait(60); send(w, 'mouseDown', ...p, { button: 'left', clickCount: 1 }); send(w, 'mouseUp', ...p, { button: 'left', clickCount: 1 }); await until(() => !find('wheel.html'), 'the wheel to go'); };
-  const layer = async () => { const w = await until(() => find('draw.html'), 'somewhere to draw'); await until(() => js(w, 'document.getElementById("say").textContent.length > 0'), 'it to be ready'); await wait(250); return w; };
+  const layer = async () => { const w = await until(() => find('draw.html'), 'somewhere to draw'); await until(() => js(w, 'document.getElementById("bar").style.left !== "" && document.querySelectorAll(".still").length === 0'), 'its bar'); await wait(450); return w; };
+  const begin = async () => { ipc.emit('hide:try', { sender: set.webContents }); return layer(); };
+  // The middle of something on the page, and a real click there: the pointer goes to it in steps first, as yours would.
+  const mid = (w, q) => js(w, `(() => { const b = document.querySelector(${JSON.stringify(q)}).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+  let was = [600, 300];
+  const press = async (w, q) => {
+    const to = await mid(w, q);
+    for (let i = 1; i <= 10; i++) { send(w, 'mouseMove', was[0] + ((to[0] - was[0]) * i) / 10, was[1] + ((to[1] - was[1]) * i) / 10); await wait(12); }
+    was = to; send(w, 'mouseDown', ...to, { button: 'left', clickCount: 1 }); await wait(30); send(w, 'mouseUp', ...to, { button: 'left', clickCount: 1 }); await wait(120);
+  };
+  const pick = (id) => press(w, `#tools [data-v=${id}]`);
   let w;
   // HIDE_REAL=1: the real helper, started by Pane as it would be. A small box in a corner for a few seconds, and only what's inside it is captured.
   if (process.env.HIDE_REAL) {
@@ -392,14 +399,25 @@ async function hideThings(T, set) {
     });
     return;
   }
-  await step('hide: the wheel', async () => {
-    w = await wheel(); await shot(w, 'hide-wheel', 200);
-    const p = await slice(w, 'box'); send(w, 'mouseMove', ...p); await shot(w, 'hide-wheel-box', 350);
-    send(w, 'mouseMove', ...(await slice(w, 'clear'))); await wait(80); must((await js(w, 'document.getElementById("name").textContent')) === 'Nothing’s hidden yet', 'it says it can clear nothing');
-    await click(2); await until(() => !find('wheel.html'), 'a right-click to close it');
+  await step('hide: its bar, and Done', async () => {
+    w = await begin(); must(H().test.hand() === 'box', 'no box in hand'); await shot(w, 'hide-bar', 100);
+    const home = await mid(w, '#bar');
+    await press(w, '#done'); await until(() => !find('draw.html') && !H().test.hand(), 'Done to finish');
+    H().shortcut(); w = await layer(); must(H().test.hand() === 'box', 'its key didn’t start it'); H().shortcut(); await until(() => !find('draw.html'), 'its key to finish it');
+    w = await begin(); const g = await mid(w, '#grip'); await drag(w, g, [g[0] - 180, g[1] - 400]); const moved = await mid(w, '#bar');
+    must(Math.abs(moved[0] - home[0] + 180) < 4 && Math.abs(moved[1] - home[1] + 400) < 4, `the bar went from ${home} to ${moved}`); must(!shapes().length, 'moving the bar drew something');
+    await shot(w, 'hide-bar-moved', 250); await press(w, '#done'); await until(() => !find('draw.html'), 'Done, once it’s moved');
+    w = await begin(); const again = await mid(w, '#bar'); must(Math.abs(again[0] - moved[0]) < 4 && Math.abs(again[1] - moved[1]) < 4, 'it forgot where it was put');
+    const g2 = await mid(w, '#grip'); await drag(w, g2, [-50, 20000]); const low = await js(w, '(() => { const b = document.getElementById("bar").getBoundingClientRect(); return [b.left, innerHeight - b.bottom]; })()'); must(low[0] >= 0 && low[1] >= 0, `it can be dragged off the screen: ${low}`);
+    const g3 = await mid(w, '#grip'); await drag(w, g3, [g3[0] + (await js(w, 'innerWidth - document.getElementById("bar").offsetWidth')) / 2, g3[1] - 66]);
+    for (const v of ['me', 'all', 'them']) { await press(w, `#who [data-v=${v}]`); must(T.settings().hide.who === v, `${v} wasn’t chosen`); }
+    for (const v of ['blocks', 'solid']) { await press(w, `#looks [data-v=${v}]`); must(T.settings().hide.look === v, `${v} wasn’t chosen`); }
+    await wait(350); await press(w, '#colors [data-v="#3A7BEA"]'); must(T.settings().hide.color === '#3A7BEA', 'no blue'); await shot(w, 'hide-bar-color', 300);
+    await press(w, '#looks [data-v=blur]'); await press(w, '#done'); await until(() => !find('draw.html'), 'Done');
+    H().held.open(); w = await layer(); await drag(w, [300, 200], [420, 290], { modifiers: ['shift'] }); must(near(last(), 300, 200, 120, 90), `held with ⇧: ${JSON.stringify(last())}`); H().held.close(true); await until(() => !find('draw.html'), 'letting go to finish'); ipc.emit('hide:clear', {}); must(!shapes().length, 'it didn’t clear');
   });
   await step('hide: a box, drawn, moved, pulled and removed', async () => {
-    await pick('box'); must(H().test.hand() === 'box', 'no box in hand'); w = await layer();
+    w = await begin();
     await drag(w, [300, 200], [520, 290]); must(shapes().length === 1 && near(last(), 300, 200, 220, 90), JSON.stringify(last()));
     await drag(w, [400, 240], [440, 300]); must(shapes().length === 1 && near(last(), 340, 260, 220, 90), `moved: ${JSON.stringify(last())}`);
     await drag(w, [560, 350], [600, 400]); must(near(last(), 340, 260, 260, 140), `pulled: ${JSON.stringify(last())}`);
@@ -407,15 +425,24 @@ async function hideThings(T, set) {
     await drag(w, [700, 200], [760, 330], { modifiers: ['shift'] }); must(Math.abs(last().w - last().h) < 1, `not square: ${JSON.stringify(last())}`);
     send(w, 'mouseMove', 730, 260); await shot(w, 'hide-draw', 400);
     send(w, 'mouseDown', 900, 500, { button: 'left', clickCount: 1 }); send(w, 'mouseUp', 900, 500, { button: 'left', clickCount: 1 }); await wait(120); must(shapes().length === 2, 'a click made a shape');
-    const x = await js(w, '(() => { const b = document.querySelectorAll(".shape .x")[1].getBoundingClientRect(); return [b.x + 14, b.y + 14]; })()');
+    const x = await js(w, '(() => { const b = document.querySelectorAll(".shape .x")[1].getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()');
     send(w, 'mouseMove', ...x); send(w, 'mouseDown', ...x, { button: 'left', clickCount: 1 }); send(w, 'mouseUp', ...x, { button: 'left', clickCount: 1 }); await wait(150); must(shapes().length === 1, 'its cross did nothing');
+  });
+  await step('hide: hidden from you, and from everyone', async () => {
+    must(last().who === 'them', last().who); const at = last(), over = [at.x + at.w / 2, at.y + at.h / 2], q = `.shape[data-id="${at.id}"] .w`;
+    for (const v of ['all', 'me', 'them']) { send(w, 'mouseMove', ...over); was = over; await wait(300); await press(w, q); must(shapes().find((s) => s.id === at.id).who === v, `it’s from ${last().who}, not ${v}`); if (v === 'all') await shot(w, 'hide-who', 250); }
+    await press(w, '#who [data-v=me]'); must(shapes()[0].who === 'them', 'the one that was there changed too'); await shot(w, 'hide-who-next', 250);
+    await drag(w, [900, 300], [1040, 380]); must(last().who === 'me', last().who); if (!WIN) { const t = told(); must(t.at(-1).shape.who === 'me', 'the helper wasn’t told'); must(tag !== 'mac' || t.some((m) => m.op === 'hand' && m.windows.length && m.windows.every((n) => n > 0)), 'the helper doesn’t know the window'); }
+    await press(w, '#peek'); await shot(w, 'hide-peek', 300); must(H().test.hand(), 'looking put it down'); if (!WIN) must(told().at(-1).op === 'peek', 'the helper wasn’t asked');
+    send(w, 'mouseMove', 970, 340); await wait(300); ipc.emit('hide:drop', { sender: w.webContents }, last().id); await wait(3600);
+    await press(w, '#who [data-v=them]'); await js(w, `list = list.filter((s) => s.id === '${at.id}'); draw()`);
   });
   await step('hide: an oval, the brush, the eraser', async () => {
     await pick('oval'); await until(() => js(w, 'document.body.classList.contains("oval")'), 'the oval'); await drag(w, [200, 500], [320, 580]); must(last().kind === 'oval', last().kind);
     await pick('brush'); await until(() => js(w, 'document.body.classList.contains("brush")'), 'the brush'); await drag(w, [450, 600], [700, 640]); must(last().kind === 'brush' && last().pts.length > 6, JSON.stringify(last()));
     send(w, 'mouseWheel', 600, 640, { deltaX: 0, deltaY: 120, canScroll: true }); await wait(250); must(T.settings().hide.brush !== 44, 'scrolling left the brush as it was');
     await shot(w, 'hide-brush', 350);
-    await pick('eraser'); await until(() => js(w, 'document.body.classList.contains("erase")'), 'the eraser');
+    await wait(200); await pick('eraser'); await until(() => js(w, 'document.body.classList.contains("erase")'), 'the eraser');
     send(w, 'mouseMove', 260, 540); await shot(w, 'hide-erase', 300);
     await drag(w, [210, 505], [212, 506]); must(shapes().length === 3, 'it erased an oval from its empty corner');
     await drag(w, [260, 540], [580, 621]); must(shapes().length === 1, `${shapes().length} left`);
@@ -423,7 +450,7 @@ async function hideThings(T, set) {
   await step('hide: put down, checked, cleared', async () => {
     must(H().escape() && !H().test.hand(), 'Esc left it in hand'); await until(() => !find('draw.html'), 'it to go'); must(shapes().length === 1, 'Esc took a shape');
     await wait(500); must(JSON.parse(fs.readFileSync(path.join(process.env.PANE_USER_DATA, 'hide.json'))).length === 1, 'it wasn’t kept');
-    await pick('peek'); if (!WIN) await until(() => told().some((m) => m.op === 'peek'), 'the helper to hear');
+    ipc.emit('hide:peek', {}); if (!WIN) await until(() => told().some((m) => m.op === 'peek'), 'the helper to hear');
     if (!WIN) { const t = told(); must(t[0].op === 'look' && t[1].op === 'shapes' && t.some((m) => m.op === 'set') && t.some((m) => m.op === 'drop') && t.filter((m) => m.op === 'warm').at(-1).on === false, t.map((m) => m.op).join(' ').slice(0, 300)); }
     must(H().test.helper(), 'the helper isn’t running');
     H().test.helper().kill(); await wait(700); must(H().test.helper(), 'it didn’t come back after stopping');
@@ -439,6 +466,7 @@ async function hideThings(T, set) {
     await js(set, "document.getElementById('hidePower').click()"); await until(() => H().test.helper(), 'it on again');
     await js(set, "document.getElementById('hideClear').click()"); await until(() => !shapes().length, 'it cleared'); await shot(set, 'hide-page-none', 300);
     await js(set, "document.querySelector('.hlooks [data-v=blur]').click()");
+    for (const v of ['me', 'all', 'them']) { await js(set, `document.querySelector('.hwho [data-v=${v}]').click()`); await until(() => T.settings().hide.who === v, v); await shot(set, `hide-page-${v}`, 500); }
   });
   await step('hide: Show me how', async () => {
     await js(set, "document.getElementById('hideDemo').click()");

@@ -1,19 +1,24 @@
-// Hide's native helper (tools/hide/): covers parts of the screen for everyone but you.
+// Hide's native helper (tools/hide/): covers parts of the screen for whoever's watching it, for you, or for everyone.
 //
 // Each shape is two windows, one right on top of the other. The cover is an ordinary window, so a screen share,
 // a recording and a screenshot all see it. The picture over it is a live view of what's really underneath, in a
 // window macOS leaves out of every capture (NSWindowSharingNone), so only you see it. It fails safe: whatever goes
 // wrong with the picture, the cover is still there, and you just see what they see.
 //
+// That's a shape for "them". One for "me" turns it round: its cover is what macOS leaves out of captures, so you see that
+// and they see what's really there. One for "all" has a cover everyone sees. Neither needs a picture, but a cover is over
+// what you're drawing with too, so while you draw, theirs is a live copy of that: the bar and the corners stay in reach.
+//
 //   in   {"op":"look","look":"blur"|"blocks"|"solid","color":"#…","rim":"#…"}
 //        {"op":"shapes","shapes":[S…]}   everything there is: anything not named goes
 //        {"op":"set","shape":S}          one shape, new or changed (many a second while it's dragged)
 //        {"op":"drop","id":…}
 //        {"op":"warm","on":bool}         have the pictures ready on every screen, before there's anything to cover
+//        {"op":"hand","windows":[n…]}    the windows you're drawing with, one a screen. None once you've put it down
 //        {"op":"peek","ms":n}            take the pictures away for a moment, so you see what they see
 //   out  {"ev":"ready"}   {"ev":"live","on":bool}   {"ev":"trouble","why":"access"|"stopped"|"failed","say":…}
 //
-//   S, a shape:  {"id","kind":"box"|"oval"|"brush","display":<CGDirectDisplayID>,"x","y","w","h",
+//   S, a shape:  {"id","who":"them"|"me"|"all","kind":"box"|"oval"|"brush","display":<CGDirectDisplayID>,"x","y","w","h",
 //                 "r":<a box's corners>,"pts":[x,y,…],"size":<a brush's width>}   in points, from the main screen's top left
 //
 // Three things here look odd and aren't:
@@ -36,6 +41,7 @@ static const CGFloat EDGE = 2;      // how much smaller the picture is than its 
 static const CGFloat CELL = 48;     // the smallest square the blur averages, in points
 static const int ROUND = 12;        // and what its colors are rounded to, out of 255
 static const NSInteger COVER_LEVEL = 3000, PICTURE_LEVEL = 3001; // over every app, the menu bar and Pane's own layers
+static const NSInteger YOURS = 2;   // and a cover that's for you is that much higher, over the pictures
 static BOOL seen = NO;              // --seen, for the tests only: the pictures can be captured too
 
 static void emit(NSDictionary *o) {
@@ -53,7 +59,7 @@ static NSColor *hex(id v, NSColor *or) {
 
 // ---------- one shape ----------
 @interface Shape : NSObject
-@property NSString *kind;
+@property NSString *kind, *who;
 @property CGDirectDisplayID display;
 @property CGRect at;                 // from the main screen's top left
 @property CGFloat corner, size;
@@ -67,14 +73,17 @@ static NSColor *hex(id v, NSColor *or) {
 @implementation Shape
 @end
 
-@class Eye;
+@class Eye, Ink;
 static NSMutableDictionary<NSString *, Shape *> *shapes;
 static NSMutableDictionary<NSNumber *, Eye *> *eyes; // one per screen that has something to show
 static NSString *look = @"blur";
 static NSColor *solid, *rimColor;
+static NSMutableDictionary<NSNumber *, Ink *> *inks; // and one per screen where what you're drawing with is under a cover
+static NSArray<NSNumber *> *handWindows;
 static BOOL warm = NO, stoppedByYou = NO, peeking = NO;
 static void settle(void);
 static void paintFog(Shape *s, BOOL now);
+static BOOL yours(Shape *s) { return ![s.who isEqual:@"them"]; } // you see its cover
 
 // The main screen's height turns macOS's bottom-up window positions into top-down ones, and back.
 static CGFloat flipH(void) { return CGDisplayBounds(CGMainDisplayID()).size.height; }
@@ -161,7 +170,7 @@ static dispatch_queue_t frames;
   self.surface = (IOSurfaceRef)CFRetain(io);
   self.fresh = YES;
   [CATransaction begin]; [CATransaction setDisableActions:YES];
-  for (Shape *s in shapes.allValues) if (s.display == self.display) {
+  for (Shape *s in shapes.allValues) if (s.display == self.display && !yours(s)) {
     s.view.contents = (__bridge id)io;
     if (first && !peeking) s.picture.alphaValue = 0.99;
   }
@@ -172,7 +181,7 @@ static dispatch_queue_t frames;
 - (void)lost:(NSError *)e {
   [self end];
   if (eyes[@(self.display)] == self) [eyes removeObjectForKey:@(self.display)];
-  for (Shape *s in shapes.allValues) if (s.display == self.display) s.picture.alphaValue = 0; // you see the cover, not a stale picture
+  for (Shape *s in shapes.allValues) if (s.display == self.display && !yours(s)) s.picture.alphaValue = 0; // you see the cover, not a stale picture
   BOOL yours = [e.domain isEqual:SCStreamErrorDomain] && e.code == SCStreamErrorUserStopped, no = !CGPreflightScreenCaptureAccess();
   emit(@{ @"ev": @"live", @"on": @NO });
   emit(@{ @"ev": @"trouble", @"why": yours ? @"stopped" : no ? @"access" : @"failed", @"say": e.localizedDescription ?: @"" });
@@ -215,6 +224,67 @@ static dispatch_queue_t frames;
   }];
 }
 @end
+
+// ---------- what you're drawing with, over the covers that are for you ----------
+// A copy of Pane's own clear window, with its see-through parts left see-through.
+@interface Ink : NSObject <SCStreamOutput, SCStreamDelegate>
+@property CGDirectDisplayID display;
+@property CGWindowID window;
+@property SCStream *stream;
+@property IOSurfaceRef surface;
+@property BOOL dead;
+@end
+static CGFloat clear(Shape *s); // how solid its picture is right now
+@implementation Ink
+- (void)stream:(SCStream *)st didOutputSampleBuffer:(CMSampleBufferRef)b ofType:(SCStreamOutputType)t {
+  CVImageBufferRef px = CMSampleBufferGetImageBuffer(b);
+  IOSurfaceRef io = px ? CVPixelBufferGetIOSurface(px) : NULL;
+  if (!io) return;
+  CFRetain(io); CFRetain(b);
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (!self.dead) {
+      if (self.surface) CFRelease(self.surface);
+      self.surface = (IOSurfaceRef)CFRetain(io);
+      [CATransaction begin]; [CATransaction setDisableActions:YES];
+      for (Shape *s in shapes.allValues) if (s.display == self.display && yours(s)) { s.view.contents = (__bridge id)io; s.picture.alphaValue = clear(s); }
+      [CATransaction commit];
+    }
+    CFRelease(io); CFRelease(b);
+  });
+}
+- (void)stream:(SCStream *)st didStopWithError:(NSError *)e { dispatch_async(dispatch_get_main_queue(), ^{ if (!self.dead) [self end]; }); }
+- (void)end {
+  self.dead = YES;
+  [self.stream stopCaptureWithCompletionHandler:^(NSError *e) {}];
+  self.stream = nil;
+  if (self.surface) { CFRelease(self.surface); self.surface = NULL; }
+  for (Shape *s in shapes.allValues) if (s.display == self.display && yours(s)) { s.picture.alphaValue = 0; s.view.contents = nil; }
+}
+- (void)start:(int)tries {
+  [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:NO completionHandler:^(SCShareableContent *c, NSError *e) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (self.dead) return;
+      SCWindow *w = nil;
+      for (SCWindow *x in c.windows) if (x.windowID == self.window) w = x;
+      if (!w) { if (tries > 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 80 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (!self.dead) [self start:tries - 1]; }); return; }
+      CGFloat scale = 1; for (NSScreen *x in NSScreen.screens) if ([x.deviceDescription[@"NSScreenNumber"] unsignedIntValue] == self.display) scale = x.backingScaleFactor;
+      SCStreamConfiguration *k = [SCStreamConfiguration new];
+      k.width = w.frame.size.width * scale; k.height = w.frame.size.height * scale;
+      k.minimumFrameInterval = CMTimeMake(1, 60); k.queueDepth = 4; k.showsCursor = NO; k.pixelFormat = kCVPixelFormatType_32BGRA; k.backgroundColor = CGColorGetConstantColor(kCGColorClear);
+      self.stream = [[SCStream alloc] initWithFilter:[[SCContentFilter alloc] initWithDesktopIndependentWindow:w] configuration:k delegate:self];
+      if (![self.stream addStreamOutput:self type:SCStreamOutputTypeScreen sampleHandlerQueue:frames error:nil]) return;
+      [self.stream startCaptureWithCompletionHandler:^(NSError *x) { if (x) emit(@{ @"ev": @"trouble", @"why": @"hand", @"say": x.localizedDescription ?: @"" }); }];
+    });
+  }];
+}
+@end
+static CGFloat clear(Shape *s) {
+  if (peeking) return 0;
+  return (yours(s) ? inks[@(s.display)].surface : eyes[@(s.display)].surface) ? 0.99 : 0;
+}
+// And its cover: one that only you see isn't there while you look at what they see. It's a touch see-through for the
+// same reason a picture is: macOS would leave what's under it out of their share.
+static CGFloat covered(Shape *s) { return [s.who isEqual:@"me"] ? (peeking ? 0 : 0.997) : 1; }
 
 // ---------- what they see ----------
 // Averages the screen under a shape into big squares. Never fewer than CELL points each, and never more than a
@@ -291,7 +361,7 @@ static void place(Shape *s) {
   NSRect whole = cocoa(d);
   s.view.frame = CGRectMake(whole.origin.x - f.origin.x, whole.origin.y - f.origin.y, whole.size.width, whole.size.height);
   CGPathRef big = edgeOf(s, 0), small = edgeOf(s, EDGE), line = edgeOf(s, EDGE + 0.5);
-  s.coverMask.path = big; s.viewMask.path = small; s.rim.path = line;
+  s.coverMask.path = big; s.viewMask.path = yours(s) ? big : small; s.rim.path = line;
   CGPathRelease(big); CGPathRelease(small); CGPathRelease(line);
   [CATransaction commit];
 }
@@ -301,6 +371,10 @@ static void put(NSDictionary *o) {
   Shape *s = shapes[key];
   BOOL fresh = !s;
   if (fresh) s = [Shape new];
+  NSString *who = str(o[@"who"], @"them");
+  if (![@[@"me", @"all"] containsObject:who]) who = @"them";
+  BOOL turned = ![who isEqual:s.who];
+  s.who = who;
   s.kind = str(o[@"kind"], @"box"); s.display = (CGDirectDisplayID)num(o[@"display"], CGMainDisplayID());
   s.at = CGRectMake(num(o[@"x"], 0), num(o[@"y"], 0), MAX(1, num(o[@"w"], 1)), MAX(1, num(o[@"h"], 1)));
   s.corner = num(o[@"r"], 10); s.size = num(o[@"size"], 40);
@@ -319,12 +393,15 @@ static void put(NSDictionary *o) {
     s.viewMask = CAShapeLayer.layer; hold.mask = s.viewMask;
     [hold addSublayer:s.view]; [pl addSublayer:hold];
     s.rim = CAShapeLayer.layer; s.rim.fillColor = NULL; s.rim.lineWidth = 1.5; [pl addSublayer:s.rim];
-    Eye *e = eyes[@(s.display)];
-    s.view.contents = (__bridge id)e.surface;
-    s.picture.alphaValue = e.surface && !peeking ? 0.99 : 0;
   }
-  Eye *e = eyes[@(s.display)];
-  if (e.surface) s.view.contents = (__bridge id)e.surface;
+  if (turned) { // for someone else now. The cover stays up the whole time
+    NSInteger up = yours(s) ? YOURS : 0;
+    s.cover.level = COVER_LEVEL + up; s.picture.level = PICTURE_LEVEL + up;
+    s.cover.sharingType = [who isEqual:@"me"] && !seen ? NSWindowSharingNone : NSWindowSharingReadOnly;
+    s.cover.alphaValue = covered(s); s.picture.alphaValue = clear(s); s.view.contents = nil;
+  }
+  IOSurfaceRef io = yours(s) ? inks[@(s.display)].surface : eyes[@(s.display)].surface;
+  if (io) [CATransaction begin], [CATransaction setDisableActions:YES], s.view.contents = (__bridge id)io, [CATransaction commit];
   place(s);
   if (fresh) { dress(s); [s.cover orderFrontRegardless]; [s.picture orderFrontRegardless]; lift(@[s.cover, s.picture]); }
   else paintFog(s, YES);
@@ -341,7 +418,8 @@ static void drop(NSString *key) {
 static void settle(void) {
   NSMutableSet *want = NSMutableSet.set;
   if (!stoppedByYou) {
-    for (Shape *s in shapes.allValues) [want addObject:@(s.display)];
+    BOOL flat = [look isEqual:@"solid"]; // then a cover that's for you needs nothing of what's under it
+    for (Shape *s in shapes.allValues) if (!flat || !yours(s)) [want addObject:@(s.display)];
     if (warm) for (NSScreen *x in NSScreen.screens) [want addObject:x.deviceDescription[@"NSScreenNumber"]];
   }
   for (NSNumber *k in eyes.allKeys) {
@@ -359,6 +437,17 @@ static void settle(void) {
     eyes[k] = e;
     [e start];
   }
+  NSMutableDictionary<NSNumber *, NSNumber *> *hands = NSMutableDictionary.dictionary; // screen -> the window you draw with there
+  if (handWindows.count) {
+    NSMutableSet *over = NSMutableSet.set; for (Shape *s in shapes.allValues) if (yours(s)) [over addObject:@(s.display)];
+    for (NSDictionary *w in over.count ? CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionAll, kCGNullWindowID)) : @[]) {
+      if (![handWindows containsObject:w[(id)kCGWindowNumber]]) continue;
+      CGRect r; if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds], &r)) continue;
+      for (NSNumber *k in over) if (CGRectContainsPoint(CGDisplayBounds(k.unsignedIntValue), CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)))) hands[k] = w[(id)kCGWindowNumber];
+    }
+  }
+  for (NSNumber *k in inks.allKeys) if (!hands[k] || hands[k].unsignedIntValue != inks[k].window || inks[k].dead) { Ink *i = inks[k]; [inks removeObjectForKey:k]; if (!i.dead) [i end]; }
+  for (NSNumber *k in hands) if (!inks[k]) { Ink *i = [Ink new]; i.display = k.unsignedIntValue; i.window = hands[k].unsignedIntValue; inks[k] = i; [i start:12]; }
 }
 
 static void tick(void) {
@@ -369,6 +458,7 @@ static void hear(NSDictionary *o) {
   if ([op isEqual:@"look"]) {
     look = str(o[@"look"], look); solid = hex(o[@"color"], solid); rimColor = hex(o[@"rim"], rimColor);
     for (Shape *s in shapes.allValues) dress(s);
+    settle();
   } else if ([op isEqual:@"shapes"]) {
     stoppedByYou = NO;
     NSMutableSet *named = NSMutableSet.set;
@@ -378,13 +468,14 @@ static void hear(NSDictionary *o) {
   } else if ([op isEqual:@"set"]) { stoppedByYou = NO; put(o[@"shape"]); settle(); }
   else if ([op isEqual:@"drop"]) { drop([o[@"id"] description]); settle(); }
   else if ([op isEqual:@"warm"]) { warm = num(o[@"on"], 0) != 0; if (warm) stoppedByYou = NO; settle(); }
+  else if ([op isEqual:@"hand"]) { handWindows = [o[@"windows"] isKindOfClass:NSArray.class] ? o[@"windows"] : @[]; settle(); }
   else if ([op isEqual:@"peek"]) {
     static int turn = 0; int mine = ++turn;
     double ms = num(o[@"ms"], 3000);
     peeking = ms > 0;
-    void (^fade)(CGFloat) = ^(CGFloat a) { [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.22; for (Shape *s in shapes.allValues) s.picture.animator.alphaValue = eyes[@(s.display)].surface ? a : 0; }]; };
-    fade(peeking ? 0 : 0.99);
-    if (peeking) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (mine == turn) { peeking = NO; fade(0.99); } });
+    void (^fade)(void) = ^{ [NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.22; for (Shape *s in shapes.allValues) { s.picture.animator.alphaValue = clear(s); if ([s.who isEqual:@"me"]) s.cover.animator.alphaValue = covered(s); } }]; };
+    fade();
+    if (peeking) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (mine == turn) { peeking = NO; fade(); } });
   }
 }
 
@@ -393,7 +484,7 @@ int main(int argc, const char **argv) {
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--seen")) seen = YES;
     NSApplication *app = NSApplication.sharedApplication;
     app.activationPolicy = NSApplicationActivationPolicyAccessory;
-    shapes = NSMutableDictionary.dictionary; eyes = NSMutableDictionary.dictionary;
+    shapes = NSMutableDictionary.dictionary; eyes = NSMutableDictionary.dictionary; inks = NSMutableDictionary.dictionary; handWindows = @[];
     solid = hex(@"#20242C", nil); rimColor = hex(@"#FFD84A", nil);
     frames = dispatch_queue_create("frames", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { for (Shape *s in shapes.allValues) place(s); settle(); }];

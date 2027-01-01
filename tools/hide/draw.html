@@ -14,23 +14,26 @@
   /* A breath of shade over the screen says it's in your hand. It has to be something, or clicks would fall through. */
   #shade { position: fixed; inset: 0; background: rgba(30, 29, 36, 0.09); animation: in 220ms ease both; }
   @keyframes in { from { opacity: 0.12; } }
-  .leave #shade, .leave #bar, .leave .shape, .leave #chip { opacity: 0; transition: opacity 180ms ease; }
-  .leave #bar { translate: -50% 26px; }
+  .leave #shade, .leave #bar, .leave .shape, .leave #chip, .leave #tip { opacity: 0; transition: opacity 180ms ease, translate 180ms ease; }
+  .leave #bar { translate: 0 26px; animation: none; }
 
   /* What's already hidden: corners to pull, and a cross to take it away, once you point at it. */
   .shape { position: absolute; cursor: move; }
   .erase .shape, .brush .shape { cursor: inherit; }
   .shape::before { content: ''; position: absolute; inset: -14px; } /* room to reach its corners */
+  .win .shape.yours:not(.brushed) { box-shadow: 0 0 0 1.5px var(--accent); border-radius: 10px; } .win .shape.yours.round { border-radius: 50%; } /* on a Mac its cover has one */
   .brush .shape::before, .shape.brushed::before { content: none; }
-  .shape i, .shape .x { position: absolute; opacity: 0; scale: 0.4; transition: opacity 120ms ease, scale 260ms var(--bouncy); }
-  .shape.near i, .shape.near .x { opacity: 1; scale: 1; }
+  .shape i, .shape .on { position: absolute; opacity: 0; scale: 0.4; transition: opacity 120ms ease, scale 260ms var(--bouncy); }
+  .shape.near i, .shape.near .on { opacity: 1; scale: 1; }
   .shape i { width: 16px; height: 16px; margin: -8px; border-radius: 6px; background: var(--card); box-shadow: 0 2px 0 var(--accent-lip), inset 0 0 0 3.5px var(--accent); }
   .shape i[data-c="nw"] { left: 0; top: 0; cursor: nwse-resize; } .shape i[data-c="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
   .shape i[data-c="ne"] { left: 100%; top: 0; cursor: nesw-resize; } .shape i[data-c="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
-  .erase .shape i, .erase .shape .x, .brush .shape i { display: none; }
-  .shape .x { left: 50%; top: -15px; margin: -14px; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--card); box-shadow: 0 3px 0 var(--card-lip), 0 6px 14px rgba(30, 29, 36, 0.24); }
-  .shape.low .x { top: 15px; } /* at the top of the screen, inside */
-  .shape .x:hover { background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); }
+  .erase .shape i, .erase .shape .on, .brush .shape i, .peeking .shape { display: none; }
+  /* Who it's from, and a cross. */
+  .shape .on { left: 50%; top: -15px; margin: -14px 0 0 -31px; width: 62px; height: 28px; padding: 0 3px; border-radius: 14px; display: flex; gap: 2px; align-items: center; background: var(--card); box-shadow: 0 3px 0 var(--card-lip), 0 6px 14px rgba(30, 29, 36, 0.24); }
+  .shape.low .on { top: 17px; } /* at the top of the screen, inside */
+  .shape .on button { flex: 1; height: 22px; border-radius: 11px; display: grid; place-items: center; transition: background 120ms ease; }
+  .shape .on button:hover { background: var(--accent); }
   .erase .shape.near { border-radius: 10px; background: rgba(255, 217, 59, 0.3); box-shadow: 0 0 0 3px var(--accent); }
 
   /* What's in your hand, beside the pointer. */
@@ -40,15 +43,43 @@
   .brush #dab.on { opacity: 1; }
 
   #bar {
-    position: fixed; left: 50%; bottom: 74px; translate: -50% 0; display: flex; align-items: center; gap: 14px; height: 50px; padding: 0 8px 0 18px; border-radius: 25px; cursor: default; white-space: nowrap;
-    background: var(--card); box-shadow: 0 4px 0 var(--card-lip), 0 14px 30px rgba(30, 29, 36, 0.24); font-size: 13.5px; font-weight: 700; animation: up 420ms var(--bouncy) both;
+    position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 8px 0 4px; border-radius: 26px; cursor: grab; white-space: nowrap;
+    background: var(--card); box-shadow: 0 4px 0 var(--card-lip), 0 14px 30px rgba(30, 29, 36, 0.24); font-size: 13px; font-weight: 700; animation: up 420ms var(--bouncy) both; transition: scale 220ms var(--bouncy), box-shadow 220ms ease;
   }
-  #bar.top { bottom: auto; top: 54px; }
-  @keyframes up { from { opacity: 0; translate: -50% 26px; } }
-  #bar small { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
-  #done { height: 36px; padding: 0 16px; border-radius: 18px; background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); font-weight: 800; transition: transform 170ms var(--bouncy), box-shadow 170ms var(--bouncy); }
+  @keyframes up { from { opacity: 0; translate: 0 26px; } }
+  #bar.carried { scale: 1.025; cursor: grabbing; box-shadow: 0 4px 0 var(--card-lip), 0 22px 44px rgba(30, 29, 36, 0.32); }
+  #bar.carried button { pointer-events: none; }
+  #grip { width: 22px; height: 100%; display: grid; place-items: center; margin-right: -6px; color: var(--edge); transition: color 140ms ease; }
+  #bar:hover #grip { color: var(--ink-2); }
+  #bar hr { width: 2px; height: 22px; margin: 0; border: 0; border-radius: 1px; background: var(--well); }
+  #bar h3 { margin: 0 -2px 0 2px; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+  /* A row where one's chosen: the yellow slides to it. */
+  .pickrow { position: relative; display: flex; }
+  .pickrow .thumb { position: absolute; left: 0; top: 0; height: 100%; border-radius: 12px; background: var(--accent); box-shadow: 0 2.5px 0 var(--accent-lip); transition: transform 320ms var(--bouncy), width 260ms var(--bouncy); }
+  .pickrow.still .thumb { transition: none; }
+  .pickrow button { position: relative; height: 34px; border-radius: 12px; display: grid; place-items: center; transition: background 130ms ease, opacity 160ms ease; }
+  .pickrow button:not([aria-checked="true"]):hover, .do:hover { background: var(--well); }
+  #tools button, .do { width: 36px; } .do { height: 34px; border-radius: 12px; display: grid; place-items: center; transition: background 130ms ease, opacity 160ms ease; }
+  #bar svg { transition: scale 240ms var(--bouncy); } #bar button:active svg { scale: 0.84; }
+  #who { padding: 0; border-radius: 12px; background: var(--well); } #who button { padding: 0 11px; }
+  #bar button.none { opacity: 0.32; pointer-events: none; }
+  #looks button { width: 36px; } #looks b { width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.14); overflow: hidden; transition: background 200ms ease; }
+  #looks [data-v="blur"] b { background: linear-gradient(120deg, #D5D7DB, #8F949E 45%, #C0C3C9 70%, #7F848F); }
+  #looks [data-v="blocks"] b { background: conic-gradient(#8F949E 25%, #D5D7DB 0 50%, #7F848F 0 75%, #B4B8BF 0); }
+  #looks [data-v="solid"] b { background: var(--solid); }
+  #colors { display: flex; align-items: center; gap: 7px; max-width: 0; margin-left: -10px; padding: 6px 0; overflow: hidden; opacity: 0; transition: max-width 300ms var(--smooth, ease), margin 300ms ease, opacity 200ms ease, padding 300ms ease; }
+  #colors.open { max-width: 190px; margin-left: -4px; padding: 6px 5px; opacity: 1; }
+  #colors button { flex: none; width: 20px; height: 20px; border-radius: 7px; background: var(--c); box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.16); transition: scale 220ms var(--bouncy), box-shadow 160ms ease; }
+  #colors button:hover { scale: 1.12; } #colors button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.16), 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
+  #acts { display: flex; } #peek.on { background: var(--accent-soft); }
+  #done { height: 36px; padding: 0 17px; border-radius: 18px; background: var(--accent); box-shadow: 0 3px 0 var(--accent-lip); font-weight: 800; transition: transform 170ms var(--bouncy), box-shadow 170ms var(--bouncy), filter 130ms ease; }
+  #done:hover { filter: brightness(1.05); transform: translateY(-1px); box-shadow: 0 4px 0 var(--accent-lip); }
   #done:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--accent-lip); }
-  @media (prefers-reduced-motion: reduce) { #bar, #shade { animation: none; } .shape i, .shape .x { transition: none; } }
+  @media (max-width: 920px) { #bar h3, #bar hr { display: none; } #bar { gap: 6px; } #who button { padding: 0 8px; } }
+  /* What something does, when you point at it. */
+  #tip { position: fixed; left: 0; top: 0; padding: 6px 12px 7px; border-radius: 14px; max-width: 320px; font-size: 12.5px; font-weight: 700; line-height: 1.3; text-align: center; background: var(--ink); color: var(--card); pointer-events: none; opacity: 0; scale: 0.8; transition: opacity 120ms ease, scale 300ms var(--bouncy); }
+  #tip.on { opacity: 1; scale: 1; }
+  @media (prefers-reduced-motion: reduce) { #bar, #shade { animation: none; } .shape i, .shape .on, .pickrow .thumb, #colors, #bar { transition: none; } }
 </style>
 </head>
 <body>
@@ -56,7 +87,23 @@
   <div id="shapes"></div>
   <div id="dab"></div>
   <div id="chip"></div>
-  <div id="bar"><span id="say"></span><button id="done" type="button">Done</button></div>
+  <div id="bar" role="toolbar" aria-label="Hide">
+    <span id="grip" data-tip="Drag the bar anywhere"><svg width="8" height="16" viewBox="0 0 8 16" fill="currentColor" aria-hidden="true"><circle cx="1.8" cy="3" r="1.5"/><circle cx="6.2" cy="3" r="1.5"/><circle cx="1.8" cy="8" r="1.5"/><circle cx="6.2" cy="8" r="1.5"/><circle cx="1.8" cy="13" r="1.5"/><circle cx="6.2" cy="13" r="1.5"/></svg></span>
+    <div class="pickrow still" id="tools" role="radiogroup" aria-label="Draw with"><span class="thumb"></span></div>
+    <hr><h3>Hide from</h3>
+    <div class="pickrow still" id="who" role="radiogroup" aria-label="Hide from"><span class="thumb"></span>
+      <button type="button" role="radio" data-v="them" data-tip="People watching your screen don’t see it. You still do">Viewers</button><button type="button" role="radio" data-v="me" data-tip="You don’t see it. People watching still do">Me</button><button type="button" role="radio" data-v="all" data-tip="Nobody sees it, you included">Everyone</button>
+    </div>
+    <hr>
+    <div class="pickrow still" id="looks" role="radiogroup" aria-label="Cover it with"><span class="thumb"></span>
+      <button type="button" role="radio" data-v="blur" data-tip="Blur" aria-label="Blur"><b></b></button><button type="button" role="radio" data-v="blocks" data-tip="Blocks" aria-label="Blocks"><b></b></button><button type="button" role="radio" data-v="solid" data-tip="A color" aria-label="A color"><b></b></button>
+    </div>
+    <div id="colors" role="radiogroup" aria-label="Color"></div>
+    <hr>
+    <div id="acts"><button class="do" id="peek" type="button" data-tip="See what they see, for a moment" aria-label="What they see"></button><button class="do" id="clear" type="button" data-tip="Show everything again" aria-label="Show everything again"></button></div>
+    <button id="done" type="button">Done</button>
+  </div>
+  <div id="tip" role="status"></div>
   <script src="icons.js"></script>
   <script src="draw.js"></script>
 </body>

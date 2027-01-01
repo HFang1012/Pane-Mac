@@ -5,6 +5,9 @@
 // a window Windows keeps out of every capture (WDA_EXCLUDEFROMCAPTURE, Windows 10 2004 and later). On anything
 // older there's no picture, and you see the cover too: it never shows what it's hiding.
 //
+// That's a shape for "them". One for "me" turns it round: its cover is what's kept out of captures, so they see what's
+// really there. One for "all" has a cover everyone sees. Neither has a picture.
+//
 // Windows can't be asked what's under a window that's already there, so the blur is made from the screen as it was
 // just before the cover went down, and stays as it is. It's the average color of big squares, never a blur of the text.
 using System;
@@ -53,7 +56,7 @@ namespace PaneApp {
         base.WndProc(ref m);
       }
     }
-    class Shape { public string kind; public Rectangle at; public float corner, size; public PointF[] pts; public Pane cover, picture; public IntPtr glass; public Color[] fog; public int nx, ny; }
+    class Shape { public string kind, who; public Rectangle at; public float corner, size; public PointF[] pts; public Pane cover, picture; public IntPtr glass; public Color[] fog; public int nx, ny; }
 
     static readonly Dictionary<string, Shape> shapes = new Dictionary<string, Shape>();
     static string look = "blur"; static Color solid = Color.FromArgb(32, 36, 44), rim = Color.FromArgb(255, 216, 74);
@@ -182,6 +185,7 @@ namespace PaneApp {
     static void Stack() {
       foreach (var s in shapes.Values) SetWindowPos(s.cover.Handle, TOP, 0, 0, 0, 0, STILL);
       foreach (var s in shapes.Values) if (s.picture != null) SetWindowPos(s.picture.Handle, TOP, 0, 0, 0, 0, STILL);
+      foreach (var s in shapes.Values) if (s.who != "them") SetWindowPos(s.cover.Handle, TOP, 0, 0, 0, 0, STILL); // you see these covers, over any picture
       IO.Line(new Obj("ev", "raised")); // Pane puts what you're drawing with back on top
     }
     static void Leave() { // no picture has any of these windows in it
@@ -190,9 +194,11 @@ namespace PaneApp {
     }
     static void Put(IDictionary<string, object> o) {
       string id = Json.S(o, "id"); if (string.IsNullOrEmpty(id)) return;
-      Shape s; bool fresh = !shapes.TryGetValue(id, out s);
+      string who = Json.S(o, "who", "them"); if (who != "me" && who != "all") who = "them";
+      Shape s, old = null; bool fresh = !shapes.TryGetValue(id, out s);
+      if (!fresh && s.who != who) { old = s; fresh = true; } // for someone else now: a new one goes up before this one comes down
       if (look != "solid" && fresh) Ground();
-      if (fresh) s = new Shape();
+      if (fresh) s = new Shape { who = who };
       s.kind = Json.S(o, "kind", "box"); s.corner = (float)Json.N(o, "r", 10); s.size = (float)Json.N(o, "size", 40);
       s.at = new Rectangle((int)Math.Round(Json.N(o, "x")), (int)Math.Round(Json.N(o, "y")), Math.Max(1, (int)Math.Round(Json.N(o, "w", 1))), Math.Max(1, (int)Math.Round(Json.N(o, "h", 1))));
       var pts = Json.A(o, "pts"); s.pts = new PointF[pts.Length / 2];
@@ -201,7 +207,8 @@ namespace PaneApp {
       Fog(s);
       if (fresh) {
         s.cover = new Pane();
-        if (can) {
+        if (who == "me" && !seen && !SetWindowDisplayAffinity(s.cover.Handle, 0x11)) IO.Line(new Obj("ev", "trouble", "why", "old", "say", "")); // then they see it too
+        if (can && who == "them") {
           s.picture = new Pane { painted = true, back = rim };
           SetLayeredWindowAttributes(s.picture.Handle, 0, 0, 2);
           if (!seen && !SetWindowDisplayAffinity(s.picture.Handle, 0x11)) { // too old to keep it out of captures: then it mustn't be there
@@ -215,10 +222,11 @@ namespace PaneApp {
       }
       Draw(s);
       if (fresh) {
-        ShowNow(s.cover.Handle);
+        if (peek == 0 || who != "me") ShowNow(s.cover.Handle);
         Leave();
         if (s.picture != null) { ShowNow(s.picture.Handle); if (peek == 0) Fade(s, 0, 255, null); }
         Stack();
+        if (old != null) Close(old);
       }
       Tell();
     }
@@ -235,9 +243,17 @@ namespace PaneApp {
     static void Drop(string id) {
       Shape s; if (id == null || !shapes.TryGetValue(id, out s)) return;
       shapes.Remove(id);
+      Close(s);
+      Leave(); Tell();
+    }
+    static void Close(Shape s) {
       if (s.picture != null) { if (s.glass != IntPtr.Zero) DestroyWindow(s.glass); s.picture.DestroyHandle(); s.picture = null; }
       s.cover.DestroyHandle();
-      Leave(); Tell();
+    }
+    // What they see: the pictures go, and so do the covers only you see.
+    static void Yours(bool there) {
+      foreach (var s in shapes.Values) { if (s.who == "me") Win.ShowWindow(s.cover.Handle, there ? 4 : 0); Fade(s, there ? 0 : 255, there ? 255 : 0, null); }
+      if (there) Stack();
     }
     static void Tell() {
       bool on = false; foreach (var s in shapes.Values) if (s.picture != null) on = true;
@@ -276,9 +292,9 @@ namespace PaneApp {
         case "warm": if (Json.B(o, "on") && look != "solid") Ground(); break;
         case "peek": {
           int mine = ++turn, ms = (int)Json.N(o, "ms", 3000), was = peek; peek = ms > 0 ? mine : 0;
-          if (ms > 0) { if (was == 0) foreach (var s in shapes.Values) Fade(s, 255, 0, null); }
-          else if (was != 0) foreach (var s in shapes.Values) Fade(s, 0, 255, null);
-          if (ms > 0) { var t = new System.Windows.Forms.Timer { Interval = ms }; t.Tick += delegate { t.Stop(); t.Dispose(); if (peek == mine) { peek = 0; foreach (var s in shapes.Values) Fade(s, 0, 255, null); } }; t.Start(); }
+          if (ms > 0) { if (was == 0) Yours(false); }
+          else if (was != 0) Yours(true);
+          if (ms > 0) { var t = new System.Windows.Forms.Timer { Interval = ms }; t.Tick += delegate { t.Stop(); t.Dispose(); if (peek == mine) { peek = 0; Yours(true); } }; t.Start(); }
           break;
         }
       }

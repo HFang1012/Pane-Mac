@@ -34,6 +34,9 @@ jobs:
         run: node scripts/native.js --force
       - name: Is anything Hide covers in a share?
         run: node test/hide.js
+      - name: Hide, from you and from everyone
+        if: success() || failure()
+        run: node test/hide.js who
       - name: And in Mission Control and full screen?
         if: success() || failure()
         run: node test/hide.js mission

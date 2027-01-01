@@ -1,7 +1,7 @@
 // Is anything Hide covers in a screen share? Asks macOS, with the real helper (native/pane-hide). Mac only, and it
 // needs Screen Recording for whatever runs it. Silent, and leaves the pointer and the app in front alone; a small striped window shows for
 // about half a minute in the bottom left corner.
-//   node test/hide.js            (with `mission`: Mission Control and full screen too. They take over the screen, so only on GitHub's Macs)
+//   node test/hide.js            (with `who`: things hidden from you, or from everyone. With `mission`: Mission Control and full screen too. They take over the screen, so only on GitHub's Macs)
 const { execFileSync, spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

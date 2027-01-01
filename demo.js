@@ -640,20 +640,14 @@ function playHide() {
   const you = add(`<div class="hd-scr"><em>You</em>${lines}</div>`, x1, y), them = add(`<div class="hd-scr"><em>The call</em>${lines}</div>`, x2, y);
   for (const el of [you, them]) Object.assign(el.style, { width: `${w}px`, height: `${tall}px` });
   const num = you.querySelector('b'), box = { x: x1 + num.offsetLeft - 7, y: y + num.offsetTop - 6, w: num.offsetWidth + 14, h: num.offsetHeight + 12 };
-  const R = 40, c = { x: Math.round(x1 + w / 2), y: Math.round(y + tall / 2) }, pick = { x: c.x, y: c.y - R * 0.7 };
-  let wheel = null, mine = null, theirs = null;
+  const barAt = { x: Math.round(W / 2 - 118), y: Math.round(H - 40) }, doneAt = { x: barAt.x + 212, y: barAt.y + 17 };
+  let bar = null, mine = null, theirs = null;
   placeCursor(W * 0.5, H * 0.9);
-  say(0, total, `${o.verb} and pick a box.`);
-  later(200, () => moveCursor(c.x, c.y, 700));
-  if (held) later(1100, () => press(o.ids, true)); else o.go(1100);
-  later(1250, () => {
-    const seg = (i) => { const a = (t, r) => `${(R + r * Math.sin(t)).toFixed(1)},${(R - r * Math.cos(t)).toFixed(1)}`, s = ((i - 0.5) / 6) * Math.PI * 2 + 0.05, e = ((i + 0.5) / 6) * Math.PI * 2 - 0.05; return `<path data-i="${i}" d="M${a(s, R)}A${R},${R} 0 0 1 ${a(e, R)}L${a(e, 16)}A16,16 0 0 0 ${a(s, 16)}Z"/>`; };
-    wheel = add(`<div class="hd-wheel"><svg width="${R * 2}" height="${R * 2}" overflow="visible">${[0, 1, 2, 3, 4, 5].map(seg).join('')}<rect x="${R - 7}" y="${R * 0.3 - 5}" width="14" height="10" rx="2.5"/></svg></div>`, c.x - R, c.y - R);
-  });
-  later(1900, () => moveCursor(pick.x, pick.y, 350));
-  later(2350, () => wheel?.querySelector('[data-i="0"]').classList.add('on'));
-  later(2650, () => { if (held) press(o.ids, false); out(wheel); });
-  later(2900, () => { say(1, total, 'Drag it over anything private.'); moveCursor(box.x, box.y, 450); });
+  say(0, total, `${o.verb}. A bar comes up with everything on it.`);
+  later(200, () => moveCursor(W * 0.5, H * 0.5, 600));
+  if (held) later(1000, () => press(o.ids, true)); else o.go(1000);
+  later(1200, () => { bar = add('<div class="hd-bar"><i class="on"><svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="3"/></svg></i><i><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.8" ry="6.4"/></svg></i><span><b class="on">Viewers</b><b>Me</b><b>Everyone</b></span><em>Done</em></div>', barAt.x, barAt.y); });
+  later(2700, () => { say(1, total, 'Drag over anything private.'); moveCursor(box.x, box.y, 600); });
   later(3500, () => {
     cursorEl.classList.add('holding');
     mine = add('<span class="hd-box mine"></span>', box.x, box.y); theirs = add('<span class="hd-box"></span>', box.x - x1 + x2, box.y);
@@ -662,8 +656,11 @@ function playHide() {
     moveCursor(box.x + box.w, box.y + box.h, 900);
   });
   later(4500, () => cursorEl.classList.remove('holding'));
-  later(4900, () => { say(2, total, 'You still see it. The call gets a blur.'); moveCursor(W * 0.5, H * 0.9, 700); });
-  later(8600, () => play());
+  later(4800, () => { say(2, total, 'You still see it. The call gets a blur.'); if (!held) moveCursor(doneAt.x, doneAt.y, 700); });
+  later(5650, () => { if (held) press(o.ids, false); else bar?.querySelector('em').classList.add('down'); });
+  later(5850, () => out(bar));
+  later(6700, () => say(2, total, 'Or hide it from you, or from everyone.'));
+  later(9400, () => play());
 }
 const PLAYERS = { hide: playHide, cue: playCue, mouse: playMouse, grab: playGrab, pulse: playPulse, plugin: playPlugin, away: playAway, spin: playSpin, jot: playJot, tweak: playTweak, debug: playDebug };
 function play() {

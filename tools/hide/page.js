@@ -11,6 +11,12 @@ toolPage('hide', () => {
     solid: 'One flat color, with nothing of what’s under it.',
   };
 
+  const WHO = {
+    them: { title: 'You see it.\nThey don’t.', say: 'People watching your screen. You still see it.', lede: 'Whoever’s watching your screen sees a blur there. You still see everything.' },
+    me: { title: 'They see it.\nYou don’t.', say: 'Only you. People watching still see it.', lede: 'You see a blur there. Whoever’s watching your screen still sees everything.' },
+    all: { title: 'Nobody\nsees it.', say: 'You, and people watching your screen.', lede: 'You see a blur there, and so does whoever’s watching your screen.' },
+  };
+
   const ways = toolWays('hide', 'Hide');
   $h('hidePower').addEventListener('click', (e) => {
     e.currentTarget.blur();
@@ -29,6 +35,12 @@ toolPage('hide', () => {
     b.blur();
     if (S.hide.look !== b.dataset.v) saveHide({ look: b.dataset.v });
   });
+  page.querySelector('.hwho').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    b.blur();
+    if (S.hide.who !== b.dataset.v) saveHide({ who: b.dataset.v });
+  });
   page.querySelector('.hcolors').replaceChildren(...COLORS.map(([hex, name]) => {
     const b = document.createElement('button');
     b.setAttribute('role', 'radio');
@@ -44,7 +56,7 @@ toolPage('hide', () => {
   function show(s) {
     if (!s) return;
     now = s;
-    if (S?.hide && s.brush && s.brush !== S.hide.brush) { S.hide.brush = s.brush; renderSteppers(); } // scrolled while painting
+    if (S?.hide && s.set && Object.keys(s.set).some((k) => s.set[k] !== S.hide[k])) { Object.assign(S.hide, s.set); renderSteppers(); update(); } // changed on the bar
     updateStatusLine();
   }
   scrawl.on('hide:state', show);
@@ -62,10 +74,10 @@ toolPage('hide', () => {
     swapText($h('hideStatusText'), !on ? 'Off. Nothing is hidden.' : ready ? `On. ${wayText('hide')} to hide something.` : wayProblem('hide'));
     $h('hideCount').textContent = !n ? 'Nothing’s hidden' : `${n} ${n === 1 ? 'shape' : 'shapes'}${on ? ' hiding things' : ', off for now'}`;
     $h('hideCountSay').textContent = !n || !on ? 'What you hide stays, even after Pane reopens.'
-      : now.trouble === 'stopped' ? 'You stopped the recording, so you see the covers too. Turn Hide off and on to see through them.'
-      : now.trouble === 'old' ? 'This Windows is too old for you to see through them, so you see the covers too.'
-      : now.trouble ? 'Still hidden from everyone, but you can’t see through them right now.'
-      : 'Check shows you what everyone else sees, for a moment.';
+      : now.trouble === 'stopped' && now.theirs ? 'You stopped the recording, so you see the covers too. Turn Hide off and on to see through them.'
+      : now.trouble === 'old' ? 'This Windows is too old to show you one thing and viewers another, so you both see the covers.'
+      : now.trouble && now.theirs ? 'Still hidden, but you can’t see through them right now.'
+      : 'Check shows you what viewers see, for a moment.';
     $h('hidePeek').disabled = !n || !on;
     $h('hideClear').disabled = !n;
   }
@@ -79,9 +91,12 @@ toolPage('hide', () => {
       renderSteppers();
       ask();
     }
-    $h('hideLede').textContent = h.mode === 'hold'
-      ? 'Hold the Hide keys, point at a shape and let go. Then drag it over anything private. Whoever’s watching your screen sees a blur there. You still see everything.'
-      : `${wayVerb('hide', 'Hide')}, pick a shape and drag it over anything private. Whoever’s watching your screen sees a blur there. You still see everything.`;
+    const who = WHO[h.who] || WHO.them, title = $h('hideTitle');
+    if (title.innerText !== who.title) title.replaceChildren(...who.title.split('\n').flatMap((t, i) => (i ? [document.createElement('br'), t] : [t])));
+    $h('hideLede').textContent = `${h.mode === 'hold' ? 'Hold the Hide keys' : wayVerb('hide', 'Hide')}${h.mode === 'hold' ? ' while you' : ' and'} drag over anything private. ${who.lede}`;
+    $h('hideWhoSay').textContent = who.say;
+    page.querySelectorAll('.hwho button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === h.who));
+    $h('hpeek').dataset.who = h.who;
     page.querySelectorAll('.hlooks button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === h.look));
     page.querySelectorAll('.hcolors button').forEach((b) => b.setAttribute('aria-checked', b.dataset.v === h.color));
     $h('hideLookSay').textContent = LOOK_SAY[h.look];

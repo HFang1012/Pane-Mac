@@ -1056,10 +1056,10 @@
   .hd-box[data-look="blocks"] { background: linear-gradient(90deg, #C9CBD0 20%, #A4A8B0 20% 40%, #BCBFC6 40% 60%, #989CA6 60% 80%, #C4C6CC 80%); }
   .hd-box[data-look="solid"] { background: var(--solid); }
   .hd-box.mine { background: none; box-shadow: inset 0 0 0 2.5px var(--accent), inset 0 0 0 3.5px rgba(37, 38, 43, 0.25); }
-  .hd-wheel { position: absolute; animation: dl-pop 420ms var(--bouncy) both; }
-  .hd-wheel svg { display: block; filter: drop-shadow(0 3px 0 var(--edge)); }
-  .hd-wheel path { fill: var(--card); transition: fill 140ms ease; } .hd-wheel path.on { fill: var(--accent); }
-  .hd-wheel rect { fill: none; stroke: var(--ink); stroke-width: 2.2; }
+  .hd-bar { position: absolute; width: 236px; height: 34px; padding: 0 5px; border-radius: 17px; display: flex; align-items: center; gap: 4px; background: var(--card); box-shadow: 0 3px 0 var(--card-lip), 0 10px 20px -6px rgba(37, 38, 43, 0.4); animation: dl-pop 420ms var(--bouncy) both; }
+  .hd-bar > i { width: 24px; height: 24px; border-radius: 9px; display: grid; place-items: center; } .hd-bar svg { width: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; }
+  .hd-bar .on { background: var(--accent); } .hd-bar span { display: flex; margin: 0 auto; border-radius: 9px; background: var(--well); } .hd-bar b { padding: 0 6px; border-radius: 9px; font-size: 9.5px; font-weight: 800; line-height: 22px; }
+  .hd-bar em { padding: 0 10px; border-radius: 12px; background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 22px; transition: transform 120ms ease, box-shadow 120ms ease; } .hd-bar em.down { transform: translateY(2px); box-shadow: none; }
   /* Pulse's demo: a window with a button that counts its clicks, and the badge at the top while it runs. */
   [data-theme="pulse"] .stage { --stage-bg: linear-gradient(135deg, #EFD3C4, #F3E4D4 55%, #F6E7BE); --win: #FFFFFF; --bar: #F6ECE2; --line: #E8D2BD; --dark: #3A2E2A; }
   .pu-dwin { position: absolute; width: 40%; height: 62%; border-radius: 12px; background: var(--card); box-shadow: 0 5px 0 var(--card-lip), 0 12px 24px -8px rgba(43, 36, 34, 0.35); display: grid; place-items: center; align-content: center; gap: 8px; }

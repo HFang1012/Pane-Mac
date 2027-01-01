@@ -181,7 +181,7 @@
     { id: 'plugin', name: 'Plugin', blurb: say('Give an app more of your Mac, or less.'), theme: 'plugin', bg: '#E9E4EA', source: 'tools/plugin/', keys: shortcut(isWin ? 'U' : 'P') },
     { id: 'mouse', name: 'Pointer', blurb: 'Change your pointer and mouse.', theme: 'mouse', bg: '#ECEBD6', source: 'tools/mouse/', keys: shortcut(isWin ? 'I' : 'M') },
     { id: 'grab', name: 'Grab', blurb: 'Your latest files, on your pointer.', theme: 'grab', bg: '#F0E6F0', source: 'tools/grab/', keys: shortcut('G') },
-    { id: 'hide', name: 'Hide', blurb: 'Blur things for whoever’s watching.', theme: 'hide', bg: '#DFE2E0', source: 'tools/hide/', keys: shortcut('H') },
+    { id: 'hide', name: 'Hide', blurb: 'Blur things for viewers, or for you.', theme: 'hide', bg: '#DFE2E0', source: 'tools/hide/', keys: shortcut('H') },
     { id: 'pulse', name: 'Pulse', blurb: 'Clicks and keys, on repeat.', theme: 'pulse', bg: '#F3E4D4', source: 'tools/pulse/', keys: { symbols: ['F6'], name: 'F6' } },
     { id: 'cue', name: 'Cue', blurb: 'A soundboard for your calls.', theme: 'cue', bg: '#E8E2DB', source: 'tools/cue/', keys: shortcut(isWin ? 'X' : 'C') },
   ];

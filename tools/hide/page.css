@@ -12,12 +12,13 @@
 .hscr > i:last-child { width: 62%; }
 .hcov { position: relative; display: grid; place-items: center; height: 26px; margin: 0 -5px; border-radius: 7px; overflow: hidden; transition: background 240ms ease; }
 .hcov s { text-decoration: none; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hscr:not(.them) .hcov { box-shadow: inset 0 0 0 2px var(--accent); }
-.hpeek[data-look="blur"] .them .hcov { background: linear-gradient(90deg, #C9CBD0, #A4A8B0 30%, #B9BCC3 55%, #9EA2AB 78%, #C4C6CC); }
-.hpeek[data-look="blocks"] .them .hcov { background: linear-gradient(90deg, #C9CBD0 20%, #A4A8B0 20% 40%, #BCBFC6 40% 60%, #989CA6 60% 80%, #C4C6CC 80%); }
-.hpeek[data-look="solid"] .them .hcov { background: var(--solid); box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.12); }
-.hlooks { width: 100%; margin-top: 7px; }
-.hlooks button { flex: 1; }
+.hpeek[data-who="them"] .mine .hcov { box-shadow: inset 0 0 0 2px var(--accent); }
+.hcov s { transition: opacity 200ms ease; } .hpeek:not([data-who="them"]) .mine .hcov s, .hpeek:not([data-who="me"]) .them .hcov s { opacity: 0; }
+.hpeek[data-look="blur"]:not([data-who="me"]) .them .hcov, .hpeek[data-look="blur"]:not([data-who="them"]) .mine .hcov { background: linear-gradient(90deg, #C9CBD0, #A4A8B0 30%, #B9BCC3 55%, #9EA2AB 78%, #C4C6CC); }
+.hpeek[data-look="blocks"]:not([data-who="me"]) .them .hcov, .hpeek[data-look="blocks"]:not([data-who="them"]) .mine .hcov { background: linear-gradient(90deg, #C9CBD0 20%, #A4A8B0 20% 40%, #BCBFC6 40% 60%, #989CA6 60% 80%, #C4C6CC 80%); }
+.hpeek[data-look="solid"]:not([data-who="me"]) .them .hcov, .hpeek[data-look="solid"]:not([data-who="them"]) .mine .hcov { background: var(--solid); box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.12); }
+.hlooks, .hwho { width: 100%; margin-top: 7px; }
+.hlooks button, .hwho button { flex: 1; }
 .hcolors { display: flex; gap: 10px; margin-top: 8px; padding: 0 0 7px 6px; }
 .hcolors button { width: 30px; height: 30px; border-radius: 11px; background: var(--c); box-shadow: inset 0 0 0 1.5px rgba(30, 29, 36, 0.14); transition: transform 220ms var(--bouncy), box-shadow 160ms ease; }
 .hcolors button:hover { transform: translateY(-2px); }

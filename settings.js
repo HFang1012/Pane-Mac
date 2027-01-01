@@ -36,6 +36,7 @@ const WAY_CAPTION = {
 function wayCaption(tool) {
   const mode = way(tool)?.mode;
   if (tool === 'pulse') return mode === 'shortcut' ? null : `Turns Pulse on and off. ${WAY_CAPTION[mode]}`; // its page says the rest
+  if (mode === 'hold' && tool === 'hide') return 'Click a key to change it. Let go and you’re done drawing.';
   if (mode === 'hold' && WHEEL_TOOLS.includes(tool)) return 'Click a key to change it. Hold several to use them together.';
   if (mode === 'double' && !['grab', 'hide'].includes(tool) && WHEEL_TOOLS.includes(tool)) return 'Click the key to change it. Tap it twice, or keep holding the second tap.';
   return WAY_CAPTION[mode] || null;

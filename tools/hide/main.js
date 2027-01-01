@@ -1,9 +1,8 @@
-// Hide: covers private things for whoever's watching your screen, and not for you. This is the tool's main-process
-// half; Pane (toolbox.js) downloads it, runs it, and hands start() the parts of Pane it may use.
+// Hide: covers private things for whoever's watching your screen, for you, or for everyone. This is the tool's
+// main-process half; Pane (toolbox.js) downloads it, runs it, and hands start() the parts of Pane it may use.
 //
-// Press ⌃⌘H and a wheel opens at the pointer: a box, an oval or a brush. Drag it over something, and a screen share
-// of your whole screen gets a blur there while you still see what's underneath. The shapes stay, and let clicks
-// through, until you take them away.
+// Press ⌃⌘H and a bar comes up with everything on it: a box, an oval or a brush, who to hide from, and how it looks.
+// Drag over something and it's hidden. The shapes stay, and let clicks through, until you take them away.
 //
 // native/pane-hide draws them (see there for how two people can see two things in one place). This half keeps the
 // list, and tells the helper all of it each time it starts, so one that crashes comes back as it was.
@@ -14,19 +13,20 @@ const Platform = require('pane:platform');
 const LOOKS = ['blur', 'blocks', 'solid'];
 const COLORS = ['#20242C', '#FFFFFF', '#FFD93B', '#E5484D', '#3A7BEA', '#2FA36B'];
 const BRUSHES = [24, 44, 72, 110];
-const SIZES = [76, 92, 108]; // the wheel's outer radius
+const WHO = ['them', 'me', 'all']; // who can't see it: whoever's watching, you, or both
 const TOOLS = ['box', 'oval', 'brush', 'eraser'];
 const RIM = '#FFD93B', CORNER = 10, LEAST = 8; // the line you see around each one, a box's corners, the smallest that counts
 const PEEK = 3500; // how long "What they see" lasts
 
 const defaults = {
-  mode: 'shortcut', // 'shortcut' or 'double' (tapped twice): the wheel stays until you've picked. 'hold': it's up while the key is held
+  mode: 'shortcut', // 'shortcut' or 'double' (tapped twice): you're drawing until you're done. 'hold': while the key is held
   keys: Platform.shortcut('H'), // ⌃⌘H, or Ctrl+Win+H
   key: Platform.heldKey('Alt', 'Shift'), // left ⌥ and left ⇧ together
-  look: 'blur', // LOOKS: what's seen by everyone else
+  who: 'them', // WHO: for the next shape. Each one keeps its own
+  look: 'blur', // LOOKS: what's seen instead
   color: COLORS[0], // for 'solid'
   brush: 44,
-  size: 92,
+  bar: null, // where you dragged the bar: { x, y }, each 0 to 1 of the room there is. null: bottom middle
   enabled: true,
 };
 function clean(x) {
@@ -35,7 +35,9 @@ function clean(x) {
   if (!LOOKS.includes(out.look)) out.look = defaults.look;
   if (!COLORS.includes(out.color)) out.color = defaults.color;
   if (!BRUSHES.includes(out.brush)) out.brush = defaults.brush;
-  if (!SIZES.includes(out.size)) out.size = defaults.size;
+  if (!WHO.includes(out.who)) out.who = defaults.who;
+  out.bar = [out.bar?.x, out.bar?.y].every((v) => num(v) && v >= 0 && v <= 1) ? { x: out.bar.x, y: out.bar.y } : null;
+  delete out.size; // its wheel's, which it had at first
   if (!out.keys?.accelerator || !Array.isArray(out.keys.symbols)) out.keys = defaults.keys;
   if (!Array.isArray(out.key?.keys) || !out.key.keys.length || !Array.isArray(out.key.codes)) out.key = defaults.key;
   out.enabled = out.enabled !== false;
@@ -45,7 +47,7 @@ function clean(x) {
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 function shapeOf(s) {
   if (!s || typeof s.id !== 'string' || !/^[\w-]{1,40}$/.test(s.id) || !['box', 'oval', 'brush'].includes(s.kind) || ![s.x, s.y, s.w, s.h].every(num) || s.w < 1 || s.h < 1) return null;
-  const out = { id: s.id, kind: s.kind, x: s.x, y: s.y, w: s.w, h: s.h };
+  const out = { id: s.id, kind: s.kind, who: WHO.includes(s.who) ? s.who : 'them', x: s.x, y: s.y, w: s.w, h: s.h };
   if (s.kind === 'brush') {
     if (!Array.isArray(s.pts) || s.pts.length < 2 || s.pts.length > 8000 || !s.pts.every(num) || !num(s.size)) return null;
     out.pts = s.pts; out.size = s.size;
@@ -69,7 +71,7 @@ function start(pane) {
 
   // ---------- the helper ----------
   let helper = null, falls = 0, bornAt = 0, idle = null, again = null, trouble = '', live = false;
-  const wanted = () => !gone && !pane.quitting() && S().enabled && (shapes.length > 0 || !!hand || !!wheel);
+  const wanted = () => !gone && !pane.quitting() && S().enabled && (shapes.length > 0 || !!hand);
   const tell = (o) => { try { helper?.stdin.write(`${JSON.stringify(o)}\n`); } catch {} };
   const lookNow = () => ({ op: 'look', look: S().look, color: S().color, rim: RIM });
   // Where a shape is for the helper: points from the main screen's corner on a Mac, real pixels on Windows.
@@ -77,7 +79,7 @@ function start(pane) {
     const d = screenOf(s, all);
     if (!d) return null;
     const b = d.bounds, r = typeof screen.dipToScreenRect === 'function' ? screen.dipToScreenRect(null, b) : b, k = r.width / b.width;
-    const out = { id: s.id, kind: s.kind, display: d.id, x: r.x + s.x * k, y: r.y + s.y * k, w: s.w * k, h: s.h * k, r: CORNER * k };
+    const out = { id: s.id, kind: s.kind, who: s.who, display: d.id, x: r.x + s.x * k, y: r.y + s.y * k, w: s.w * k, h: s.h * k, r: CORNER * k };
     if (s.kind === 'brush') { out.size = s.size * k; out.pts = s.pts.map((v, i) => (i % 2 ? r.y : r.x) + v * k); }
     return out;
   }
@@ -103,7 +105,7 @@ function start(pane) {
     p.on('exit', (code) => over(code ? new Error(`it ended with ${code}`) : null));
     tell(lookNow());
     everything();
-    if (wheel || hand) tell({ op: 'warm', on: true });
+    if (hand) { tell({ op: 'warm', on: true }); tellHand(); }
   }
   // It went while it was needed: back at once, and slower each time it keeps happening.
   function fell(err) {
@@ -127,12 +129,12 @@ function start(pane) {
   }
   function hear(m) {
     if (m.ev === 'live') { live = !!m.on; if (live) { trouble = ''; falls = 0; } told(); }
-    else if (m.ev === 'trouble') { trouble = m.why; if (m.say) console.warn('Hide:', m.why, m.say); told(); }
-    else if (m.ev === 'raised') { for (const w of layers.values()) if (!w.isDestroyed()) w.moveTop(); if (wheel && !wheel.win.isDestroyed()) wheel.win.moveTop(); } // Windows: what you draw with goes back over what you've drawn
+    else if (m.ev === 'trouble' && m.why !== 'hand') { trouble = m.why; if (m.say) console.warn('Hide:', m.why, m.say); told(); }
+    else if (m.ev === 'raised') { for (const w of layers.values()) if (!w.isDestroyed()) w.moveTop(); } // Windows: what you draw with goes back over what you've drawn
   }
   // What the settings page shows.
   const canSee = () => Platform.isWin || systemPreferences.getMediaAccessStatus('screen') === 'granted';
-  const state = () => ({ count: shapes.length, trouble, live, canSee: canSee(), brush: S().brush });
+  const state = () => { const { brush, who, look, color } = S(); return { count: shapes.length, theirs: shapes.filter((s) => s.who === 'them').length, trouble, live, canSee: canSee(), set: { brush, who, look, color } }; };
   function told() { pane.window()?.webContents.send('hide:state', state()); pane.menuChanged(); }
 
   // ---------- the shapes ----------
@@ -160,17 +162,20 @@ function start(pane) {
   }
   function peek() {
     if (!shapes.length || !S().enabled) return;
-    putDown();
     wake();
     tell({ op: 'peek', ms: PEEK });
+    for (const w of layers.values()) if (!w.isDestroyed()) w.webContents.send('hide:peeking', PEEK);
   }
 
   // ---------- drawing ----------
   let hand = null; // which of TOOLS is in your hand
+  let last = 'box', held = false; // what was in it before, and whether it's only out while a key is held
+  const up = new WeakSet(); // the ones that are showing
   const layers = new Map(); // display id -> its clear window, which takes the mouse while you draw
   function hold(tool) {
     if (gone || !S().enabled || !TOOLS.includes(tool)) return;
     hand = tool;
+    if (tool !== 'eraser') last = tool;
     wake();
     tell({ op: 'warm', on: true });
     if (!layers.size) spread();
@@ -180,14 +185,18 @@ function start(pane) {
   function spread() {
     for (const d of screen.getAllDisplays()) {
       const w = pane.panel({ ...d.bounds, focusable: false, movable: false, enableLargerThanScreen: true });
-      w.setAlwaysOnTop(true, pane.LEVEL, 0); // under the wheel
-      w.setContentProtection(Platform.isWin); // on Windows nobody watching sees you drawing. On a Mac this is under the covers, and only a capture of it can show you it there
+      w.setAlwaysOnTop(true, pane.LEVEL, 0);
+      w.setContentProtection(Platform.isWin); // on Windows nobody watching sees you drawing. On a Mac this is under the covers, and only a capture of it can show you it there (the helper's 'hand')
       w.display = d;
       layers.set(d.id, w);
       w.loadURL(pane.page('draw.html'));
-      w.once('ready-to-show', () => { if (layers.get(d.id) === w && !w.isDestroyed()) { w.setBounds(d.bounds); w.showInactive(); pane.joinSpaces(w); } });
+      w.once('ready-to-show', () => { if (layers.get(d.id) === w && !w.isDestroyed()) { w.setBounds(d.bounds); w.showInactive(); up.add(w); pane.joinSpaces(w); tellHand(); } });
       w.on('closed', () => { if (layers.get(d.id) === w) layers.delete(d.id); });
     }
+  }
+  // The windows you draw with, for the helper to keep in sight over a cover that's for you. Windows needs none of it: there they're on top.
+  function tellHand() {
+    if (!Platform.isWin) tell({ op: 'hand', windows: [...layers.values()].filter((w) => !w.isDestroyed() && up.has(w)).map((w) => Number(w.getMediaSourceId().split(':')[1])) });
   }
   function lift() {
     for (const w of layers.values()) {
@@ -200,9 +209,11 @@ function start(pane) {
   }
   function putDown() {
     if (!hand) return false;
-    hand = null;
+    hand = null; held = false;
     lift();
+    tell({ op: 'hand', windows: [] });
     tell({ op: 'warm', on: false });
+    if (shapes.length) store(); // let go in the middle of one: it's kept as far as it got
     rest(); pane.menuChanged();
     return true;
   }
@@ -210,56 +221,17 @@ function start(pane) {
   const onScreen = (d) => shapes.filter((s) => screenOf(s)?.id === d.id).map(({ screen: _s, ...s }) => s);
   function refresh() { for (const w of layers.values()) if (!w.isDestroyed()) w.webContents.send('hide:shapes', onScreen(w.display)); }
 
-  // ---------- the wheel ----------
-  let wheel = null; // { win, held }
-  const ROOM = 46; // under the wheel, for the name of what you're pointing at
-  function open(held = false) {
-    if (gone || !S().enabled || wheel) return;
-    if (pane.busy()) return;
+  // ---------- its key ----------
+  function open(byHolding = false) {
+    if (gone || !S().enabled || hand || pane.busy()) return;
     pane.clearScreen();
-    const s = S(), p = screen.getCursorScreenPoint(), area = screen.getDisplayNearestPoint(p).workArea;
-    const width = s.size * 2 + 40, height = s.size * 2 + 24 + ROOM, keep = (v, lo, hi) => Math.round(Math.max(lo, Math.min(v, Math.max(lo, hi))));
-    const at = { x: keep(p.x - width / 2, area.x, area.x + area.width - width), y: keep(p.y - s.size - 8, area.y, area.y + area.height - height) };
-    const win = pane.panel({ ...at, width, height, focusable: false, movable: false, enableLargerThanScreen: true });
-    const w = { win, held, mid: { x: at.x + width / 2, y: at.y + s.size + 8 }, R: s.size };
-    wheel = w;
-    win.setContentProtection(Platform.isWin);
-    win.setIgnoreMouseEvents(true, { forward: true }); // only the ring takes clicks (the page says when)
-    win.loadURL(pane.page('wheel.html'));
-    win.once('ready-to-show', () => { if (wheel === w && !win.isDestroyed()) { win.showInactive(); pane.joinSpaces(win); } });
-    wake();
-    tell({ op: 'warm', on: true });
-    pane.menuChanged();
+    held = byHolding;
+    hold(last);
   }
-  function close() {
-    const w = wheel;
-    if (!w) return;
-    wheel = null;
-    if (!w.win.isDestroyed()) {
-      w.win.setIgnoreMouseEvents(true);
-      w.win.webContents.send('hide:leave');
-      setTimeout(() => { if (!w.win.isDestroyed()) w.win.destroy(); }, 200);
-    }
-    if (!hand) { tell({ op: 'warm', on: false }); rest(); }
-    pane.menuChanged();
-  }
-  const mine = (e) => wheel && !wheel.win.isDestroyed() && e.sender === wheel.win.webContents;
-  function pick(id) {
-    close();
-    if (TOOLS.includes(id)) hold(id);
-    else if (id === 'peek') peek();
-    else if (id === 'clear') { putDown(); clear(); }
-    else if (id === 'middle') putDown(); // nothing in your hand. ('keep': the held key was let go before you chose)
-  }
-  function toggle() {
-    if (wheel) close(); else open();
-  }
+  function toggle() { if (!putDown()) open(); }
+  const looks = () => { const { brush, who, look, color, bar } = S(); return { brush, who, look, color, bar }; };
 
-  pane.ipc.handle('hide:wheel', (e) => (mine(e) ? { size: S().size, hand, any: shapes.length > 0, held: wheel.held } : null));
-  pane.ipc.on('hide:solid', (e, on) => { if (mine(e)) wheel.win.setIgnoreMouseEvents(!on, { forward: true }); });
-  pane.ipc.on('hide:pick', (e, id) => { if (mine(e)) pick(id); });
-
-  pane.ipc.handle('hide:draw', (e) => { const w = layerOf(e); return w && { hand, brush: S().brush, shapes: onScreen(w.display) }; });
+  pane.ipc.handle('hide:draw', (e) => { const w = layerOf(e); return w && { hand, held, win: Platform.isWin, ...looks(), shapes: onScreen(w.display) }; });
   pane.ipc.on('hide:put', (e, s, final) => {
     const w = layerOf(e), c = shapeOf(s);
     if (!w || !c) return;
@@ -268,12 +240,29 @@ function start(pane) {
   });
   pane.ipc.on('hide:drop', (e, id) => { if (layerOf(e)) drop(String(id)); });
   pane.ipc.on('hide:done', (e) => { if (layerOf(e)) putDown(); });
-  pane.ipc.on('hide:brush', (e, n) => { if (layerOf(e) && BRUSHES.includes(n)) { pane.save({ brush: n }); told(); } });
+  // What's on the bar.
+  pane.ipc.on('hide:tool', (e, t) => { if (layerOf(e)) hold(t); });
+  pane.ipc.on('hide:set', (e, patch) => {
+    if (!layerOf(e) || !patch) return;
+    const was = looks(), now = clean({ ...S(), ...patch }), change = {};
+    for (const k of Object.keys(was)) if (k in patch && JSON.stringify(now[k]) !== JSON.stringify(was[k])) change[k] = now[k];
+    if (!Object.keys(change).length) return;
+    pane.save(change);
+    if (helper && ('look' in change || 'color' in change)) tell(lookNow());
+    spreadLooks(); told();
+  });
+  pane.ipc.on('hide:who', (e, id, who) => { // one that's already there
+    const w = layerOf(e), s = w && shapes.find((x) => x.id === id);
+    if (!s || !WHO.includes(who)) return;
+    const { screen: _s, ...c } = s;
+    put({ ...c, who }, w.display, true); told(); refresh();
+  });
+  function spreadLooks() { for (const w of layers.values()) if (!w.isDestroyed()) w.webContents.send('hide:looks', looks()); }
 
   // ---------- the settings page ----------
   pane.ipc.handle('hide:state', () => state());
   pane.ipc.on('hide:try', () => open());
-  pane.ipc.on('hide:peek', () => peek());
+  pane.ipc.on('hide:peek', () => peek()); // these two are on the bar as well
   pane.ipc.on('hide:clear', () => clear());
   pane.ipc.on('hide:access', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
 
@@ -296,28 +285,19 @@ function start(pane) {
     held: {
       on: () => S().enabled && S().mode === 'hold',
       open: () => open(true),
-      close: (picked) => {
-        if (!wheel?.held) return;
-        if (picked && !wheel.win.isDestroyed()) wheel.win.webContents.send('hide:release'); else close();
-      },
+      close: () => { if (held) putDown(); },
     },
-    // A click away from the wheel puts it away, and a right-click puts down what you're drawing with, as in Scrawl.
+    // A right-click puts down what you're drawing with, as in Scrawl.
     click: (button) => {
-      if (wheel) {
-        const p = screen.getCursorScreenPoint();
-        if (button !== 1 || Math.hypot(p.x - wheel.mid.x, p.y - wheel.mid.y) > wheel.R + 8) close();
-        return true;
-      }
-      if (hand && button === 2) putDown();
+      if (hand && button === 2 && !held) putDown();
       return !!hand;
     },
-    // Nothing else of Pane's opens meanwhile. Hide's own key still does, to change what's in your hand.
-    busy: () => !!wheel || !!hand,
-    escape: () => { if (wheel) { close(); return true; } return putDown(); },
+    busy: () => !!hand, // nothing else of Pane's opens meanwhile
+    escape: putDown,
     changed: () => {
-      if (!S().enabled) { close(); putDown(); sleep(); told(); return; }
+      if (!S().enabled) { putDown(); sleep(); told(); return; }
       if (helper) tell(lookNow()); else wake();
-      for (const w of layers.values()) if (!w.isDestroyed()) w.webContents.send('hide:size', S().brush);
+      spreadLooks();
       told();
     },
     menu: () => [
@@ -325,7 +305,7 @@ function start(pane) {
       ...(shapes.length ? [{ label: 'What They See', enabled: S().enabled, click: peek }, { label: 'Show Everything Again', click: clear }] : []),
     ],
     stop: async () => {
-      close(); putDown();
+      putDown();
       gone = true;
       clearTimeout(settle);
       for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.off(ev, moved);

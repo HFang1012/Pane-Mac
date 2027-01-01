@@ -837,18 +837,22 @@
   .hd-scr b { flex: none; font-size: clamp(11.5px, 2.5vw, 16px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
   .hd-scr svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .hd-scr svg * { stroke-linecap: round; stroke-linejoin: round; }
-  .hd-scr.them svg .s { fill: url(#hd-blur); } .hd-scr.them svg path.s { fill: none; stroke: url(#hd-blur); }
-  .hd-scr.you svg .s { fill: transparent; stroke: var(--accent); stroke-width: 3; } .hd-scr.you svg path.s { fill: none; stroke-opacity: 0.45; }
-  .hd-scr.you.peek svg .s { fill: url(#hd-blur); stroke: none; } .hd-scr.you.peek svg path.s { fill: none; stroke: url(#hd-blur); stroke-opacity: 1; }
-  .stage .hd-wheel { position: absolute; z-index: 4; left: 0; top: 0; width: 128px; height: 132px; margin: -64px 0 0 -64px; opacity: 0; scale: 0.5; visibility: hidden; transition: opacity 120ms ease, scale 150ms ease, visibility 0s 150ms; }
-  .stage .hd-wheel.open { opacity: 1; scale: 1; visibility: visible; transition: opacity 120ms ease, scale 380ms var(--bouncy); }
-  .hd-wheel svg { display: block; width: 128px; height: 132px; overflow: visible; }
-  .hd-wheel .lip { fill: var(--edge); } .hd-wheel .top { fill: var(--card); transition: fill 130ms ease; }
-  .hd-wheel .on .top { fill: var(--accent); }
-  .hd-wheel .ico { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .hd-scr svg .s { fill: url(#hd-blur); } .hd-scr svg path.s { fill: none; stroke: url(#hd-blur); }
+  .hd-scr.you:not(.peek) svg .s.for-them { fill: transparent; stroke: var(--accent); stroke-width: 3; } .hd-scr.you:not(.peek) svg path.s.for-them { fill: none; stroke-opacity: 0.45; }
+  .hd-scr.them .s.for-me, .hd-scr.peek .s.for-me { display: none; }
+  /* Its bar, as in the app. */
+  .stage .hd-bar { position: absolute; z-index: 4; left: 50%; bottom: 4%; height: 40px; padding: 0 6px 0 4px; border-radius: 20px; display: flex; align-items: center; gap: 2px; white-space: nowrap; background: var(--card); box-shadow: 0 4px 0 var(--card-lip), 0 12px 24px -8px rgba(37, 38, 43, 0.45); cursor: grab; opacity: 0; visibility: hidden; translate: -50% 18px; transition: opacity 140ms ease, translate 160ms ease, scale 200ms var(--bouncy), visibility 0s 160ms; }
+  .stage .hd-bar.open { opacity: 1; visibility: visible; translate: -50% 0; transition: opacity 140ms ease, translate 420ms var(--bouncy), scale 200ms var(--bouncy); }
+  .stage .hd-bar.carried { scale: 1.03; cursor: grabbing; }
+  .hd-bar .grip { width: 12px; fill: var(--edge); margin: 0 2px 0 4px; }
+  .hd-bar [data-id] { height: 28px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; transition: background 130ms ease, box-shadow 130ms ease; }
+  .hd-bar i[data-id] { width: 29px; } .hd-bar i svg { width: 17px; height: 17px; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .hd-bar i:hover, .hd-bar b:hover { background: var(--well); } .hd-bar .on, .hd-bar .on:hover { background: var(--accent); box-shadow: 0 2px 0 var(--accent-lip); }
+  .hd-bar span { display: flex; margin: 0 5px; border-radius: 10px; background: var(--well); } .hd-bar b { padding: 0 9px; font-size: 12px; font-weight: 800; }
+  .hd-bar em { margin-left: 5px; padding: 0 13px; background: var(--accent); box-shadow: 0 2.5px 0 var(--accent-lip); font-size: 12.5px; font-style: normal; font-weight: 800; } .hd-bar [data-id="done"] { border-radius: 14px; } .hd-bar em.down, .hd-bar em:active { translate: 0 2px; box-shadow: none; }
   .demo.trying .stage.drawing { cursor: crosshair; }
-  @media (max-width: 600px) { .stage[data-hide] { aspect-ratio: 1.15; } .stage .hd-scr { padding-inline: 11px; } }
-  @media (prefers-reduced-motion: reduce) { [data-theme="hide"]:hover .tool-head svg .bar { animation: none; } .stage .hd-wheel { transition: none; } }
+  @media (max-width: 600px) { .stage[data-hide] { aspect-ratio: 1.15; } .stage .hd-scr { top: 8%; padding-inline: 11px; } .hd-bar .grip, .hd-bar [data-id="peek"], .hd-bar [data-id="oval"] { display: none; } .hd-bar i[data-id] { width: 23px; } .hd-bar span { margin: 0 2px; } .hd-bar b { padding: 0 5px; font-size: 10.5px; } .hd-bar em { margin-left: 2px; padding: 0 8px; font-size: 11.5px; } }
+  @media (prefers-reduced-motion: reduce) { [data-theme="hide"]:hover .tool-head svg .bar { animation: none; } .stage .hd-bar { transition: none; } }
   /* The toy: a note with four lines better kept private. Press one and a marker goes over it. */
   .hide-toy { width: 180px; padding: 16px 12px 18px; border-radius: 20px; background: var(--card); box-shadow: 0 7px 0 var(--card-lip), 0 16px 28px -14px rgba(37, 38, 43, 0.5); rotate: -2deg; }
   .hide-toy button { position: relative; display: block; width: 100%; padding: 8px 7px; color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.2; text-align: left; white-space: nowrap; }
@@ -2080,7 +2084,7 @@
       <div class="tool-head">
         <svg viewBox="0 0 60 44" aria-hidden="true"><rect x="10" y="4" width="34" height="39" rx="8.5" fill="#D6A90F"/><rect x="10" y="1" width="34" height="39" rx="8.5" fill="#FFD93B"/><g fill="#D6A90F"><rect x="17" y="8" width="18" height="4.6" rx="2.3"/><rect x="17" y="30.5" width="12" height="4.6" rx="2.3"/></g><g class="bar"><rect x="16" y="17.7" width="38" height="11" rx="4.5" fill="#0E0F12"/><rect x="16" y="15.5" width="38" height="11" rx="4.5" fill="#25262B"/></g></svg>
         <h3>Hide <span class="badge">Extra</span></h3>
-        <p>Blur things for whoever’s watching.</p>
+        <p>Blur things for viewers, or for you.</p>
       </div>
       <div class="demo" data-demo="hide">
         <div class="stage" data-hide aria-hidden="true">
@@ -2088,7 +2092,7 @@
           <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="hd-blur" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="150" y2="34" spreadMethod="reflect"><stop offset="0" stop-color="#C9CBD0"/><stop offset="0.3" stop-color="#A4A8B0"/><stop offset="0.55" stop-color="#BCBFC6"/><stop offset="0.8" stop-color="#989CA6"/><stop offset="1" stop-color="#C4C6CC"/></linearGradient></defs></svg>
           <div class="hd-scr you"><em>You</em><i></i><i></i><b>4929 0142 7781</b><i></i><i class="short"></i><svg></svg></div>
           <div class="hd-scr them"><em>The call</em><i></i><i></i><b>4929 0142 7781</b><i></i><i class="short"></i><svg></svg></div>
-          <div class="hd-wheel"></div>
+          <div class="hd-bar"></div>
           <div class="cursor"><svg class="arrow" width="20" height="28" viewBox="0 0 20 28"><path d="M3 3.1C3 2.2 4 1.8 4.6 2.4L17 14.1C17.6 14.7 17.2 15.7 16.4 15.7H11.6L14.2 21.8C14.4 22.4 14.2 23 13.6 23.2L11.9 23.9C11.3 24.1 10.7 23.9 10.5 23.3L7.9 17.2L4.6 20.4C4 21 3 20.6 3 19.7Z" fill="#0E0F12" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg></div>
         </div>
         <div class="keys"></div>
@@ -2099,7 +2103,7 @@
         <div class="hide-toy"></div>
         <p class="toy-cap" aria-live="polite"><span>Press a line to hide it</span></p>
       </div>
-      <p class="switch-note" style="margin-top:16px">Draw a box, an oval or a brush stroke over anything private: a password, a message, someone’s address. Whoever’s watching your screen sees a blur there, or blocks, or a flat color, while you still see what’s under it and can click straight through. It works in calls and recordings that have your whole screen, but if you share a single window, the call gets that window with nothing over it. Shapes stay where you put them until you clear them, so they don’t follow when you scroll or move a window, and the small window previews in Mission Control or Alt+Tab aren’t covered. On a Mac, people watching see the wheel and outlines while you draw.</p>
+      <p class="switch-note" style="margin-top:16px">Draw a box, an oval or a brush stroke over anything private: a password, a message, someone’s address. Then choose who it’s hidden from: people watching your screen, you, or everyone. They get a blur there, or blocks, or a flat color, and you can always click straight through. Everything’s on one bar you can drag anywhere. Hiding from viewers works in calls and recordings that have your whole screen, but if you share a single window, the call gets that window with nothing over it. Shapes stay where you put them until you clear them, so they don’t follow when you scroll or move a window, and the small window previews in Mission Control or Alt+Tab aren’t covered. On a Mac, people watching see the bar and outlines while you draw.</p>
     </article>
     <article class="tool" data-theme="pulse">
       <div class="tool-head">
@@ -2272,7 +2276,7 @@
       <ol class="steps">
         <li><span>Go to <span class="path"><span>System Settings</span>›<span>Privacy &amp; Security</span>›<span>Accessibility</span></span> and turn on <em>Pane</em>.</span></li>
         <li><span>Already on but Scrawl doesn’t react? Remove Pane with the <em>–</em> button and add it again. macOS treats each new version as a new app.</span></li>
-        <li><span>Using Hide? It asks for Screen Recording the first time, so you can still see what’s under the blur. Your Mac shows its recording icon while something’s hidden. That picture is only for you: nothing is saved or sent.</span></li>
+        <li><span>Using Hide? It asks for Screen Recording the first time, so it can show you what’s under a cover, and blur it. Your Mac shows its recording icon while something’s hidden. That picture is only for you: nothing is saved or sent.</span></li>
         <li><span>Using Cue? Its page asks for two more when you set it up: the microphone, so a call hears your voice with your sounds, and System Audio Recording, only if you share an app’s sound. Adding its audio cable takes your Mac’s password once, like any audio driver.</span></li>
       </ol>
     </div>
@@ -3882,7 +3886,7 @@
   // ---------- Hide ----------
   // Two screens, drawn from one list of shapes: an outline on yours, a blur on theirs. Shapes are in your screen's own pixels.
   const HIDE_BINDS = { hide: bind('Hide keys', 'ControlLeft MetaLeft KeyH', 'ControlLeft MetaLeft KeyH', { rule: (keys) => (shortcutRule(keys) ? 'Use ⌃, ⌥, ⇧ or ⌘ with one other key, like ⌃⌘H.' : null) }) };
-  const HIDE_WHEEL = [
+  const HIDE_BAR = [
     ['box', '<rect x="3.5" y="6" width="17" height="12" rx="3"/>'], ['oval', '<ellipse cx="12" cy="12" rx="8.8" ry="6.4"/>'],
     ['brush', '<path d="M4 16.5C6 6 10.5 6 11 11.5s5 6 9-4" stroke-width="4.6"/>'],
     ['eraser', '<path d="M7 20.5h13"/><path d="M3.8 15.2l9.4-9.4a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L11.6 19.4H8z"/><path d="M8.6 10.4l5 5"/>'],
@@ -3890,18 +3894,12 @@
     ['clear', '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.2 7l.9 12.5h9.8L17.8 7"/><path d="M10 11v5"/><path d="M14 11v5"/>'],
   ];
   function hideKit(d) {
-    const { stage, cursor } = d, you = stage.querySelector('.you'), them = stage.querySelector('.them'), wheel = stage.querySelector('.hd-wheel');
-    const R = 60, r = 25, C = 64, BRUSH = 22, k = { shapes: [], is: false, at: { x: 0, y: 0 } };
-    if (!wheel.firstChild) {
-      const pt = (rad, a) => `${(C + rad * Math.sin(a)).toFixed(1)},${(C - rad * Math.cos(a)).toFixed(1)}`;
-      wheel.innerHTML = `<svg viewBox="0 0 128 132">${HIDE_WHEEL.map(([id, icon], i) => {
-        const a = (i / 6) * Math.PI * 2, s = a - Math.PI / 6, e = a + Math.PI / 6, w = 0.035, m = 43;
-        const p = `M${pt(R, s + w)}A${R},${R} 0 0 1 ${pt(R, e - w)}L${pt(r, e - w * 2.2)}A${r},${r} 0 0 0 ${pt(r, s + w * 2.2)}Z`;
-        return `<g data-id="${id}"><path class="lip" d="${p}" transform="translate(0 4)"/><path class="top" d="${p}"/><g class="ico" transform="translate(${(C + m * Math.sin(a) - 9).toFixed(1)} ${(C - m * Math.cos(a) - 9).toFixed(1)}) scale(0.75)">${icon}</g></g>`;
-      }).join('')}<circle class="lip" cx="64" cy="67" r="19"/><circle class="top" cx="64" cy="64" r="19"/></svg>`;
-    }
-    const el = (q) => (q.kind === 'brush' ? `<path class="s" style="stroke-width:${BRUSH}px" d="M${q.pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}${q.pts.length < 2 ? 'h0.1' : ''}"/>`
-      : q.kind === 'oval' ? `<ellipse class="s" cx="${q.x + q.w / 2}" cy="${q.y + q.h / 2}" rx="${q.w / 2}" ry="${q.h / 2}"/>` : `<rect class="s" x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" rx="${Math.min(7, q.w / 2, q.h / 2)}"/>`);
+    const { stage, cursor } = d, you = stage.querySelector('.you'), them = stage.querySelector('.them'), bar = stage.querySelector('.hd-bar');
+    const BRUSH = 22, k = { shapes: [], is: false, who: 'them' };
+    const pic = ([id, icon]) => `<i data-id="${id}"><svg viewBox="0 0 24 24">${icon}</svg></i>`;
+    if (!bar.firstChild) bar.innerHTML = `<svg class="grip" viewBox="0 0 8 16"><circle cx="1.8" cy="3" r="1.4"/><circle cx="6.2" cy="3" r="1.4"/><circle cx="1.8" cy="8" r="1.4"/><circle cx="6.2" cy="8" r="1.4"/><circle cx="1.8" cy="13" r="1.4"/><circle cx="6.2" cy="13" r="1.4"/></svg>${HIDE_BAR.slice(0, 4).map(pic).join('')}<span><b data-id="them">Viewers</b><b data-id="me">Me</b><b data-id="all">Everyone</b></span>${HIDE_BAR.slice(4).map(pic).join('')}<em data-id="done">Done</em>`;
+    const el = (q) => (q.kind === 'brush' ? `<path class="s for-${q.who}" style="stroke-width:${BRUSH}px" d="M${q.pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}${q.pts.length < 2 ? 'h0.1' : ''}"/>`
+      : q.kind === 'oval' ? `<ellipse class="s for-${q.who}" cx="${q.x + q.w / 2}" cy="${q.y + q.h / 2}" rx="${q.w / 2}" ry="${q.h / 2}"/>` : `<rect class="s for-${q.who}" x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" rx="${Math.min(7, q.w / 2, q.h / 2)}"/>`);
     k.paint = () => { const html = k.shapes.map(el).join(''); for (const s of [you, them]) s.querySelector('svg').innerHTML = html; };
     k.mine = (p) => ({ x: p.x - you.offsetLeft, y: p.y - you.offsetTop });
     k.inside = (p) => { const q = k.mine(p); return q.x >= 0 && q.y >= 0 && q.x <= you.offsetWidth && q.y <= you.offsetHeight; };
@@ -3912,15 +3910,16 @@
     };
     k.over = (q, p) => (q.kind === 'brush' ? q.pts.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < BRUSH * 0.7)
       : q.kind === 'oval' ? ((p.x - q.x - q.w / 2) / (q.w / 2)) ** 2 + ((p.y - q.y - q.h / 2) / (q.h / 2)) ** 2 <= 1 : p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
-    k.open = (x, y) => { const { W, H } = d.size(); k.at = { x: Math.max(70, Math.min(W - 70, x)), y: Math.max(70, Math.min(H - 76, y)) }; wheel.style.left = `${k.at.x}px`; wheel.style.top = `${k.at.y}px`; k.light(null); wheel.classList.add('open'); k.is = true; };
-    k.close = () => { wheel.classList.remove('open'); k.is = false; };
-    k.light = (id) => wheel.querySelectorAll('[data-id]').forEach((g) => g.classList.toggle('on', g.dataset.id === id));
-    // What's at a spot on the wheel: a tool, 'middle', or nothing outside it.
-    k.slice = (p) => { const dx = p.x - k.at.x, dy = p.y - k.at.y, far = Math.hypot(dx, dy); return far > R + 8 ? null : far < 22 ? 'middle' : HIDE_WHEEL[Math.round((Math.atan2(dx, -dy) / (Math.PI * 2)) * 6 + 6) % 6][0]; };
+    k.light = (hand) => bar.querySelectorAll('[data-id]').forEach((b) => b.classList.toggle('on', b.dataset.id === hand || b.dataset.id === k.who));
+    k.open = (hand) => { k.light(hand); bar.classList.add('open'); k.is = true; };
+    k.close = () => { bar.classList.remove('open', 'carried'); k.is = false; };
+    k.put = (x, y) => { const { W, H } = d.size(), w = bar.offsetWidth / 2 + 6; bar.style.left = `${Math.max(w, Math.min(W - w, x))}px`; bar.style.bottom = 'auto'; bar.style.top = `${Math.max(6, Math.min(H - bar.offsetHeight - 8, y))}px`; };
+    k.spot = (id) => { const b = bar.querySelector(`[data-id="${id}"]`); return { x: bar.offsetLeft - bar.offsetWidth / 2 + b.offsetLeft + b.offsetWidth / 2, y: bar.offsetTop + b.offsetTop + b.offsetHeight / 2 }; };
+    k.press = (id, on) => bar.querySelector(`[data-id="${id}"]`).classList.toggle('down', on);
     k.peek = (on) => you.classList.toggle('peek', on);
     k.number = () => { const n = you.querySelector('b'); return { x: you.offsetLeft + n.offsetLeft - 7, y: you.offsetTop + n.offsetTop - 6, w: n.offsetWidth + 14, h: n.offsetHeight + 12 }; };
     k.here = () => { const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(cursor.style.transform); return m ? { x: +m[1], y: +m[2] } : d.at; };
-    k.reset = () => { k.shapes = []; k.paint(); k.close(); k.peek(false); stage.classList.remove('drawing'); };
+    k.reset = () => { k.shapes = []; k.who = 'them'; k.paint(); k.close(); k.press('done', false); bar.removeAttribute('style'); k.peek(false); stage.classList.remove('drawing'); };
     return k;
   }
   function hideScript(d) {
@@ -3928,67 +3927,68 @@
     k.reset(); d.keys(['hide']);
     const n = k.number(), c = { x: n.x + n.w * 0.5, y: n.y + n.h * 0.5 };
     const tap = () => { d.press(['hide'], true); d.later(220, () => d.press(['hide'], false)); };
-    d.start(W * 0.5, H * 0.92);
-    d.say(0, total, `Press ${key} and pick a box.`);
-    d.later(250, () => d.move(c.x, c.y, 750));
-    d.later(1250, tap);
-    d.later(1370, () => k.open(c.x, c.y));
-    d.later(2000, () => d.move(k.at.x + 4, k.at.y - 38, 380));
-    d.later(2400, () => k.light('box'));
-    d.later(2850, () => { k.close(); d.say(1, total, 'Drag it over anything private.'); d.move(n.x, n.y, 550); });
-    d.later(3600, () => {
-      const q = { kind: 'box' }, from = k.mine({ x: n.x, y: n.y }); k.shapes.push(q);
+    d.start(W * 0.5, H * 0.66);
+    d.say(0, total, `Press ${key}. A bar comes up with everything on it.`);
+    d.later(700, tap);
+    d.later(820, () => k.open('box'));
+    d.later(2300, () => { d.say(1, total, 'Drag over anything private.'); d.move(n.x, n.y, 650); });
+    d.later(3100, () => {
+      const q = { kind: 'box', who: 'them' }, from = k.mine({ x: n.x, y: n.y }); k.shapes.push(q);
       d.cursor.classList.add('holding'); d.move(n.x + n.w, n.y + n.h, 1000);
       const t0 = performance.now(), draw = (now) => { if (d.run !== run || d.mode !== 'watch') return; const end = now - t0 > 1050; k.between(q, from, k.mine(end ? { x: n.x + n.w, y: n.y + n.h } : k.here())); if (!end) requestAnimationFrame(draw); };
       requestAnimationFrame(draw);
     });
-    d.later(4700, () => d.cursor.classList.remove('holding'));
-    d.later(5000, () => { d.say(2, total, 'You still see it. The call gets a blur.'); d.move(W * 0.5, H * 0.92, 750); });
-    d.later(8200, () => d.say(3, total, 'It stays there until you clear it.'));
-    d.later(10800, () => d.play());
+    d.later(4200, () => { d.cursor.classList.remove('holding'); d.say(2, total, 'You still see it. The call gets a blur.'); });
+    d.later(6400, () => { const p = k.spot('me'); d.say(3, total, 'Or hide it from you, or from everyone.'); d.move(p.x, p.y, 650); });
+    d.later(7200, () => { k.who = 'me'; k.light('box'); k.shapes[0].who = 'me'; k.paint(); });
+    d.later(9400, () => { const p = k.spot('done'); d.move(p.x, p.y, 500); });
+    d.later(10000, () => k.press('done', true));
+    d.later(10180, k.close);
+    d.later(11800, () => d.play());
   }
-  // Your turn: every slice of the wheel works. Draw on the left, watch the right.
+  // Your turn: everything on the bar works, and it can be dragged. Draw on the left, watch the right.
   function hideTry(d) {
-    const { stage, ptr } = d, k = hideKit(d);
-    let hand = null, now = null, from = null, back = 0;
+    const { stage, ptr } = d, k = hideKit(d), bar = stage.querySelector('.hd-bar');
+    let hand = null, last = 'box', now = null, from = null, back = 0;
     k.reset(); d.keys(['hide']);
-    const key = () => d.combo('hide');
-    const guide = () => d.tell(k.is ? 'Pick one. The middle puts it down.'
-      : hand === 'eraser' ? 'Rub over a shape to take it away.'
-      : hand ? `${hand === 'brush' ? 'Brush' : 'Drag'} over anything on your side.${touchOnly ? '' : ' Esc puts it down.'}`
-      : k.shapes.length ? (touchOnly ? 'You see it, they don’t. Tap for the wheel.' : `You see it, they don’t. ${key()} for the wheel.`)
-      : touchOnly ? 'Tap the screen for the wheel.' : `Press ${key()}, or click the screen, for the wheel.`);
-    const take = (t) => { hand = t; stage.classList.toggle('drawing', !!t); };
-    const open = () => { const { W, H } = d.size(); k.open(ptr.in ? ptr.x : W * 0.27, ptr.in ? ptr.y : H * 0.5); guide(); };
+    const key = () => d.combo('hide'), SEES = { them: 'You see it, they don’t.', me: 'They see it, you don’t.', all: 'Nobody sees it.' };
+    const guide = () => d.tell(hand === 'eraser' ? 'Rub over a shape to take it away.'
+      : hand ? (k.shapes.length ? `${SEES[k.shapes.at(-1).who]} Draw more, or press Done.` : `${hand === 'brush' ? 'Brush' : 'Drag'} over anything on your side.`)
+      : k.shapes.length ? `It stays hidden. ${touchOnly ? 'Tap the screen' : key()} for the bar.`
+      : touchOnly ? 'Tap the screen for the bar.' : `Press ${key()}, or click the screen, for the bar.`);
+    const take = (t) => { hand = t; if (t && t !== 'eraser') last = t; stage.classList.toggle('drawing', !!t); if (t) k.open(t); else k.close(); guide(); };
     const rub = () => { const p = k.mine(ptr), left = k.shapes.filter((q) => !k.over(q, p)); if (left.length !== k.shapes.length) { k.shapes = left; k.paint(); } };
     const pick = (id) => {
-      k.close();
-      if (id === 'peek') { if (!k.shapes.length) { d.note('Nothing’s hidden yet.'); return; } k.peek(true); clearTimeout(back); back = setTimeout(() => k.peek(false), 2000); d.note('This is what they see.', 2000); return; }
-      if (id === 'clear') { k.shapes = []; k.paint(); take(null); d.note('All cleared. They see everything again.'); return; }
-      take(id === 'middle' ? null : id || hand); guide();
+      if (id === 'done') take(null);
+      else if (SEES[id]) { k.who = id; k.light(hand); if (k.shapes.length) { k.shapes.at(-1).who = id; k.paint(); } guide(); }
+      else if (id === 'peek') { if (!k.shapes.length) { d.note('Nothing’s hidden yet.'); return; } k.peek(true); clearTimeout(back); back = setTimeout(() => k.peek(false), 2000); d.note('This is what they see.', 2000); }
+      else if (id === 'clear') { k.shapes = []; k.paint(); if (hand === 'eraser') take('box'); d.note('All cleared.'); guide(); }
+      else take(id);
     };
     return {
       refresh: guide,
-      edge(id, down) { if (id !== 'hide' || !down) return; if (k.is) { k.close(); guide(); } else open(); },
+      edge(id, down) { if (id === 'hide' && down) take(hand ? null : last); },
       move() {
-        if (k.is) k.light(k.slice(ptr));
+        if (now?.bar) k.put(ptr.x + now.dx, ptr.y + now.dy);
         else if (now && hand === 'eraser') rub();
         else if (now?.kind === 'brush') { const p = k.mine(ptr); now.pts.push([p.x, p.y]); k.paint(); }
         else if (now) k.between(now, from, k.mine(ptr));
       },
       down(e) {
         if (e.button !== 0) return;
-        if (k.is) { pick(k.slice(ptr)); return; }
-        if (!hand) { open(); return; }
-        if (!k.inside(ptr)) { d.note('That’s their side. Draw on yours, on the left.'); return; }
+        if (!hand) { take(last); return; }
+        const on = e.target.closest?.('.hd-bar'), id = e.target.closest?.('.hd-bar [data-id]')?.dataset.id;
+        if (id) { pick(id); return; }
+        if (!on && !k.inside(ptr)) { d.note('That’s their side. Draw on yours, on the left.'); return; }
         try { stage.setPointerCapture(e.pointerId); } catch {}
+        if (on) { now = { bar: true, dx: bar.offsetLeft - ptr.x, dy: bar.offsetTop - ptr.y }; bar.classList.add('carried'); return; }
         if (hand === 'eraser') { now = {}; rub(); return; }
-        from = k.mine(ptr); now = hand === 'brush' ? { kind: hand, pts: [[from.x, from.y]] } : { kind: hand, x: from.x, y: from.y, w: 0, h: 0 };
+        from = k.mine(ptr); now = { kind: hand, who: k.who, ...(hand === 'brush' ? { pts: [[from.x, from.y]] } : { x: from.x, y: from.y, w: 0, h: 0 }) };
         k.shapes.push(now); k.paint();
       },
-      up() { if (!now) return; if (now.kind && now.kind !== 'brush' && (now.w < 6 || now.h < 6)) { k.shapes.pop(); k.paint(); } now = null; },
-      context() { if (k.is) k.close(); else take(null); guide(); },
-      escape() { if (k.is) k.close(); else take(null); guide(); },
+      up() { if (!now) return; bar.classList.remove('carried'); if (now.kind && now.kind !== 'brush' && (now.w < 6 || now.h < 6)) { k.shapes.pop(); k.paint(); } now = null; guide(); },
+      context() { take(null); },
+      escape() { take(null); },
       end() { clearTimeout(back); k.reset(); },
     };
   }
@@ -5523,7 +5523,7 @@
       ['plugin', 'Plugin', 'ControlLeft MetaLeft KeyU', 'tap', 'Ctrl+Win+U', 'Press Ctrl+Win+U and click an app to share out your PC.'],
       ['mouse', 'Pointer', 'ControlLeft MetaLeft KeyI', 'tap', 'Ctrl+Win+I', 'Press Ctrl+Win+I to swap Windows’ pointer for yours.'],
       ['grab', 'Grab', 'ControlLeft MetaLeft KeyG', 'tap', 'Ctrl+Win+G', 'Press Ctrl+Win+G for your latest files.'],
-      ['hide', 'Hide', 'ControlLeft MetaLeft KeyH', 'tap', 'Ctrl+Win+H', 'Press Ctrl+Win+H to blur something for whoever’s watching.'],
+      ['hide', 'Hide', 'ControlLeft MetaLeft KeyH', 'tap', 'Ctrl+Win+H', 'Press Ctrl+Win+H to blur something for viewers, or for you.'],
       ['pulse', 'Pulse', 'F6', 'tap', 'F6', 'Press F6 to click on repeat, and again to stop.'],
       ['cue', 'Cue', 'ControlLeft MetaLeft KeyX', 'tap', 'Ctrl+Win+X', 'Press Ctrl+Win+X for your sounds. The call hears them too.'],
     ].map(([id, name, codes, how, keys, text]) => ({ id, name, codes: codes.split(' '), how, keys, text, on: true }));
@@ -5748,7 +5748,7 @@
       list('plugin', 'Plugin', 'Give an app more of your Mac, or less.', 'Press ⌃⌘P', 'Accessibility', 'Click any app and plug into it. Share out your processor, memory, network and sound, or focus on it alone.', true),
       list('mouse', 'Pointer', 'Change your pointer and mouse.', 'Press ⌃⌘M', 'Nothing', 'A picture for a pointer, with a different one for each job. It changes your mouse’s speed and scrolling too.', true),
       list('grab', 'Grab', 'Your latest files, on your pointer.', 'Press ⌃⌘G', 'Accessibility, and the folders it looks in', 'Pick from a wheel of your latest files, and carry them on your pointer to wherever they’re going.', true),
-      list('hide', 'Hide', 'Blur things for whoever’s watching.', 'Press ⌃⌘H', 'Accessibility, and Screen Recording so you can see through it', 'Draw a shape over anything private. Whoever’s watching your whole screen sees a blur there, and you still see what’s under it.', true),
+      list('hide', 'Hide', 'Blur things for viewers, or for you.', 'Press ⌃⌘H', 'Accessibility, and Screen Recording so you can see through it', 'Draw a shape over anything private and choose who it’s hidden from: people watching your whole screen, you, or everyone. They see a blur there.', true),
       list('pulse', 'Pulse', 'Clicks and keys, on repeat.', 'Press F6, or each profile’s own key', 'Accessibility', 'Profiles that click, press a key, scroll or type for you, each on a key of its own, as fast or as slow as you like.', true),
       list('cue', 'Cue', 'A soundboard for your calls.', 'Press ⌃⌘C', 'Microphone, and System Audio Recording to share an app', 'Click a pad and it plays in your headphones and into your call. A small mixer looks after your sounds, your voice and any app you share.', true),
     ];

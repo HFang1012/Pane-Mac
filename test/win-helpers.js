@@ -370,6 +370,22 @@ async function hideChecks() {
     const h = await begin('--seen'), live = h.next((j) => j.ev === 'live' || j.ev === 'trouble'); h.say({ op: 'look', look: 'solid', color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: box }); await live; await wait(900);
     const l = await look([270, 210, 220, 100], 'yours'); must(l.turns >= 4 && l.light > 240 && l.dark < 15, JSON.stringify(l)); await h.close(); return JSON.stringify(l);
   });
+  await check('hide: hidden from you, and they still see it', async () => {
+    const mine = { ...box, who: 'me' };
+    for (const lookNow of ['blur', 'solid']) {
+      let h = await begin(); h.say({ op: 'look', look: lookNow, color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: mine }); await wait(700);
+      const they = await look(inside, `me-${lookNow}-they`); must(they.turns >= 4 && they.light > 240 && they.dark < 15, `they don’t see it: ${JSON.stringify(they)}`); must(they.through, 'clicks don’t go through it'); await h.close(); await wait(200);
+      h = await begin('--seen'); h.say({ op: 'look', look: lookNow, color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: mine }); await wait(700); await nothing(inside, 'you see it', `me-${lookNow}-you`);
+      h.say({ op: 'peek', ms: 900 }); await wait(400); must((await look(inside)).turns >= 4, 'checking doesn’t show it'); await wait(900); await nothing(inside, 'after checking'); await h.close(); await wait(200);
+    }
+  });
+  await check('hide: hidden from everyone, and changed from one to another', async () => {
+    let h = await begin('--seen'); h.say({ op: 'look', look: 'blur', rim: '#FFD93B' }); h.say({ op: 'set', shape: { ...box, who: 'all' } }); await wait(700); await nothing(inside, 'you see it', 'all-you'); await h.close(); await wait(200);
+    h = await begin(); h.say({ op: 'look', look: 'blur', rim: '#FFD93B' }); h.say({ op: 'set', shape: box }); await wait(700); await nothing(inside, 'from viewers');
+    for (let i = 0; i < 6; i++) { h.say({ op: 'set', shape: { ...box, who: i % 2 ? 'them' : 'all' } }); let worst = 0; for (let k = 0; k < 4; k++) worst = Math.max(worst, (await look(inside)).turns); must(worst <= 2, `it showed as it changed (${worst} turns)`); }
+    h.say({ op: 'set', shape: { ...box, who: 'me' } }); await wait(500); must((await look(inside)).turns >= 4, 'changed to only you, and they don’t see it');
+    h.say({ op: 'set', shape: box }); await wait(500); await nothing(inside, 'changed back'); h.say({ op: 'drop', id: 'a' }); await wait(300); must((await look(inside)).turns >= 4, 'it stayed after it was taken away'); await h.close();
+  });
   await check('hide: gone when Pane goes', async () => { const h = await begin(); h.say({ op: 'set', shape: box }); await wait(500); await h.close(); await wait(300); must((await look(inside)).turns >= 4, 'it’s still there'); });
   await eye.close();
 }

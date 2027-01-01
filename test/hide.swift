@@ -77,7 +77,8 @@ let whole = [shape("a", "box", X - 6, Y - 6, W + 12, H + 12)]
 let pile = [shape("a", "box", X - 6, Y - 6, W + 12, H + 12), shape("b", "box", X + 40, Y + 20, 160, 110), shape("c", "oval", X + 60, Y + 10, 180, 150), shape("d", "box", X + 20, Y + 30, 220, 120)]
 let brush = [shape("e", "brush", X - 60, Y + 20, W + 120, 140, ["size": 140, "pts": [X + 10, Y + 90, X + 100, Y + 90, X + 200, Y + 90, X + W - 10, Y + 90]])]
 
-let mission = CommandLine.arguments.count > 3 // Mission Control and full screen, which take over the screen: only on GitHub's Macs
+let part = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : ""
+let mission = part == "mission" // Mission Control and full screen, which take over the screen: only on GitHub's Macs
 if mission && !github { print("Only on GitHub's Macs."); exit(0) }
 func nap(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
 Task { @MainActor in
@@ -95,7 +96,7 @@ Task { @MainActor in
     say(there.lines > 3 && there.step > 200, "the stripes are there to be seen (\(there.step), \(there.lines))")
     guard there.lines > 3 else { exit(1) } // nothing below would mean anything
 
-    for (name, list, area) in mission ? [] : [("a box", whole, CGRect(x: X, y: Y, width: W, height: H)), ("four on top of each other", pile, CGRect(x: X, y: Y, width: W, height: H)), ("a brush line", brush, mid)] {
+    for (name, list, area) in part != "" ? [] : [("a box", whole, CGRect(x: X, y: Y, width: W, height: H)), ("four on top of each other", pile, CGRect(x: X, y: Y, width: W, height: H)), ("a brush line", brush, mid)] {
       for mode in name == "a box" ? ["blur", "blocks", "solid"] : ["blur"] {
         let h = Hide([]); h.tell(["op": "look", "look": mode, "color": "#20242C"]); h.tell(["op": "shapes", "shapes": list]); await nap(1.1)
         say(h.heard.contains("\"on\":true"), "\(name), \(mode): your picture of it is on")
@@ -115,7 +116,45 @@ Task { @MainActor in
         h.end()
       }
     }
-    if !mission {
+    if part == "who" { // hidden from you, or from everyone
+      func all(_ who: String) -> [[String: Any]] { whole.map { $0.merging(["who": who]) { $1 } } }
+      // A stand-in for the clear window you draw with: a red square in the middle of what's hidden.
+      let hand = NSPanel(contentRect: NSRect(origin: .zero, size: D.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+      hand.level = NSWindow.Level(rawValue: 1000); hand.isOpaque = false; hand.backgroundColor = .clear; hand.ignoresMouseEvents = true; hand.hasShadow = false; hand.hidesOnDeactivate = false
+      let red = NSView(frame: NSRect(x: X + 120, y: D.height - Y - 110, width: 60, height: 40)); red.wantsLayer = true; red.layer!.backgroundColor = NSColor.red.cgColor; hand.contentView!.addSubview(red)
+      func isRed(_ i: CGImage) -> Bool { let s = CGFloat(i.width) / D.width, c = i.cropping(to: CGRect(x: (X + 150) * s, y: (Y + 90) * s, width: 1, height: 1))!, k = NSBitmapImageRep(cgImage: c).colorAt(x: 0, y: 0)!; return k.redComponent > 0.8 && k.greenComponent < 0.35 }
+      let area = CGRect(x: X, y: Y, width: W, height: H)
+      func worst(_ area: CGRect) async throws -> Edges { var w = Edges(); for (_, f) in try await filters() { for _ in 0..<2 { let i = try await shot(f), e = edges(i, area); if e.lines >= 3 { keep(i, "LEAK who") }; w.add(e) } }; return w }
+      for look in ["blur", "solid"] {
+        let h = Hide([]), y = Hide(["--seen"]) // theirs, and yours
+        h.tell(["op": "look", "look": look, "color": "#C02020"]); h.tell(["op": "shapes", "shapes": all("me")]); await nap(1.1)
+        var least = 99; for (_, f) in try await filters() { let e = edges(try await shot(f), area); least = min(least, e.step > 200 ? e.lines : 0) }
+        say(least > 3, "from you, \(look): they still see it, sharp (\(least))"); h.end()
+        y.tell(["op": "look", "look": look, "color": "#C02020"]); y.tell(["op": "shapes", "shapes": all("me")]); await nap(1.1)
+        let mine = edges(try await shot(try await filters()[0].1), area); say(mine.lines < 3, "from you, \(look): you don't (\(mine.step), \(mine.lines))")
+        y.tell(["op": "peek", "ms": 700]); await nap(0.4); say(edges(try await shot(try await filters()[0].1), area).lines > 3, "from you, \(look): checking shows you what they see"); y.end()
+      }
+      let h = Hide([]); h.tell(["op": "shapes", "shapes": all("all")]); await nap(1.1)
+      var w = try await worst(area); say(w.lines < 3, "from everyone: a screenshot has nothing in it (\(w.step), \(w.lines))")
+      hand.orderFrontRegardless(); h.tell(["op": "hand", "windows": [hand.windowNumber]]); await nap(0.8)
+      w = try await worst(area); say(w.lines < 3, "from everyone, while you draw: still nothing (\(w.step), \(w.lines))")
+      // Yours over theirs: it mustn't take theirs out of the share.
+      h.tell(["op": "shapes", "shapes": all("them") + [shape("m", "box", X - 20, Y - 20, W + 40, H + 40, ["who": "me"])]]); await nap(1)
+      w = try await worst(area); say(w.lines < 3, "one from you on top of one from them: they see nothing under it (\(w.step), \(w.lines))")
+      h.tell(["op": "drop", "id": "m"])
+      // From them to everyone and back, over and over, while it's being watched.
+      let o = Out(area), s = SCStream(filter: try await filters()[0].1, configuration: conf, delegate: nil); await nap(0.4)
+      try s.addStreamOutput(o, type: .screen, sampleHandlerQueue: DispatchQueue(label: "s")); try await s.startCapture(); await nap(0.3)
+      for k in 0..<8 { h.tell(["op": "set", "shape": all(k % 2 == 0 ? "all" : "them")[0]]); await nap(0.15) }
+      try await s.stopCapture(); say(o.n > 5 && o.odd == 0, "changed from them to everyone and back: nothing in a live share (\(o.n) frames, \(o.odd) with something)")
+      h.tell(["op": "set", "shape": all("me")[0]]); var sees = false; for _ in 0..<8 where !sees { await nap(0.25); sees = edges(try await shot(try await filters()[0].1), area).lines > 3 }; say(sees, "changed to only you: they see it") // more than one look: the stripes go for a moment if you change Space
+      h.tell(["op": "set", "shape": all("all")[0]]); await nap(0.5); w = try await worst(area); say(w.lines < 3, "and back to everyone: they don't (\(w.step), \(w.lines))"); h.end()
+      let y = Hide(["--seen"]); y.tell(["op": "shapes", "shapes": all("all")]); y.tell(["op": "hand", "windows": [hand.windowNumber]]); await nap(1.3)
+      let i = try await shot(try await filters()[0].1); keep(i, "the bar over a cover"); say(isRed(i), "what you draw with is over a cover that's for you"); say(edges(i, CGRect(x: X, y: Y, width: 110, height: H)).lines < 3, "and nothing else comes through with it")
+      red.setFrameOrigin(NSPoint(x: X + 10, y: D.height - Y - 50)); await nap(0.3); say(!isRed(try await shot(try await filters()[0].1)), "it follows as it moves")
+      y.tell(["op": "hand", "windows": []]); await nap(0.4); say(edges(try await shot(try await filters()[0].1), area).step < 60, "and goes once you put it down"); y.end(); hand.orderOut(nil)
+    }
+    if part == "" {
     // The picture you get, captured too for once: it has to be the same as what it covers.
     secret.orderFrontRegardless()
     let h = Hide(["--seen"]); h.tell(["op": "look", "look": "solid", "color": "#C02020"]); h.tell(["op": "shapes", "shapes": whole]); await nap(1.2)

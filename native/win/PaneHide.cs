@@ -48,10 +48,10 @@ namespace PaneApp {
     const int EDGE = 2, LINE = 2, SMALL = 16, ROUND = 12; // the cover's rim, the colored line, how small the screen is kept for the blur, how its colors are rounded
 
     class Pane : NativeWindow {
-      public Color back; public bool painted;
+      public Color back; public bool painted; public Bitmap face; // painted: filled with `back`, or with `face`
       public Pane() { CreateHandle(new CreateParams { Caption = "", X = 0, Y = 0, Width = 1, Height = 1, Style = unchecked((int)0x80000000), ExStyle = 0x80000 | 0x20 | 0x80 | 0x8 | 0x08000000 }); } // a popup that's layered, lets clicks through, isn't on the taskbar, stays on top and never takes the front
       protected override void WndProc(ref Message m) {
-        if (m.Msg == 0x14 && painted) { using (var g = Graphics.FromHdc(m.WParam)) g.Clear(back); m.Result = new IntPtr(1); return; }
+        if (m.Msg == 0x14 && painted) { using (var g = Graphics.FromHdc(m.WParam)) { if (face != null) g.DrawImageUnscaled(face, 0, 0); else g.Clear(back); } m.Result = new IntPtr(1); return; }
         if (m.Msg == 0x84) { m.Result = new IntPtr(-1); return; }
         base.WndProc(ref m);
       }
@@ -60,7 +60,7 @@ namespace PaneApp {
 
     static readonly Dictionary<string, Shape> shapes = new Dictionary<string, Shape>();
     static string look = "blur"; static Color solid = Color.FromArgb(32, 36, 44), rim = Color.FromArgb(255, 216, 74);
-    static bool seen, can = true, live; static int peek; // --seen, for the tests: the pictures can be captured too
+    static bool seen, plain, can = true, live; static int peek; // for the tests: --seen, the pictures can be captured too; --plain, covers as they're made before Windows 11
     static volatile bool showing;
     static Control ui;
 
@@ -153,8 +153,10 @@ namespace PaneApp {
 
     static void Draw(Shape s) {
       int w = s.at.Width, h = s.at.Height;
+      bool flat = s.cover.painted; // all of it is filled then, and the window is cut to shape
       using (var b = new Bitmap(w, h, PixelFormat.Format32bppPArgb)) {
-        using (var g = Graphics.FromImage(b)) using (var p = Outline(s, 0)) {
+        using (var g = Graphics.FromImage(b)) using (var p = flat ? new GraphicsPath() : Outline(s, 0)) {
+          if (flat) p.AddRectangle(new Rectangle(-1, -1, w + 2, h + 2));
           g.SmoothingMode = SmoothingMode.AntiAlias;
           if (look == "solid") using (var f = new SolidBrush(solid)) g.FillPath(f, p);
           else using (var fog = FogImage(s)) using (var big = new Bitmap(w, h, PixelFormat.Format32bppPArgb)) {
@@ -164,6 +166,12 @@ namespace PaneApp {
             }
             using (var f = new TextureBrush(big, WrapMode.Clamp)) g.FillPath(f, p);
           }
+        }
+        if (flat) {
+          var was = s.cover.face; s.cover.face = b.Clone(new Rectangle(0, 0, w, h), PixelFormat.Format32bppRgb); if (was != null) was.Dispose();
+          SetWindowPos(s.cover.Handle, IntPtr.Zero, s.at.X, s.at.Y, w, h, 0x14);
+          Clip(s.cover.Handle, s, 0); InvalidateRect(s.cover.Handle, IntPtr.Zero, true); UpdateWindow(s.cover.Handle);
+          return; // these have no picture
         }
         IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen), hb = b.GetHbitmap(Color.FromArgb(0)), old = SelectObject(dc, hb);
         var at = new POINT { x = s.at.X, y = s.at.Y }; var from = new POINT(); var size = new Size(w, h); var blend = new BLEND { alpha = 255, format = 1 };
@@ -207,7 +215,11 @@ namespace PaneApp {
       Fog(s);
       if (fresh) {
         s.cover = new Pane();
-        if (who == "me" && !seen && !SetWindowDisplayAffinity(s.cover.Handle, 0x11)) IO.Line(new Obj("ev", "trouble", "why", "old", "say", "")); // then they see it too
+        if (who == "me" && (plain || !SetWindowDisplayAffinity(s.cover.Handle, seen ? 0u : 0x11))) { // before Windows 11, a window with see-through edges can't be kept out of captures. One that's painted can, as the pictures are
+          s.cover.DestroyHandle();
+          s.cover = new Pane { painted = true }; SetLayeredWindowAttributes(s.cover.Handle, 0, 255, 2);
+          if (!seen && !SetWindowDisplayAffinity(s.cover.Handle, 0x11)) IO.Line(new Obj("ev", "trouble", "why", "old", "say", "")); // older still: then they see it too
+        }
         if (can && who == "them") {
           s.picture = new Pane { painted = true, back = rim };
           SetLayeredWindowAttributes(s.picture.Handle, 0, 0, 2);
@@ -248,7 +260,7 @@ namespace PaneApp {
     }
     static void Close(Shape s) {
       if (s.picture != null) { if (s.glass != IntPtr.Zero) DestroyWindow(s.glass); s.picture.DestroyHandle(); s.picture = null; }
-      s.cover.DestroyHandle();
+      s.cover.DestroyHandle(); if (s.cover.face != null) s.cover.face.Dispose();
     }
     // What they see: the pictures go, and so do the covers only you see.
     static void Yours(bool there) {
@@ -303,7 +315,7 @@ namespace PaneApp {
 
     [STAThread] static int Main(string[] args) {
       Win.RealPixels();
-      seen = Array.IndexOf(args, "--seen") >= 0;
+      seen = Array.IndexOf(args, "--seen") >= 0; plain = Array.IndexOf(args, "--plain") >= 0;
       for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--pane") uint.TryParse(args[i + 1], out parent);
       can = MagInitialize();
       ui = new Control(); ui.CreateControl(); var made = ui.Handle;

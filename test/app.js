@@ -404,8 +404,8 @@ async function hideThings(T, set) {
     const home = await mid(w, '#bar');
     await press(w, '#done'); await until(() => !find('draw.html') && !H().test.hand(), 'Done to finish');
     H().shortcut(); w = await layer(); must(H().test.hand() === 'box', 'its key didn’t start it'); H().shortcut(); await until(() => !find('draw.html'), 'its key to finish it');
-    w = await begin(); const g = await mid(w, '#grip'); await drag(w, g, [g[0] - 180, g[1] - 400]); const moved = await mid(w, '#bar');
-    must(Math.abs(moved[0] - home[0] + 180) < 4 && Math.abs(moved[1] - home[1] + 400) < 4, `the bar went from ${home} to ${moved}`); must(!shapes().length, 'moving the bar drew something');
+    w = await begin(); const g = await mid(w, '#grip'); await drag(w, g, [g[0] - 100, g[1] - 400]); const moved = await mid(w, '#bar');
+    must(Math.abs(moved[0] - home[0] + 100) < 4 && Math.abs(moved[1] - home[1] + 400) < 4, `the bar went from ${home} to ${moved}`); must(!shapes().length, 'moving the bar drew something');
     await shot(w, 'hide-bar-moved', 250); await press(w, '#done'); await until(() => !find('draw.html'), 'Done, once it’s moved');
     w = await begin(); const again = await mid(w, '#bar'); must(Math.abs(again[0] - moved[0]) < 4 && Math.abs(again[1] - moved[1]) < 4, 'it forgot where it was put');
     const g2 = await mid(w, '#grip'); await drag(w, g2, [-50, 20000]); const low = await js(w, '(() => { const b = document.getElementById("bar").getBoundingClientRect(); return [b.left, innerHeight - b.bottom]; })()'); must(low[0] >= 0 && low[1] >= 0, `it can be dragged off the screen: ${low}`);

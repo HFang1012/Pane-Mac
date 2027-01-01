@@ -341,7 +341,8 @@ async function hideChecks() {
   const eye = open(eyeExe); await wait(1500);
   const look = async (r, name = '') => { const got = eye.next((j) => 'turns' in j || j.error, 10000); eye.say(`look ${r.join(' ')} ${name && path.join(out, `hide-${name}.png`)}`.trim()); const j = await got; if (j.error) throw new Error(j.error); return j; };
   const box = { id: 'a', kind: 'box', x: 260, y: 200, w: 240, h: 120, r: 10 }, inside = [264, 204, 232, 112];
-  const begin = async (...args) => { const h = open('pane-hide', ...args), up = h.next((j) => j.ev === 'ready'); await up; return h; };
+  let left = null; // one a check that failed didn't close would be in the way of the next
+  const begin = async (...args) => { if (left) await left(); const h = open('pane-hide', ...args), up = h.next((j) => j.ev === 'ready'), close = h.close; left = h.close = async () => { left = null; await close(); }; await up; return h; };
   // Every look at it, several times over, finds none of the stripes.
   const nothing = async (r, why, name) => { let worst = 0; for (let i = 0; i < 6; i++) { const l = await look(r, i ? '' : name); worst = Math.max(worst, l.turns); await wait(60); } must(worst <= 2, `${why}: the stripes are in it (${worst} turns)`); return worst; };
   await check('hide: the stripes are there to begin with', async () => { const l = await look(inside, 'bare'); must(l.turns >= 4, JSON.stringify(l)); return JSON.stringify(l); });
@@ -372,10 +373,10 @@ async function hideChecks() {
   });
   await check('hide: hidden from you, and they still see it', async () => {
     const mine = { ...box, who: 'me' };
-    for (const lookNow of ['blur', 'solid']) {
-      let h = await begin(); h.say({ op: 'look', look: lookNow, color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: mine }); await wait(700);
-      const they = await look(inside, `me-${lookNow}-they`); must(they.turns >= 4 && they.light > 240 && they.dark < 15, `they don’t see it: ${JSON.stringify(they)}`); must(they.through, 'clicks don’t go through it'); await h.close(); await wait(200);
-      h = await begin('--seen'); h.say({ op: 'look', look: lookNow, color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: mine }); await wait(700); await nothing(inside, 'you see it', `me-${lookNow}-you`);
+    for (const [lookNow, ...how] of [['blur'], ['solid'], ['blur', '--plain']]) {
+      let h = await begin(...how); h.say({ op: 'look', look: lookNow, color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: mine }); await wait(700);
+      const they = await look(inside, `me-${lookNow}${how}-they`); must(they.turns >= 4 && they.light > 240 && they.dark < 15, `they don’t see it: ${JSON.stringify(they)}`); must(they.through, 'clicks don’t go through it'); await h.close(); await wait(200);
+      h = await begin('--seen', ...how); h.say({ op: 'look', look: lookNow, color: '#20242C', rim: '#FFD93B' }); h.say({ op: 'set', shape: mine }); await wait(700); await nothing(inside, 'you see it', `me-${lookNow}${how}-you`);
       h.say({ op: 'peek', ms: 900 }); await wait(400); must((await look(inside)).turns >= 4, 'checking doesn’t show it'); await wait(900); await nothing(inside, 'after checking'); await h.close(); await wait(200);
     }
   });
